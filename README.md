@@ -4881,6 +4881,7 @@ Highlighted adjustments in the modal:
 * **Changes**: `twilio-webhook-auth.ts`, `tenant-by-twilio-number.ts`; auth on completion routes, Twilio webhooks, telephony inbound; `vapi-webhook-auth` bypass only when `PLAYWRIGHT_TEST=true`; focused Playwright specs per ticket.
 * **Verify**: typecheck; 30 related Playwright specs passed on local Supabase.
 * **Follow-up**: Vapi bypass in Playwright only when no `X-Vapi-Secret` header; `tests/direct-route-test-env.ts` + CI `PLAYWRIGHT_TEST` for direct handler imports.
+* **Follow-up (28 Nov PM)**: Custom-llm `model.headers['X-Vapi-Secret']` on assistant-request + `sealWebCallAssistant`; Twilio signature body-only param map; merged staging `d2b4e15`.
 
 ### Session (Turnstile gate overlay — Samsung S25 / prod — 28 Nov 2026)
 * **User**: Fix chat widget gate showing “Complete the security check below” over an empty box and hanging on Connecting securely (prod Samsung S25 Chrome).
