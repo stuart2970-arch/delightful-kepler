@@ -6,7 +6,7 @@ import { evaluateVoiceGate, requireConfiguredAppUrl } from '@/lib/env/vapi-confi
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { handleEndOfCallReport, unwrapVapiMessage } from '@/lib/voice/end-of-call-report';
 import { voiceUnavailableAssistantResponse } from '@/lib/voice/unavailable-assistant';
-import { VAPI_SERVER_MESSAGES, vapiEndOfCallServer } from '@/lib/voice/vapi-server';
+import { applyCustomLlmModelSecretHeader, VAPI_SERVER_MESSAGES, vapiEndOfCallServer } from '@/lib/voice/vapi-server';
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
 
@@ -132,17 +132,21 @@ export async function POST(request: Request) {
       return NextResponse.json(voiceUnavailableAssistantResponse('Voice is currently unavailable.'));
     }
     const appUrl = appUrlResult.url;
-    const modelOverrides: any = {
-      provider: 'custom-llm',
-      url: `${appUrl}/api/voice/${chatbot.id}/`,
-      model: activeModelName,
-      messages: [
-        {
-          role: 'system',
-          content: config.system_prompt || 'You are a helpful assistant.'
-        }
-      ]
-    };
+    const webhookSecret = (process.env.VAPI_WEBHOOK_SECRET || '').trim();
+    const modelOverrides = applyCustomLlmModelSecretHeader(
+      {
+        provider: 'custom-llm',
+        url: `${appUrl}/api/voice/${chatbot.id}/`,
+        model: activeModelName,
+        messages: [
+          {
+            role: 'system',
+            content: config.system_prompt || 'You are a helpful assistant.',
+          },
+        ],
+      },
+      webhookSecret,
+    );
 
     // Include Knowledge Base config if specified in the DB (usually passed as an array of tool/retrieval IDs)
     if (config.knowledge_base_ids) {

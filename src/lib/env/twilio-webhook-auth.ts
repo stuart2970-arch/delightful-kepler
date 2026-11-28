@@ -27,11 +27,6 @@ export function publicTwilioWebhookUrl(request: Request): string {
 
 export async function extractTwilioWebhookParams(request: Request): Promise<Record<string, string>> {
   const params: Record<string, string> = {};
-  const url = new URL(request.url);
-  url.searchParams.forEach((value, key) => {
-    params[key] = value;
-  });
-
   const method = request.method.toUpperCase();
   if (method !== 'POST' && method !== 'PUT') {
     return params;
@@ -62,7 +57,7 @@ export async function extractTwilioWebhookParams(request: Request): Promise<Reco
       });
     }
   } catch {
-    // Leave query params only.
+    // Body unreadable; Twilio signs POST fields only.
   }
   return params;
 }

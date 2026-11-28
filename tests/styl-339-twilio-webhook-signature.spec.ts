@@ -68,4 +68,30 @@ test.describe('STYL-339: Twilio webhook signature', () => {
     const result = await verifyTwilioWebhookRequest(request, { PLAYWRIGHT_TEST: 'true' });
     expect(result.ok).toBe(true);
   });
+
+  test('validates voice follow-up when URL has ?step= but signature uses POST body only', async () => {
+    const bodyFields = {
+      CallSid: 'CAstyl339',
+      SpeechResult: '123456',
+      To: '+15550009999',
+    };
+    const url = 'https://staging.styleflo.ai/api/webhooks/twilio/voice?step=transcribe';
+    const signature = twilio.getExpectedTwilioSignature(AUTH, url, bodyFields);
+    const request = new Request('http://internal/api/webhooks/twilio/voice?step=transcribe', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-twilio-signature': signature,
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'staging.styleflo.ai',
+      },
+      body: new URLSearchParams(bodyFields).toString(),
+    });
+    const extracted = await extractTwilioWebhookParams(request.clone());
+    expect(extracted.step).toBeUndefined();
+    expect(extracted.SpeechResult).toBe('123456');
+    expect(publicTwilioWebhookUrl(request)).toBe(url);
+    const result = await verifyTwilioWebhookRequest(request, { TWILIO_AUTH_TOKEN: AUTH });
+    expect(result.ok).toBe(true);
+  });
 });

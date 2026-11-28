@@ -38,6 +38,28 @@ export function vapiEndOfCallServer(
   };
 }
 
+export function applyCustomLlmModelSecretHeader(
+  model: unknown,
+  secret: string,
+): Record<string, unknown> {
+  const trimmed = (secret || '').trim();
+  const base =
+    model && typeof model === 'object' && !Array.isArray(model)
+      ? { ...(model as Record<string, unknown>) }
+      : {};
+  if (!trimmed) {
+    return base;
+  }
+  const existingHeaders =
+    base.headers && typeof base.headers === 'object' && !Array.isArray(base.headers)
+      ? { ...(base.headers as Record<string, string>) }
+      : {};
+  return {
+    ...base,
+    headers: { ...existingHeaders, 'X-Vapi-Secret': trimmed },
+  };
+}
+
 const DROPPED_ASSISTANT_KEYS = new Set([
   'server',
   'serverUrl',
@@ -63,5 +85,8 @@ export function sealWebCallAssistant(
     timeoutSeconds: 20,
     headers: { 'X-Vapi-Secret': webhook.secret },
   };
+  if (assistant.model !== undefined) {
+    assistant.model = applyCustomLlmModelSecretHeader(assistant.model, webhook.secret);
+  }
   return applyVapiNoRecordingFlags(assistant);
 }
