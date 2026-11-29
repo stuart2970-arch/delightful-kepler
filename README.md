@@ -144,6 +144,7 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session (staging VOICE_ENABLED — 29 Nov 2026)
 * **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
+* **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).
 
 ### Session (STYL-413 Subscribe to Foundation — 22 Nov 2026)
 * **User / Stuart**: Package 1b on current staging (PR 124 is merged). On Subscriptions & Bolt-ons, next to the billing portal button, add **Subscribe to Foundation**. It POSTs `{ plan: 'foundation' }` to `/api/billing/checkout` and redirects to the Checkout URL. Show the button only when `hasActiveFoundationSubscription` is exactly false. Do not use `tenants.plan_tier` or `subscription_status`. Checkout returns 409 when that same check finds a billable Foundation subscription. Do not change webhook processing, failed-payment files, Reserve with Google, or the email layer.

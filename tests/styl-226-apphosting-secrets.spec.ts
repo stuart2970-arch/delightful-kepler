@@ -60,7 +60,7 @@ test.describe('STYL-226: App Hosting staging secrets and public URL', () => {
     expect(staging).toContain('secret: VAPI_WEBHOOK_SECRET');
     expect(staging).not.toContain('VAPI_SECRET_KEY');
     expect(staging).toContain('variable: VOICE_ENABLED');
-    expect(staging).toMatch(/variable: VOICE_ENABLED\n\s+value: ["']?false["']?/);
+    expect(staging).toMatch(/variable: VOICE_ENABLED\n\s+value: ["']?true["']?/);
     expect(staging).not.toContain('secret: VOICE_ENABLED');
     expect(staging).not.toContain('STYLEFLO_WP_API_SECRET');
     expect(staging).not.toContain('WPMUDEV_WEBHOOK_SECRET');
