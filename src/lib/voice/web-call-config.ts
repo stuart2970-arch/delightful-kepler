@@ -9,7 +9,6 @@ import { VAPI_NO_RECORDING_ASSISTANT_FLAGS } from '@/lib/voice/vapi-recording-po
 export function buildWebCallVapiStartFields(_webhookHost?: string): typeof VAPI_NO_RECORDING_ASSISTANT_FLAGS {
   return {
     recordingEnabled: false,
-    videoRecordingEnabled: false,
     artifactPlan: {
       recordingEnabled: false,
       videoRecordingEnabled: false,

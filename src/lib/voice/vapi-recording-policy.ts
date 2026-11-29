@@ -5,7 +5,6 @@
 
 export const VAPI_NO_RECORDING_ASSISTANT_FLAGS = {
   recordingEnabled: false,
-  videoRecordingEnabled: false,
   artifactPlan: {
     recordingEnabled: false,
     videoRecordingEnabled: false,
@@ -19,10 +18,10 @@ export function applyVapiNoRecordingFlags(assistant: VapiAssistantLike): VapiAss
     assistant.artifactPlan && typeof assistant.artifactPlan === 'object' && !Array.isArray(assistant.artifactPlan)
       ? (assistant.artifactPlan as Record<string, unknown>)
       : {};
+  const { videoRecordingEnabled: _omitTopLevelVideoRecording, ...assistantWithoutTopLevelVideo } = assistant;
   return {
-    ...assistant,
+    ...assistantWithoutTopLevelVideo,
     recordingEnabled: false,
-    videoRecordingEnabled: false,
     artifactPlan: {
       ...artifactPlan,
       recordingEnabled: false,
