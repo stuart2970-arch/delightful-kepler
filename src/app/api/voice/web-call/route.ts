@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { evaluateVoiceGate, getVapiPrivateKey, requireConfiguredAppUrl } from '@/lib/env/vapi-config';
+import { evaluateVoiceGate, getVapiOrgId, getVapiPrivateKey, requireConfiguredAppUrl } from '@/lib/env/vapi-config';
 import { VOICE_ERROR_CODES } from '@/lib/voice/voice-error-codes';
 import { voiceUnavailableMessage } from '@/lib/voice/voice-user-messages';
 import { checkRateLimit, verifyChatSessionToken } from '@/lib/chat-session';
 import { clientIp } from '@/lib/security/auth-rate-limit';
 import { verifyTurnstileToken } from '@/lib/security/turnstile';
-import { isAllowedEmbedOrigin } from '@/lib/voice/embed-origin';
+import { isAllowedEmbedOrigin, resolveWebCallAllowedOrigin } from '@/lib/voice/embed-origin';
 import { resolveChatbotVoiceAccess } from '@/lib/voice/chatbot-voice-access';
 import { webCallRateLimits } from '@/lib/voice/web-call-rate-limit';
-import { sealWebCallAssistant } from '@/lib/voice/vapi-server';
+import { signVapiPublicWebCallJwt } from '@/lib/voice/vapi-public-jwt';
+import { extractVapiWebCallJoin, sealWebCallAssistant } from '@/lib/voice/vapi-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,7 +71,6 @@ export async function POST(request: Request) {
         { status: 503, headers: corsHeaders },
       );
     }
-
     const body = await request.json().catch(() => null);
     const chatbotId = typeof body?.chatbotId === 'string' ? body.chatbotId.trim() : '';
     const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
@@ -168,11 +168,31 @@ export async function POST(request: Request) {
       );
     }
 
+    const vapiOrgId = getVapiOrgId();
+    if (!vapiOrgId) {
+      console.warn('[Web Call] Voice unavailable', { code: VOICE_ERROR_CODES.NO_VAPI_ORG_ID });
+      return NextResponse.json(
+        {
+          error: voiceUnavailableMessage(VOICE_ERROR_CODES.NO_VAPI_ORG_ID),
+          code: VOICE_ERROR_CODES.NO_VAPI_ORG_ID,
+        },
+        { status: 503, headers: corsHeaders },
+      );
+    }
+
+    const allowedOrigin = resolveWebCallAllowedOrigin(request, appUrl.url);
+    const vapiBearerJwt = signVapiPublicWebCallJwt({
+      orgId: vapiOrgId,
+      privateKey,
+      allowedOrigin,
+    });
+
     const vapiRes = await fetch('https://api.vapi.ai/call/web', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${privateKey}`,
+        Authorization: `Bearer ${vapiBearerJwt}`,
         'Content-Type': 'application/json',
+        Origin: allowedOrigin,
       },
       body: JSON.stringify({ assistant }),
       signal: AbortSignal.timeout(15000),
@@ -191,14 +211,13 @@ export async function POST(request: Request) {
       );
     }
     const created = await vapiRes.json().catch(() => null);
-    const id = typeof created?.id === 'string' ? created.id : '';
-    const webCallUrl = typeof created?.webCallUrl === 'string' ? created.webCallUrl : '';
-    if (!id || !webCallUrl) {
+    const join = extractVapiWebCallJoin(created);
+    if (!join) {
       console.error('[Web Call] Vapi response had no join URL', { chatbotId });
       return NextResponse.json({ error: 'Could not start the voice call.' }, { status: 502, headers: corsHeaders });
     }
 
-    return NextResponse.json({ id, webCallUrl }, { headers: corsHeaders });
+    return NextResponse.json({ id: join.id, webCallUrl: join.webCallUrl }, { headers: corsHeaders });
   } catch (err) {
     console.error('[Web Call] Failed to create call', {
       message: err instanceof Error ? err.message : 'unknown',

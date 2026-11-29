@@ -170,6 +170,11 @@ env:
     availability:
       - RUNTIME
 
+  - variable: VAPI_ORG_ID
+    secret: VAPI_ORG_ID
+    availability:
+      - RUNTIME
+
   # 29 Nov 2026: voice is ON in staging so Stuart can test web and phone voice
   # (PR #147 custom-LLM X-Vapi-Secret path). Production sets its own value in
   # apphosting.yaml. Staging Vapi keys must be non-placeholder or the voice gate

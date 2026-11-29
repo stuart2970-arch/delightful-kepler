@@ -13,6 +13,8 @@ const FRIENDLY_BY_CODE: Record<VoiceErrorCode, string> = {
     'Voice is currently unavailable.',
   [VOICE_ERROR_CODES.NO_PRIVATE_KEY]:
     'Voice is currently unavailable. Please try again later or continue in chat.',
+  [VOICE_ERROR_CODES.NO_VAPI_ORG_ID]:
+    'Voice is currently unavailable. Please try again later or continue in chat.',
   [VOICE_ERROR_CODES.NO_WEBHOOK_SECRET]:
     'Voice is currently unavailable. Please try again later or continue in chat.',
   [VOICE_ERROR_CODES.VAPI_401]:

@@ -146,6 +146,7 @@ test.describe('STYL-388: voice diagnostics codes', () => {
     const webCall = readFileSync(join(root, 'src/app/api/voice/web-call/route.ts'), 'utf8');
     expect(webCall).toContain('NO_WEBHOOK_SECRET');
     expect(webCall).toContain('NO_PRIVATE_KEY');
+    expect(webCall).toContain('NO_VAPI_ORG_ID');
     expect(webCall).toContain('VAPI_401');
 
     for (const rel of ['src/widget/index.ts', 'src/widget/embed.ts']) {
