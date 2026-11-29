@@ -248,6 +248,7 @@ firebase apphosting:secrets:grantaccess VAPI_API_KEY --backend delightful-kepler
 firebase apphosting:secrets:grantaccess NEXT_PUBLIC_VAPI_PUBLIC_KEY --backend delightful-kepler --project styleflo-staging
 firebase apphosting:secrets:grantaccess VAPI_MASTER_ASSISTANT_ID --backend delightful-kepler --project styleflo-staging
 firebase apphosting:secrets:grantaccess VAPI_WEBHOOK_SECRET --backend delightful-kepler --project styleflo-staging
+firebase apphosting:secrets:grantaccess VAPI_ORG_ID --backend delightful-kepler --project styleflo-staging
 firebase apphosting:secrets:grantaccess MAILGUN_API_KEY --backend delightful-kepler --project styleflo-staging
 firebase apphosting:secrets:grantaccess MAILGUN_DOMAIN --backend delightful-kepler --project styleflo-staging
 firebase apphosting:secrets:grantaccess CRON_SECRET --backend delightful-kepler --project styleflo-staging
@@ -272,9 +273,10 @@ Twilio bundle and address SIDs are **plain values** in yaml (Jira STYL-226 comme
 ```bash
 firebase apphosting:secrets:set VAPI_WEBHOOK_SECRET --project styleflo-staging
 firebase apphosting:secrets:grantaccess VAPI_WEBHOOK_SECRET --backend delightful-kepler --project styleflo-staging
+firebase apphosting:secrets:grantaccess VAPI_ORG_ID --backend delightful-kepler --project styleflo-staging
 ```
 
-Web-call webhook auth: the browser must not create the Vapi call. `/api/voice/web-call` creates it with `server.headers['X-Vapi-Secret']` set from `VAPI_WEBHOOK_SECRET`, `recordingEnabled: false`, and no recording URL. The widget only receives the call id and `webCallUrl`, then joins with `reconnect`. A client-supplied `server.url` makes Vapi withhold the org credential, and putting the secret in `vapi.start()` would expose it.
+Web-call webhook auth: the browser must not create the Vapi call. `/api/voice/web-call` creates it server-side via `POST https://api.vapi.ai/call/web` using a short-lived **public** JWT (HS256, signed with the private key, claims `orgId` + `allowTransientAssistant`) and an `Origin` header matching the embed origin. The transient assistant is sealed with `server.headers['X-Vapi-Secret']` and `model.headers['X-Vapi-Secret']` from `VAPI_WEBHOOK_SECRET`. Requires **`VAPI_ORG_ID`** (Vapi organization UUID) plus **`VAPI_API_KEY`**. The widget only receives `id` and `webCallUrl`, then joins with `reconnect`.
 
 Also set the **org-level Server URL** in the Vapi dashboard to `https://staging.styleflo.ai/api/webhooks/vapi` (production: `https://app.styleflo.ai/api/webhooks/vapi`) with an `X-Vapi-Secret` credential (Bearer Token credential, header name `X-Vapi-Secret`, Bearer prefix off). That covers dashboard test calls and any assistant or number that does not get a server URL from our API. On each saved assistant and each imported phone number, set the same Server URL and credential. Phone-number imports send the `X-Vapi-Secret` header from the server-side provision route. They do not send legacy `server.secret` or `serverUrl`. If `VAPI_WEBHOOK_SECRET` is missing, provisioning fails closed. Do not turn recording on.
 

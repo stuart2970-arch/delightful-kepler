@@ -73,6 +73,7 @@ function buildEnvFile({ apiUrl, anon, service, appUrl, appEnv, playwright }) {
           'NEXT_PUBLIC_VAPI_PUBLIC_KEY=safe-test-vapi-public-key',
           'VAPI_PUBLIC_KEY=safe-test-vapi-public-key',
           'VAPI_MASTER_ASSISTANT_ID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          'VAPI_ORG_ID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
           'VOICE_ENABLED=true',
         ]
       : [
@@ -81,6 +82,7 @@ function buildEnvFile({ apiUrl, anon, service, appUrl, appEnv, playwright }) {
           'NEXT_PUBLIC_VAPI_PUBLIC_KEY=mock-vapi-public-key',
           'VAPI_PUBLIC_KEY=mock-vapi-public-key',
           'VAPI_MASTER_ASSISTANT_ID=00000000-0000-0000-0000-0000000000va',
+          'VAPI_ORG_ID=00000000-0000-0000-0000-0000000000rg',
           'VOICE_ENABLED=false',
         ]),
     'VAPI_WEBHOOK_SECRET=test-vapi-webhook-secret',
@@ -89,6 +91,7 @@ function buildEnvFile({ apiUrl, anon, service, appUrl, appEnv, playwright }) {
     'STRIPE_WEBHOOK_SECRET=whsec_test_local_mock_secret',
     'TWILIO_ACCOUNT_SID=ACmocktwilioaccountsid000000000000',
     'TWILIO_AUTH_TOKEN=mock_twilio_auth_token',
+    'TOKEN_ENC_KEY=local_test_token_enc_key_32bytes!!',
     'META_APP_SECRET=test_meta_app_secret_123',
     'META_VERIFY_TOKEN=styleflo_meta_verify_2026',
     'CRON_SECRET=mock_cron_secret_for_local_testing',

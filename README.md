@@ -142,6 +142,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (staging VOICE_ENABLED — 29 Nov 2026)
+* **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
+* **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).
+
 ### Session (STYL-413 Subscribe to Foundation — 22 Nov 2026)
 * **User / Stuart**: Package 1b on current staging (PR 124 is merged). On Subscriptions & Bolt-ons, next to the billing portal button, add **Subscribe to Foundation**. It POSTs `{ plan: 'foundation' }` to `/api/billing/checkout` and redirects to the Checkout URL. Show the button only when `hasActiveFoundationSubscription` is exactly false. Do not use `tenants.plan_tier` or `subscription_status`. Checkout returns 409 when that same check finds a billable Foundation subscription. Do not change webhook processing, failed-payment files, Reserve with Google, or the email layer.
 * **Flag**: `GET /api/billing/account` reads `tenants.stripe_customer_id`. No customer id means false (show the button). Otherwise Stripe `subscriptions.list({ customer, status: 'all', limit: 20 })`. True when a subscription is `active`, `trialing`, or `past_due` and an item price id matches `subscription_tiers.stripe_price_id` for `foundation` or `base_tier`. A Stripe error is `null` (button stays hidden). Playwright uses a fixture file instead of Stripe when `PLAYWRIGHT_TEST=true`.
@@ -4876,6 +4880,13 @@ Highlighted adjustments in the modal:
 * **Tests**: `tests/styl-turnstile-prewarm-mobile.spec.ts`; updated `tests/styl-361-turnstile-iframe.spec.ts`.
 * **Verify**: `npm run build:widget`; Playwright `tests/styl-turnstile-prewarm-mobile.spec.ts` + `tests/styl-361-turnstile-iframe.spec.ts` — 8 passed on local Supabase; `NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck`.
 
+### Session (STYL-339/340/316/282/259 — webhook hardening + staging WP embed — 28 Nov 2026)
+* **User**: Single PR to `staging`: Vapi secret on voice completions, Twilio signature on SMS/voice webhooks, parameterised tenant phone lookup, `TOKEN_ENC_KEY`-only crypto, `META_VERIFY_TOKEN` UI label, staging `styleflo-final.staging.tempurl.host` in CSP/embed allowlist.
+* **Changes**: `twilio-webhook-auth.ts`, `tenant-by-twilio-number.ts`; auth on completion routes, Twilio webhooks, telephony inbound; `vapi-webhook-auth` bypass only when `PLAYWRIGHT_TEST=true`; focused Playwright specs per ticket.
+* **Verify**: typecheck; 30 related Playwright specs passed on local Supabase.
+* **Follow-up**: Vapi bypass in Playwright only when no `X-Vapi-Secret` header; `tests/direct-route-test-env.ts` + CI `PLAYWRIGHT_TEST` for direct handler imports.
+* **Follow-up (28 Nov PM)**: Custom-llm `model.headers['X-Vapi-Secret']` on assistant-request + `sealWebCallAssistant`; Twilio signature body-only param map; merged staging `d2b4e15`.
+
 ### Session (Turnstile gate overlay — Samsung S25 / prod — 28 Nov 2026)
 * **User**: Fix chat widget gate showing “Complete the security check below” over an empty box and hanging on Connecting securely (prod Samsung S25 Chrome).
 * **Changes**: `turnstile-bridge.ts` defers overlay until `STYLEFLO_TURNSTILE_INTERACTIVE` or 9s fallback; ignores transient 600/300 errors while waiting; reuses prewarmed/pending tokens (no premature `markConsumed` / reset). Widget `ensureChatSession` consumes Turnstile only after successful `public-init`, with one retry on HTTP failure. `public/turnstile.html` uses `retry: auto`, transient error callback, fatal vs deferred errors.
@@ -4891,3 +4902,9 @@ Highlighted adjustments in the modal:
 * **User**: After #149 merge, stop migration `20261128120100` from writing `price_local_*` / `prod_local_*` into hosted `addon_catalog`.
 * **Changes**: Migration keeps `stripe_product_id` column + flat bolt-on `is_sliding=false` only; `supabase/seed.sql` fills local Stripe ids when null/empty.
 * **Verify**: `scripts/agent-supabase-up.sh`; typecheck; styl-364, addons-sliding-scale, styl-179, styl-194, styl-200, styl-243.
+
+### Session (Vapi web-call private API — 29 Nov 2026)
+* **User**: Fix voice widget web-call creation on staging/prod; keep `X-Vapi-Secret` server-side; PR to `staging`.
+* **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
+* **Follow-up (approved)**: Public JWT on `POST /call/web` (reverts daily `/call`); mock header short-circuits before `VAPI_ORG_ID`; staging needs `VAPI_ORG_ID` secret.
+* **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.

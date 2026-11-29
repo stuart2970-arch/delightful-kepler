@@ -50,6 +50,10 @@ export function getVapiPrivateKey(env: NodeJS.ProcessEnv = process.env): string 
   return (env.VAPI_API_KEY || env.VAPI_PRIVATE_API_KEY || env.VAPI_PRIVATE_KEY || '').trim();
 }
 
+export function getVapiOrgId(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.VAPI_ORG_ID || '').trim();
+}
+
 export function getVapiRuntimeConfig(env: NodeJS.ProcessEnv = process.env): {
   vapiPublicKey: string;
   vapiAssistantId: string;

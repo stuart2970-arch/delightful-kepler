@@ -38,6 +38,28 @@ export function vapiEndOfCallServer(
   };
 }
 
+export function applyCustomLlmModelSecretHeader(
+  model: unknown,
+  secret: string,
+): Record<string, unknown> {
+  const trimmed = (secret || '').trim();
+  const base =
+    model && typeof model === 'object' && !Array.isArray(model)
+      ? { ...(model as Record<string, unknown>) }
+      : {};
+  if (!trimmed) {
+    return base;
+  }
+  const existingHeaders =
+    base.headers && typeof base.headers === 'object' && !Array.isArray(base.headers)
+      ? { ...(base.headers as Record<string, string>) }
+      : {};
+  return {
+    ...base,
+    headers: { ...existingHeaders, 'X-Vapi-Secret': trimmed },
+  };
+}
+
 const DROPPED_ASSISTANT_KEYS = new Set([
   'server',
   'serverUrl',
@@ -47,6 +69,27 @@ const DROPPED_ASSISTANT_KEYS = new Set([
   'videoRecordingUrl',
   'pcapUrl',
 ]);
+
+export function extractVapiWebCallJoin(
+  created: unknown,
+): { id: string; webCallUrl: string } | null {
+  if (!created || typeof created !== 'object' || Array.isArray(created)) {
+    return null;
+  }
+  const row = created as Record<string, unknown>;
+  const id = typeof row.id === 'string' ? row.id.trim() : '';
+  let webCallUrl = typeof row.webCallUrl === 'string' ? row.webCallUrl.trim() : '';
+  if (!webCallUrl && row.transport && typeof row.transport === 'object' && !Array.isArray(row.transport)) {
+    const transport = row.transport as Record<string, unknown>;
+    if (typeof transport.callUrl === 'string') {
+      webCallUrl = transport.callUrl.trim();
+    }
+  }
+  if (!id || !webCallUrl) {
+    return null;
+  }
+  return { id, webCallUrl };
+}
 
 export function sealWebCallAssistant(
   input: Record<string, unknown> | null | undefined,
@@ -63,5 +106,8 @@ export function sealWebCallAssistant(
     timeoutSeconds: 20,
     headers: { 'X-Vapi-Secret': webhook.secret },
   };
+  if (assistant.model !== undefined) {
+    assistant.model = applyCustomLlmModelSecretHeader(assistant.model, webhook.secret);
+  }
   return applyVapiNoRecordingFlags(assistant);
 }
