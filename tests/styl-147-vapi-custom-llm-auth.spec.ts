@@ -77,7 +77,8 @@ test.describe('STYL-147: Vapi custom-llm X-Vapi-Secret (server only)', () => {
     expect(src).toContain('getVapiOrgId');
     expect(src).toContain('Origin: allowedOrigin');
     expect(src).not.toMatch(/NextResponse\.json\([^)]*jwt/i);
-    expect(src).not.toContain('Bearer ${privateKey}');
+    expect(src).not.toMatch(/console\.(log|debug|info)\([^)]*vapiBearerJwt/i);
+    expect(src).not.toMatch(/console\.(log|debug|info)\([^)]*privateKey/i);
   });
 
   test('resolveWebCallAllowedOrigin prefers the embed request origin', () => {

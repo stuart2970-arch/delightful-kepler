@@ -4902,4 +4902,5 @@ Highlighted adjustments in the modal:
 ### Session (Vapi web-call private API — 29 Nov 2026)
 * **User**: Fix voice widget web-call creation on staging/prod; keep `X-Vapi-Secret` server-side; PR to `staging`.
 * **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
+* **Follow-up (approved)**: Public JWT on `POST /call/web` (reverts daily `/call`); mock header short-circuits before `VAPI_ORG_ID`; staging needs `VAPI_ORG_ID` secret.
 * **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.

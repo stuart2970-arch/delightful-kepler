@@ -160,6 +160,14 @@ export async function POST(request: Request) {
     };
     assistant.metadata = metadata;
 
+    if (process.env.PLAYWRIGHT_TEST === 'true' && request.headers.get('x-test-mock-vapi-web-call') === '1') {
+      const mockId = `mock-web-call-${Date.now()}`;
+      return NextResponse.json(
+        { id: mockId, webCallUrl: `https://vapi.test/join/${mockId}` },
+        { headers: corsHeaders },
+      );
+    }
+
     const vapiOrgId = getVapiOrgId();
     if (!vapiOrgId) {
       console.warn('[Web Call] Voice unavailable', { code: VOICE_ERROR_CODES.NO_VAPI_ORG_ID });
@@ -169,14 +177,6 @@ export async function POST(request: Request) {
           code: VOICE_ERROR_CODES.NO_VAPI_ORG_ID,
         },
         { status: 503, headers: corsHeaders },
-      );
-    }
-
-    if (process.env.PLAYWRIGHT_TEST === 'true' && request.headers.get('x-test-mock-vapi-web-call') === '1') {
-      const mockId = `mock-web-call-${Date.now()}`;
-      return NextResponse.json(
-        { id: mockId, webCallUrl: `https://vapi.test/join/${mockId}` },
-        { headers: corsHeaders },
       );
     }
 
