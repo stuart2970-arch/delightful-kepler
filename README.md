@@ -4876,6 +4876,13 @@ Highlighted adjustments in the modal:
 * **Tests**: `tests/styl-turnstile-prewarm-mobile.spec.ts`; updated `tests/styl-361-turnstile-iframe.spec.ts`.
 * **Verify**: `npm run build:widget`; Playwright `tests/styl-turnstile-prewarm-mobile.spec.ts` + `tests/styl-361-turnstile-iframe.spec.ts` — 8 passed on local Supabase; `NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck`.
 
+### Session (STYL-339/340/316/282/259 — webhook hardening + staging WP embed — 28 Nov 2026)
+* **User**: Single PR to `staging`: Vapi secret on voice completions, Twilio signature on SMS/voice webhooks, parameterised tenant phone lookup, `TOKEN_ENC_KEY`-only crypto, `META_VERIFY_TOKEN` UI label, staging `styleflo-final.staging.tempurl.host` in CSP/embed allowlist.
+* **Changes**: `twilio-webhook-auth.ts`, `tenant-by-twilio-number.ts`; auth on completion routes, Twilio webhooks, telephony inbound; `vapi-webhook-auth` bypass only when `PLAYWRIGHT_TEST=true`; focused Playwright specs per ticket.
+* **Verify**: typecheck; 30 related Playwright specs passed on local Supabase.
+* **Follow-up**: Vapi bypass in Playwright only when no `X-Vapi-Secret` header; `tests/direct-route-test-env.ts` + CI `PLAYWRIGHT_TEST` for direct handler imports.
+* **Follow-up (28 Nov PM)**: Custom-llm `model.headers['X-Vapi-Secret']` on assistant-request + `sealWebCallAssistant`; Twilio signature body-only param map; merged staging `d2b4e15`.
+
 ### Session (Turnstile gate overlay — Samsung S25 / prod — 28 Nov 2026)
 * **User**: Fix chat widget gate showing “Complete the security check below” over an empty box and hanging on Connecting securely (prod Samsung S25 Chrome).
 * **Changes**: `turnstile-bridge.ts` defers overlay until `STYLEFLO_TURNSTILE_INTERACTIVE` or 9s fallback; ignores transient 600/300 errors while waiting; reuses prewarmed/pending tokens (no premature `markConsumed` / reset). Widget `ensureChatSession` consumes Turnstile only after successful `public-init`, with one retry on HTTP failure. `public/turnstile.html` uses `retry: auto`, transient error callback, fatal vs deferred errors.
