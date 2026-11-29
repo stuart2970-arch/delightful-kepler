@@ -25,7 +25,7 @@ test.describe('STYL-384: Vapi recordings stay off everywhere', () => {
       artifactPlan: { recordingEnabled: true, videoRecordingEnabled: true },
     });
     expect(sealed.recordingEnabled).toBe(false);
-    expect(sealed.videoRecordingEnabled).toBe(false);
+    expect(sealed).not.toHaveProperty('videoRecordingEnabled');
     expect((sealed.artifactPlan as Record<string, unknown>).recordingEnabled).toBe(false);
     expect((sealed.artifactPlan as Record<string, unknown>).videoRecordingEnabled).toBe(false);
   });
@@ -33,11 +33,17 @@ test.describe('STYL-384: Vapi recordings stay off everywhere', () => {
   test('sealWebCallAssistant and unavailable assistant force recording off', () => {
     const web = sealWebCallAssistant({ recordingEnabled: true }, { url: 'https://app.test/api/webhooks/vapi', secret: 's' });
     expect(web.recordingEnabled).toBe(false);
-    expect(web.videoRecordingEnabled).toBe(false);
+    expect(web).not.toHaveProperty('videoRecordingEnabled');
 
     const unavailable = voiceUnavailableAssistantResponse();
     expect(unavailable.assistant.recordingEnabled).toBe(false);
-    expect(unavailable.assistant.videoRecordingEnabled).toBe(false);
+    expect(unavailable.assistant).not.toHaveProperty('videoRecordingEnabled');
+  });
+
+  test('sealed assistant omits top-level videoRecordingEnabled for POST /call/web (Vapi 400)', () => {
+    const sealed = sealWebCallAssistant({ videoRecordingEnabled: true }, { url: 'https://app.test/h', secret: 's' });
+    expect(sealed).not.toHaveProperty('videoRecordingEnabled');
+    expect((sealed.artifactPlan as Record<string, unknown>).videoRecordingEnabled).toBe(false);
   });
 
   test('call-creation paths reference the shared no-recording policy', () => {
