@@ -9,7 +9,11 @@ import { verifyTurnstileToken } from '@/lib/security/turnstile';
 import { isAllowedEmbedOrigin } from '@/lib/voice/embed-origin';
 import { resolveChatbotVoiceAccess } from '@/lib/voice/chatbot-voice-access';
 import { webCallRateLimits } from '@/lib/voice/web-call-rate-limit';
-import { sealWebCallAssistant } from '@/lib/voice/vapi-server';
+import {
+  buildVapiPrivateWebCallPayload,
+  extractVapiWebCallJoin,
+  sealWebCallAssistant,
+} from '@/lib/voice/vapi-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -168,13 +172,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const vapiRes = await fetch('https://api.vapi.ai/call/web', {
+    const vapiRes = await fetch('https://api.vapi.ai/call', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${privateKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ assistant }),
+      body: JSON.stringify(buildVapiPrivateWebCallPayload(assistant)),
       signal: AbortSignal.timeout(15000),
     });
     if (!vapiRes.ok) {
@@ -191,14 +195,13 @@ export async function POST(request: Request) {
       );
     }
     const created = await vapiRes.json().catch(() => null);
-    const id = typeof created?.id === 'string' ? created.id : '';
-    const webCallUrl = typeof created?.webCallUrl === 'string' ? created.webCallUrl : '';
-    if (!id || !webCallUrl) {
+    const join = extractVapiWebCallJoin(created);
+    if (!join) {
       console.error('[Web Call] Vapi response had no join URL', { chatbotId });
       return NextResponse.json({ error: 'Could not start the voice call.' }, { status: 502, headers: corsHeaders });
     }
 
-    return NextResponse.json({ id, webCallUrl }, { headers: corsHeaders });
+    return NextResponse.json({ id: join.id, webCallUrl: join.webCallUrl }, { headers: corsHeaders });
   } catch (err) {
     console.error('[Web Call] Failed to create call', {
       message: err instanceof Error ? err.message : 'unknown',

@@ -70,6 +70,41 @@ const DROPPED_ASSISTANT_KEYS = new Set([
   'pcapUrl',
 ]);
 
+/** Server-created web calls use POST /call + daily transport (private API key). */
+export const VAPI_DAILY_WEB_CALL_TRANSPORT = {
+  provider: 'daily' as const,
+  conversationType: 'voice' as const,
+  roomDeleteOnUserLeaveEnabled: true,
+};
+
+export function buildVapiPrivateWebCallPayload(assistant: Record<string, unknown>): {
+  assistant: Record<string, unknown>;
+  transport: typeof VAPI_DAILY_WEB_CALL_TRANSPORT;
+} {
+  return { assistant, transport: VAPI_DAILY_WEB_CALL_TRANSPORT };
+}
+
+export function extractVapiWebCallJoin(
+  created: unknown,
+): { id: string; webCallUrl: string } | null {
+  if (!created || typeof created !== 'object' || Array.isArray(created)) {
+    return null;
+  }
+  const row = created as Record<string, unknown>;
+  const id = typeof row.id === 'string' ? row.id.trim() : '';
+  let webCallUrl = typeof row.webCallUrl === 'string' ? row.webCallUrl.trim() : '';
+  if (!webCallUrl && row.transport && typeof row.transport === 'object' && !Array.isArray(row.transport)) {
+    const transport = row.transport as Record<string, unknown>;
+    if (typeof transport.callUrl === 'string') {
+      webCallUrl = transport.callUrl.trim();
+    }
+  }
+  if (!id || !webCallUrl) {
+    return null;
+  }
+  return { id, webCallUrl };
+}
+
 export function sealWebCallAssistant(
   input: Record<string, unknown> | null | undefined,
   webhook: { url: string; secret: string },

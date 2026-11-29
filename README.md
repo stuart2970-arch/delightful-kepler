@@ -4898,3 +4898,8 @@ Highlighted adjustments in the modal:
 * **User**: After #149 merge, stop migration `20261128120100` from writing `price_local_*` / `prod_local_*` into hosted `addon_catalog`.
 * **Changes**: Migration keeps `stripe_product_id` column + flat bolt-on `is_sliding=false` only; `supabase/seed.sql` fills local Stripe ids when null/empty.
 * **Verify**: `scripts/agent-supabase-up.sh`; typecheck; styl-364, addons-sliding-scale, styl-179, styl-194, styl-200, styl-243.
+
+### Session (Vapi web-call private API — 29 Nov 2026)
+* **User**: Fix voice widget web-call creation on staging/prod (`vapi_401` from `POST /call/web` with private key); keep `X-Vapi-Secret` server-side; PR to `staging`.
+* **Changes**: `src/app/api/voice/web-call/route.ts` now uses `POST https://api.vapi.ai/call` with `transport.provider: daily` and transient `assistant` from `sealWebCallAssistant`; helpers `buildVapiPrivateWebCallPayload` / `extractVapiWebCallJoin` in `src/lib/voice/vapi-server.ts`; expanded `tests/styl-147-vapi-custom-llm-auth.spec.ts`; `docs/staging.md` note.
+* **Verify**: typecheck (`NODE_OPTIONS=--max-old-space-size=8192`); Playwright styl-147, styl-388, styl-vapi-web-call-guard (17 passed) on local Supabase.
