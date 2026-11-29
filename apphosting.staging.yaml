@@ -170,6 +170,11 @@ env:
     availability:
       - RUNTIME
 
+  - variable: VAPI_ORG_ID
+    secret: VAPI_ORG_ID
+    availability:
+      - RUNTIME
+
   - variable: VOICE_ENABLED
     value: "false"
     availability:

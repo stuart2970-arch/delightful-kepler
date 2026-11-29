@@ -4900,6 +4900,6 @@ Highlighted adjustments in the modal:
 * **Verify**: `scripts/agent-supabase-up.sh`; typecheck; styl-364, addons-sliding-scale, styl-179, styl-194, styl-200, styl-243.
 
 ### Session (Vapi web-call private API — 29 Nov 2026)
-* **User**: Fix voice widget web-call creation on staging/prod (`vapi_401` from `POST /call/web` with private key); keep `X-Vapi-Secret` server-side; PR to `staging`.
-* **Changes**: `src/app/api/voice/web-call/route.ts` now uses `POST https://api.vapi.ai/call` with `transport.provider: daily` and transient `assistant` from `sealWebCallAssistant`; helpers `buildVapiPrivateWebCallPayload` / `extractVapiWebCallJoin` in `src/lib/voice/vapi-server.ts`; expanded `tests/styl-147-vapi-custom-llm-auth.spec.ts`; `docs/staging.md` note.
-* **Verify**: typecheck (`NODE_OPTIONS=--max-old-space-size=8192`); Playwright styl-147, styl-388, styl-vapi-web-call-guard (17 passed) on local Supabase.
+* **User**: Fix voice widget web-call creation on staging/prod; keep `X-Vapi-Secret` server-side; PR to `staging`.
+* **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
+* **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.

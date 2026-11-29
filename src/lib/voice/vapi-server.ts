@@ -70,20 +70,6 @@ const DROPPED_ASSISTANT_KEYS = new Set([
   'pcapUrl',
 ]);
 
-/** Server-created web calls use POST /call + daily transport (private API key). */
-export const VAPI_DAILY_WEB_CALL_TRANSPORT = {
-  provider: 'daily' as const,
-  conversationType: 'voice' as const,
-  roomDeleteOnUserLeaveEnabled: true,
-};
-
-export function buildVapiPrivateWebCallPayload(assistant: Record<string, unknown>): {
-  assistant: Record<string, unknown>;
-  transport: typeof VAPI_DAILY_WEB_CALL_TRANSPORT;
-} {
-  return { assistant, transport: VAPI_DAILY_WEB_CALL_TRANSPORT };
-}
-
 export function extractVapiWebCallJoin(
   created: unknown,
 ): { id: string; webCallUrl: string } | null {

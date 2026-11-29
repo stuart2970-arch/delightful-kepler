@@ -73,6 +73,7 @@ function buildEnvFile({ apiUrl, anon, service, appUrl, appEnv, playwright }) {
           'NEXT_PUBLIC_VAPI_PUBLIC_KEY=safe-test-vapi-public-key',
           'VAPI_PUBLIC_KEY=safe-test-vapi-public-key',
           'VAPI_MASTER_ASSISTANT_ID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          'VAPI_ORG_ID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
           'VOICE_ENABLED=true',
         ]
       : [
@@ -81,6 +82,7 @@ function buildEnvFile({ apiUrl, anon, service, appUrl, appEnv, playwright }) {
           'NEXT_PUBLIC_VAPI_PUBLIC_KEY=mock-vapi-public-key',
           'VAPI_PUBLIC_KEY=mock-vapi-public-key',
           'VAPI_MASTER_ASSISTANT_ID=00000000-0000-0000-0000-0000000000va',
+          'VAPI_ORG_ID=00000000-0000-0000-0000-0000000000rg',
           'VOICE_ENABLED=false',
         ]),
     'VAPI_WEBHOOK_SECRET=test-vapi-webhook-secret',

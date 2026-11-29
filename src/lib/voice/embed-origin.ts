@@ -11,6 +11,14 @@ function normalizeHost(value: string): string {
   }
 }
 
+export function resolveWebCallAllowedOrigin(request: Request, appBaseUrl: string): string {
+  const fromRequest = embedRequestOrigin(request);
+  if (fromRequest) return fromRequest;
+  const base = (appBaseUrl || '').trim();
+  const withScheme = base.includes('://') ? base : `https://${base}`;
+  return new URL(withScheme).origin;
+}
+
 export function embedRequestOrigin(request: Request): string | null {
   const origin = request.headers.get('origin');
   if (origin) {
