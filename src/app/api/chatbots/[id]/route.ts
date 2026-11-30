@@ -107,7 +107,7 @@ export async function GET(
         ...publicVoiceFields(),
         globalVoiceDisclaimer: '',
         voiceProvider: '11labs',
-        voiceId: 'bIHbv24MWmeRgasZH58o',
+        voiceId: 'c8MZcZcr0JnMAwkwnTIu',
         backgroundSound: 'office',
         fileUploadEnabled: false,
         requireClientName: false,
@@ -133,7 +133,7 @@ export async function GET(
         ...publicVoiceFields(),
         globalVoiceDisclaimer: '',
         voiceProvider: '11labs',
-        voiceId: 'bIHbv24MWmeRgasZH58o',
+        voiceId: 'c8MZcZcr0JnMAwkwnTIu',
         backgroundSound: 'salon',
         fileUploadEnabled: false,
         requireClientName: true,
@@ -242,7 +242,7 @@ export async function GET(
     const globalConfig = (globalBot?.configuration_json || {}) as Record<string, any>;
     const config = (chatbot.configuration_json || {}) as Record<string, any>;
 
-    let resolvedVoiceId = config.voice_id || 'bIHbv24MWmeRgasZH58o';
+    let resolvedVoiceId = config.voice_id || 'c8MZcZcr0JnMAwkwnTIu';
     
     // If the voice_id is a valid UUID, look it up in the voice_personas table
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedVoiceId)) {
@@ -269,6 +269,17 @@ export async function GET(
       rwgBusinessName.trim() ||
       (chatbot.name as string)?.trim() ||
       '';
+
+    let staffKeyterms: string[] = [];
+    if (chatbot.tenant_id) {
+      const { data: staffRows } = await supabaseAdmin
+        .from('staff')
+        .select('name')
+        .eq('tenant_id', chatbot.tenant_id);
+      staffKeyterms = (staffRows || [])
+        .map((row) => (typeof row.name === 'string' ? row.name.trim() : ''))
+        .filter(Boolean);
+    }
 
     let hideStyleFloBranding = false;
     if (chatbot.tenant_id) {
@@ -316,6 +327,7 @@ export async function GET(
       globalVoiceDisclaimer: globalConfig.global_voice_disclaimer || '',
       voiceProvider: voiceProvider,
       voiceId: resolvedVoiceId,
+      staffKeyterms,
       backgroundSound: config.background_sound || config.backgroundSound || 'office',
       fileUploadEnabled: Boolean(config.file_upload_enabled ?? (chatbot.id === 'styleflo-onboarding-flobot')),
       requireClientName: Boolean(config.require_client_name ?? config.requireClientName ?? ((id === '9825855e-d478-443f-b75c-6c0d77039ca6' || chatbot.id === '9825855e-d478-443f-b75c-6c0d77039ca6') ? true : false)),
