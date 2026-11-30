@@ -1,4 +1,4 @@
-import { PLAN_VOICE_PREFIX } from '@/lib/billing/credit-grant-keys';
+import { PLAN_VOICE_PREFIX } from './credit-grant-keys';
 
 /** Purchased one-off packs (voice/SMS) — valid for three months per Terms 3A.2 / 11.4. */
 export function isPurchasedPackSectorTag(sectorTag: string | null | undefined): boolean {
