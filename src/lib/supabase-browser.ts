@@ -9,6 +9,11 @@ import { resolveSupabaseAuthCookieOptions } from '@/lib/auth/supabase-ssr-cookie
 
 let cached: SupabaseClient | null = null;
 
+/** Drop the singleton after auth cookies are purged so storage re-reads from document.cookie. */
+export function resetSupabaseBrowserClient(): void {
+  cached = null;
+}
+
 export function getSupabaseBrowserClient(): SupabaseClient {
   if (cached) return cached;
 

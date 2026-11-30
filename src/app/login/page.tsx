@@ -274,11 +274,19 @@ export default function LoginPage() {
     setMagicLinkSent(false);
 
     try {
+      const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      if (supabaseUrl) {
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
         await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
       }
-      const supabase = getSupabaseBrowserClient();
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({
           email,
@@ -395,8 +403,17 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     try {
+      const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      if (supabaseUrl) {
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
         await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
       }
       if (shouldUseGoogleOAuthPopup()) {
@@ -408,7 +425,6 @@ export default function LoginPage() {
         return;
       }
       const redirectUrl = publicAppPath('/dashboard');
-      const supabase = getSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

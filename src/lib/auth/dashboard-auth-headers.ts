@@ -10,6 +10,7 @@ import {
   clearSupabaseAuthCookiesInBrowser,
   isRefreshTokenNotFoundError,
 } from './supabase-ssr-cookies';
+import { resetSupabaseBrowserClient } from '../supabase-browser';
 
 export const DASHBOARD_AUTH_REFRESH_SKEW_SECONDS = 60;
 
@@ -38,13 +39,16 @@ export interface DashboardAuthClient {
 async function clearBrokenBrowserAuthState(client: DashboardAuthClient): Promise<void> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (supabaseUrl && typeof window !== 'undefined') {
-    await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+    await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname, {
+      resetBrowserClient: true,
+    });
   }
   try {
     await client.auth.signOut?.();
   } catch {
     // Cookie clear is the important recovery step.
   }
+  resetSupabaseBrowserClient();
 }
 
 function shouldPurgeAuthCookies(refreshError: unknown): boolean {

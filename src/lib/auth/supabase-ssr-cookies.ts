@@ -6,6 +6,7 @@ import {
 import { parse, serialize } from 'cookie';
 import type { NextRequest, NextResponse } from 'next/server';
 import { resolveSsoCookieDomain, type CookieDomainInput } from '@/lib/env/cookie-domain';
+import { resetSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 export const RECENT_SIGN_IN_STORAGE_KEY = 'styleflo:recent-sign-in';
 export const RECENT_SIGN_IN_WINDOW_MS = 120_000;
@@ -46,9 +47,9 @@ export function listAuthCookieClearScopes(hostname?: string): Array<Partial<Cook
 }
 
 export function resolveSupabaseAuthCookieOptions(hostname?: string): CookieOptionsWithName {
-  const domain = resolveSsoCookieDomain(cookieDomainInput(hostname));
   const host = (hostname || '').split(':')[0].toLowerCase();
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+  const domain = isLocalHost ? undefined : resolveSsoCookieDomain(cookieDomainInput(hostname));
   const isDev =
     process.env.NODE_ENV === 'development' ||
     process.env.NODE_ENV === 'test' ||
@@ -57,7 +58,7 @@ export function resolveSupabaseAuthCookieOptions(hostname?: string): CookieOptio
   return {
     path: '/',
     sameSite: 'lax',
-    secure: !(isLocal || isDev),
+    secure: !(isLocalHost || isDev),
     ...(domain ? { domain } : {}),
   };
 }
@@ -162,6 +163,7 @@ export async function clearSupabaseAuthCookiesWithAdapter(
 export async function clearSupabaseAuthCookiesInBrowser(
   supabaseUrl: string,
   hostname?: string,
+  options: { resetBrowserClient?: boolean } = {},
 ): Promise<void> {
   if (typeof document === 'undefined') return;
   const adapter: CookieAdapter = {
@@ -183,6 +185,9 @@ export async function clearSupabaseAuthCookiesInBrowser(
     supabaseUrl,
     hostname ?? (typeof window !== 'undefined' ? window.location.hostname : undefined),
   );
+  if (options.resetBrowserClient) {
+    resetSupabaseBrowserClient();
+  }
 }
 
 export async function clearSupabaseAuthCookiesOnProxyResponse(

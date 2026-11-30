@@ -7,6 +7,7 @@ import {
   isLoginForceReauth,
   isRefreshTokenNotFoundError,
   listAuthCookieClearScopes,
+  resolveSupabaseAuthCookieOptions,
   resolveSupabaseAuthStorageKey,
 } from '@/lib/auth/supabase-ssr-cookies';
 import { getFreshAccessToken, type DashboardAuthClient } from '@/lib/auth/dashboard-auth-headers';
@@ -26,6 +27,12 @@ test.describe('STYL-437 auth cookie recovery helpers', () => {
       .sort();
     expect(domainScopes).toContain('(host-only)');
     expect(domainScopes).toContain('.styleflo.ai');
+  });
+
+  test('localhost login uses host-only Supabase cookie options', () => {
+    const options = resolveSupabaseAuthCookieOptions('localhost');
+    expect(options.domain).toBeUndefined();
+    expect(options.path).toBe('/');
   });
 
   test('staging host clears host-only and legacy parent-domain scopes', () => {
@@ -87,11 +94,12 @@ test.describe('STYL-437 wired into sign-in and proxy', () => {
     expect(src).toMatch(/!forceReauth/);
   });
 
-  test('login clears cookies before password and OAuth attempts', () => {
+  test('login clears duplicate cookies on reauth before password and OAuth attempts', () => {
     const src = readFileSync(join(root, 'src/app/login/page.tsx'), 'utf8');
     expect(src).toContain('authAttemptInFlightRef');
     expect(src).toContain('clearSupabaseAuthCookiesInBrowser');
     expect(src).toMatch(/if \(loading \|\| authAttemptInFlightRef\.current\) return/);
+    expect(src).toContain('needsCookieReset');
   });
 
   test('dashboard session modal links to login with reauth and stale-cookie copy', () => {
