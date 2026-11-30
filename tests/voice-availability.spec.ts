@@ -166,7 +166,7 @@ test.describe('STYL-188: Voice Availability Tool & Stream Robustness', () => {
 
     // Exactly one holding line streamed ("Let me check availability...") + pass 2 reply
     expect(parsed.contentDeltas.length).toBe(2);
-    expect(parsed.contentDeltas[0]).toBe('Let me check availability for that slot for you right now... ');
+    expect(parsed.contentDeltas[0]).toBe('Let me just check that for you. ');
     expect(parsed.contentDeltas[1]).toBe(pass2Reply);
   });
 });

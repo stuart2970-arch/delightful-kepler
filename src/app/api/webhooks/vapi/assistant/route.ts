@@ -8,6 +8,7 @@ import { handleEndOfCallReport, unwrapVapiMessage } from '@/lib/voice/end-of-cal
 import { voiceUnavailableAssistantResponse } from '@/lib/voice/unavailable-assistant';
 import { applyCustomLlmModelSecretHeader, VAPI_SERVER_MESSAGES, vapiEndOfCallServer } from '@/lib/voice/vapi-server';
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
+import { buildDeepgramTranscriber, DEFAULT_VOICE_FALLBACK_ID } from '@/lib/voice/deepgram-transcriber';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
 
 export const dynamic = 'force-dynamic';
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
     const config = (chatbot.configuration_json || {}) as Record<string, any>;
     
     // Resolve Voice ID (ElevenLabs vs PlayHT etc)
-    let resolvedVoiceId = config.voice_id || 'bIHbv24MWmeRgasZH58o';
+    let resolvedVoiceId = config.voice_id || DEFAULT_VOICE_FALLBACK_ID;
     let voiceProvider = 'elevenlabs';
 
     // If it's a UUID, look it up in voice_personas
@@ -124,6 +125,14 @@ export async function POST(request: Request) {
         resolvedVoiceId = fallbackPersona?.external_voice_id || 'c8MZcZcr0JnMAwkwnTIu';
       }
     }
+
+    const { data: staffRows } = await supabaseAdmin
+      .from('staff')
+      .select('name')
+      .eq('tenant_id', tenant.id)
+    const staffKeyterms = (staffRows || [])
+      .map((row) => (typeof row.name === 'string' ? row.name.trim() : ''))
+      .filter(Boolean);
 
     const activeModelName = await getActiveGeminiModel();
 
@@ -195,12 +204,7 @@ export async function POST(request: Request) {
           onNumberSeconds: 0.3
         }
       },
-      transcriber: {
-        provider: 'deepgram',
-        model: 'nova-2',
-        language: 'en-US',
-        endpointing: 250
-      },
+      transcriber: buildDeepgramTranscriber(staffKeyterms),
       model: modelOverrides,
       voice: {
         provider: '11labs',

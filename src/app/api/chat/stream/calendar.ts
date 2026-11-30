@@ -13,6 +13,7 @@ import {
   getSlotsForDay,
   formatQuickDaysTag,
   formatQuickTimesTag,
+  formatAvailabilitySearchWindow,
   CalculatedSlot,
   AvailableDay,
   QualifiedStaff,
@@ -399,8 +400,9 @@ export async function getAvailabilityData(
     });
 
     if (slots.length === 0) {
+      const windowLabel = formatAvailabilitySearchWindow(start, end, timezone);
       return unavailable(
-        `No available slots found for "${service.name}" between ${start.toLocaleDateString('en-GB')} and ${end.toLocaleDateString('en-GB')}.`,
+        `No available slots found for "${service.name}" for ${windowLabel}.`,
         'no_slots'
       );
     }

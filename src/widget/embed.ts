@@ -4,6 +4,7 @@ import { resolveChatFooter } from '../lib/billing/branding';
 import { TurnstileBridge, TurnstileTokenError } from './turnstile-bridge';
 import { voiceUnavailableMessage, webCallFailureMessage } from '../lib/voice/voice-user-messages';
 import { buildWebCallVapiStartFields } from '../lib/voice/web-call-config';
+import { buildDeepgramTranscriber } from '../lib/voice/deepgram-transcriber';
 
 // STYL-241: text-chat gate copy. Voice calls keep globalVoiceDisclaimer.
 const TEXT_CHAT_NOTICE =
@@ -455,7 +456,8 @@ const CONNECTING_TIMEOUT_MS = 20000;
   let vapiAssistantId = '';
   let globalVoiceDisclaimer = '';
   let voiceProvider = 'playht';
-  let voiceId = 'bIHbv24MWmeRgasZH58o';
+  let voiceId = 'c8MZcZcr0JnMAwkwnTIu';
+  let staffKeyterms: string[] = [];
   let backgroundSound = 'office';
   let fileUploadEnabled = false;
 
@@ -491,6 +493,9 @@ const CONNECTING_TIMEOUT_MS = 20000;
           .replace(/\bAI agent\b/gi, 'AI assistant');
         if (config.voiceProvider) voiceProvider = config.voiceProvider;
         if (config.voiceId) voiceId = config.voiceId;
+        if (Array.isArray(config.staffKeyterms)) {
+          staffKeyterms = config.staffKeyterms.filter((name: unknown) => typeof name === 'string' && name.trim().length > 0);
+        }
         if (config.backgroundSound) backgroundSound = config.backgroundSound;
         if (config.fileUploadEnabled !== undefined) fileUploadEnabled = Boolean(config.fileUploadEnabled);
         else if (config.file_upload_enabled !== undefined) fileUploadEnabled = Boolean(config.file_upload_enabled);
@@ -1640,11 +1645,7 @@ const CONNECTING_TIMEOUT_MS = 20000;
           const assistant = {
             ...buildWebCallVapiStartFields(),
             name: `${agentName} Assistant`,
-            transcriber: {
-              provider: "deepgram",
-              model: "nova-2",
-              language: "en-GB"
-            },
+            transcriber: buildDeepgramTranscriber(staffKeyterms),
             silenceTimeoutSeconds: 30,
             maxDurationSeconds: 600,
             // The server creates the call and attaches the webhook header.

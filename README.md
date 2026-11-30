@@ -4908,3 +4908,8 @@ Highlighted adjustments in the modal:
 * **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
 * **Follow-up (approved)**: Public JWT on `POST /call/web` (reverts daily `/call`); mock header short-circuits before `VAPI_ORG_ID`; staging needs `VAPI_ORG_ID` secret.
 * **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.
+
+### Session (STYL-426–430 prod voice bundle — 30 Nov 2026)
+* **User**: Fix five prod voice issues on one PR into `staging` (not main): narrow availability windows, UK default voice, Deepgram nova-3 + staff keyterms, office ambient gain + holding line, conversation upsert + skip RAG on scheduling turns + retain last availability for model context.
+* **Changes**: `calculateAvailableSlots` window start semantics; `formatAvailabilitySearchWindow`; voice default `c8MZcZcr0JnMAwkwnTIu`; `buildDeepgramTranscriber`; migration `20261130100000_styl430_conversations_session_unique.sql`; `ensureVoiceConversation`; remastered `public/audio/ambient/office.wav`.
+* **Verify**: typecheck (8GB heap); Playwright availability + voice-availability + styl-245 (19 passed); `npm run build:widget`.

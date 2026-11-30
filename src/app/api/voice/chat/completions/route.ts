@@ -13,6 +13,7 @@ import { generateEmbedding } from '@/lib/embeddings';
 import { formatOpeningHoursForPrompt, normaliseOpeningHours } from '@/lib/opening-hours';
 import { loadVoiceSalon } from '@/lib/voice-salon';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
+import { ensureVoiceConversation } from '@/lib/voice/ensure-voice-conversation';
 
 export const maxDuration = 300;
 
@@ -118,33 +119,13 @@ export async function POST(req: Request) {
     const callerNumber = body.call?.customer?.number || (typeof body.call?.phoneNumber === 'string' ? body.call.phoneNumber : body.call?.phoneNumber?.number) || null;
 
     try {
-      let { data: preConv } = await supabaseAdmin
-        .from('conversations')
-        .select('id, channel, caller_number')
-        .eq('tenant_id', tenantId)
-        .eq('user_session_id', sessionId)
-        .maybeSingle();
-
-      if (!preConv) {
-        await supabaseAdmin
-          .from('conversations')
-          .insert({
-            tenant_id: tenantId,
-            chatbot_id: targetBotUuid,
-            user_session_id: sessionId,
-            is_voice_call: true,
-            channel,
-            caller_number: callerNumber,
-          });
-      } else if (!preConv.channel || (callerNumber && !preConv.caller_number)) {
-        await supabaseAdmin
-          .from('conversations')
-          .update({
-            channel: preConv.channel || channel,
-            caller_number: preConv.caller_number || callerNumber,
-          })
-          .eq('id', preConv.id);
-      }
+      await ensureVoiceConversation(supabaseAdmin, {
+        tenantId,
+        chatbotId: targetBotUuid,
+        userSessionId: sessionId,
+        channel,
+        callerNumber,
+      });
     } catch (preConvErr) {
       voiceLogError('[Vapi Custom LLM] Pre-logging conversation error', preConvErr);
     }
@@ -395,36 +376,13 @@ ${globalDisclaimer}`;
             const channel = isPhoneCall ? 'phone' : 'web_voice';
             const callerNumber = body.call?.customer?.number || (typeof body.call?.phoneNumber === 'string' ? body.call.phoneNumber : body.call?.phoneNumber?.number) || null;
 
-            let { data: conv } = await supabaseAdmin
-              .from('conversations')
-              .select('id, channel, caller_number')
-              .eq('tenant_id', tenantId)
-              .eq('user_session_id', sessionId)
-              .maybeSingle();
-
-            if (!conv) {
-              const { data: newConv } = await supabaseAdmin
-                .from('conversations')
-                .insert({
-                  tenant_id: tenantId,
-                  chatbot_id: targetBotUuid,
-                  user_session_id: sessionId,
-                  is_voice_call: true,
-                  channel,
-                  caller_number: callerNumber,
-                })
-                .select('id, channel, caller_number')
-                .single();
-              conv = newConv;
-            } else if (!conv.channel || (callerNumber && !conv.caller_number)) {
-              await supabaseAdmin
-                .from('conversations')
-                .update({
-                  channel: conv.channel || channel,
-                  caller_number: conv.caller_number || callerNumber,
-                })
-                .eq('id', conv.id);
-            }
+            const conv = await ensureVoiceConversation(supabaseAdmin, {
+              tenantId,
+              chatbotId: targetBotUuid,
+              userSessionId: sessionId,
+              channel,
+              callerNumber,
+            });
 
             if (conv?.id) {
               const now = Date.now();
