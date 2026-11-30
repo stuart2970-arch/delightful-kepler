@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  formatAvailabilitySearchWindow,
   localTimeToUtc,
   utcToLocalParts,
   formatSlotIsoWithOffset,
@@ -170,6 +171,73 @@ test.describe('STYL-182 Unit Tests: Availability Engine & Timezones', () => {
     for (const slot of slots) {
       expect(slot.startUtc.getTime()).toBeLessThanOrEqual(maxAllowedDate.getTime());
     }
+  });
+
+  test('STYL-426: slot start must fall inside search window; appointment may extend past window end', () => {
+    const staff: QualifiedStaff = {
+      id: 'david',
+      name: 'David',
+      schedule: {
+        tuesday: {
+          unavailable: false,
+          shifts: [{ start: '18:30', end: '21:00' }],
+        },
+      },
+    };
+    const service: ServiceConfig = {
+      id: 'assisted-setup',
+      name: 'Assisted Setup',
+      durationMinutes: 30,
+      bufferMinutes: 10,
+    };
+    const nowUtc = localTimeToUtc('2026-12-01', '08:00', 'Europe/London');
+    const dayStart = localTimeToUtc('2026-12-01', '00:00', 'Europe/London');
+    const dayEnd = localTimeToUtc('2026-12-01', '23:59', 'Europe/London');
+
+    const fullDay = calculateAvailableSlots({
+      staffList: [staff],
+      busyMap: new Map(),
+      service,
+      startDateUtc: dayStart,
+      endDateUtc: dayEnd,
+      nowUtc,
+      timeZone: 'Europe/London',
+    });
+    expect(fullDay.map((s) => s.time)).toEqual(['18:30', '19:00', '19:30', '20:00']);
+
+    const win1900 = localTimeToUtc('2026-12-01', '19:00', 'Europe/London');
+    const win1930 = localTimeToUtc('2026-12-01', '19:30', 'Europe/London');
+    const narrow19 = calculateAvailableSlots({
+      staffList: [staff],
+      busyMap: new Map(),
+      service,
+      startDateUtc: win1900,
+      endDateUtc: win1930,
+      nowUtc,
+      timeZone: 'Europe/London',
+    });
+    expect(narrow19.map((s) => s.time)).toEqual(['19:00']);
+
+    const win1830 = localTimeToUtc('2026-12-01', '18:30', 'Europe/London');
+    const win1900End = localTimeToUtc('2026-12-01', '19:00', 'Europe/London');
+    const narrow1830 = calculateAvailableSlots({
+      staffList: [staff],
+      busyMap: new Map(),
+      service,
+      startDateUtc: win1830,
+      endDateUtc: win1900End,
+      nowUtc,
+      timeZone: 'Europe/London',
+    });
+    expect(narrow1830.map((s) => s.time)).toEqual(['18:30']);
+  });
+
+  test('formatAvailabilitySearchWindow names same-day time ranges', () => {
+    const start = localTimeToUtc('2026-12-01', '19:00', 'Europe/London');
+    const end = localTimeToUtc('2026-12-01', '19:30', 'Europe/London');
+    expect(formatAvailabilitySearchWindow(start, end, 'Europe/London')).toBe(
+      '01/12/2026 between 19:00 and 19:30',
+    );
   });
 
   test('Day grouping and quick-links markers formatting', () => {

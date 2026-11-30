@@ -15,6 +15,7 @@ import { resolveMockModelReply } from '@/lib/env/allow-mock-reply';
 import { formatOpeningHoursForPrompt, normaliseOpeningHours } from '@/lib/opening-hours';
 import { loadVoiceSalon } from '@/lib/voice-salon';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
+import { ensureVoiceConversation } from '@/lib/voice/ensure-voice-conversation';
 
 export const maxDuration = 300;
 
@@ -134,6 +135,18 @@ export async function POST(
 
     const targetBotUuid = chatbotRecord?.id || chatbotId;
 
+    const isPhoneCallEarly = body.call?.type === 'inboundPhoneCall' || body.call?.type === 'outboundPhoneCall' || (typeof sessionId === 'string' && sessionId.startsWith('phone_')) || Boolean(body.call?.phoneNumberId);
+    const channelEarly = isPhoneCallEarly ? 'phone' : 'web_voice';
+    const callerNumberEarly = body.call?.customer?.number || (typeof body.call?.phoneNumber === 'string' ? body.call.phoneNumber : body.call?.phoneNumber?.number) || null;
+
+    let voiceConversation = await ensureVoiceConversation(supabaseAdmin, {
+      tenantId,
+      chatbotId: targetBotUuid,
+      userSessionId: sessionId,
+      channel: channelEarly,
+      callerNumber: callerNumberEarly,
+    });
+
     const [salon, staffResRes, globalBotRes] = await Promise.all([
       loadVoiceSalon(supabaseAdmin, tenantId, targetBotUuid),
       supabaseAdmin.from('staff').select('id, name, role, google_calendar_id, working_days, staff_services(service_id, custom_price, custom_duration)').eq('tenant_id', tenantId).eq('chatbot_id', targetBotUuid),
@@ -154,42 +167,10 @@ export async function POST(
     const tenantCompany = (tenantRes?.company_name || tenantRes?.rwg_business_name || '').trim();
     const chatbotName = ((chatbotRecord?.name as string) || '').trim();
 
-    // Ensure conversation session exists with channel & caller_number (STYL-190)
-    const isPhoneCall = body.call?.type === 'inboundPhoneCall' || body.call?.type === 'outboundPhoneCall' || (typeof sessionId === 'string' && sessionId.startsWith('phone_')) || Boolean(body.call?.phoneNumberId);
-    const channel = isPhoneCall ? 'phone' : 'web_voice';
-    const callerNumber = body.call?.customer?.number || (typeof body.call?.phoneNumber === 'string' ? body.call.phoneNumber : body.call?.phoneNumber?.number) || null;
-
-    try {
-      let { data: preConv } = await supabaseAdmin
-        .from('conversations')
-        .select('id, channel, caller_number')
-        .eq('tenant_id', tenantId)
-        .eq('user_session_id', sessionId)
-        .maybeSingle();
-
-      if (!preConv) {
-        await supabaseAdmin
-          .from('conversations')
-          .insert({
-            tenant_id: tenantId,
-            chatbot_id: targetBotUuid,
-            user_session_id: sessionId,
-            is_voice_call: true,
-            channel,
-            caller_number: callerNumber,
-          });
-      } else if (!preConv.channel || (callerNumber && !preConv.caller_number)) {
-        await supabaseAdmin
-          .from('conversations')
-          .update({
-            channel: preConv.channel || channel,
-            caller_number: preConv.caller_number || callerNumber,
-          })
-          .eq('id', preConv.id);
-      }
-    } catch (preConvErr) {
-      voiceLogError('[Vapi Custom LLM] Pre-logging conversation error', preConvErr);
-    }
+    const isPhoneCall = isPhoneCallEarly;
+    const channel = channelEarly;
+    const callerNumber = callerNumberEarly;
+    const storedAvailabilityContext = voiceConversation?.voice_model_context?.trim() || '';
     const agentName = ((configData.agent_name as string) || chatbotName || 'AI Assistant').trim();
     const businessName = (configData.businessName as string)?.trim() || tenantCompany || chatbotName || agentName || 'our business';
 
@@ -271,8 +252,25 @@ export async function POST(
 
     const trimmedQuery = queryText.trim();
     const isShortConversational = !trimmedQuery || trimmedQuery.length < 15 || /^(hello|hi|hey|yes|no|yeah|nope|okay|ok|sure|thanks|thank you|who is this|who are you)\b/i.test(trimmedQuery);
+    const fullTranscriptText = messages
+      .map((m: { role?: string; content?: unknown }) => {
+        if (typeof m.content === 'string') return m.content;
+        if (Array.isArray(m.content)) {
+          return m.content
+            .map((part: unknown) => (typeof part === 'string' ? part : (part as { text?: string })?.text || ''))
+            .join(' ');
+        }
+        return '';
+      })
+      .join('\n');
+    const schedulingTurn =
+      /\b(book|booking|booked|appointment|appointments|availability|available|slot|slots|schedule|reschedule|cancel|tomorrow|today|tonight|next week|this week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(
+        trimmedQuery,
+      )
+      || /\[CHECK_AVAILABILITY:/i.test(fullTranscriptText)
+      || /\[BOOK_MEETING:/i.test(fullTranscriptText);
 
-    if (queryText && apiKey && !isShortConversational) {
+    if (queryText && apiKey && !isShortConversational && !schedulingTurn) {
       try {
         const fetchEmbed = async () => {
           const embedding = await generateEmbedding(queryText, apiKey);
@@ -436,6 +434,16 @@ ${globalDisclaimer}`;
       enhancedMessages.unshift({ role: 'system', content: systemPromptHeader });
     }
 
+    if (storedAvailabilityContext) {
+      const lastUserIdx = enhancedMessages.map((m: { role?: string }) => m.role).lastIndexOf('user');
+      if (lastUserIdx >= 0) {
+        enhancedMessages.splice(lastUserIdx, 0, {
+          role: 'user',
+          content: `[SYSTEM AVAILABILITY MEMORY — slots already found on this call; prefer these before re-querying the same window]:\n${storedAvailabilityContext}`,
+        });
+      }
+    }
+
     const activeModelName = await getActiveGeminiModel();
 
     // 5. High-Speed Streaming Response (< 400ms TTFT to prevent Vapi timeout)
@@ -576,7 +584,7 @@ ${globalDisclaimer}`;
             } else {
               // Nothing streamed yet: stream pre-bracket text or fallback holding phrase so caller hears exactly one phrase
               const phrase = preBracketText || (availMatch 
-                ? 'Let me check availability for that slot for you right now... '
+                ? 'Let me just check that for you. '
                 : 'Thank you! Processing your booking confirmation now... ');
               holdingPhraseSpoken = phrase.trim();
 
@@ -615,6 +623,15 @@ ${globalDisclaimer}`;
                 );
                 toolResult = availData.text;
                 availabilityOutcome = availData.outcome;
+                if (voiceConversation?.id && toolResult) {
+                  const { data: refreshedConv } = await supabaseAdmin
+                    .from('conversations')
+                    .update({ voice_model_context: toolResult.slice(0, 16000) })
+                    .eq('id', voiceConversation.id)
+                    .select('id, channel, caller_number, voice_model_context')
+                    .maybeSingle();
+                  if (refreshedConv) voiceConversation = refreshedConv as typeof voiceConversation;
+                }
               } else if (bookMatch) {
                 requestedStaffId = bookMatch[1].trim().replace(/['"]/g, '');
                 targetServiceId = bookMatch[2].trim().replace(/['"]/g, '');
@@ -747,38 +764,16 @@ actualSpokenBotText = (availMatch || bookMatch)
               const channel = isPhoneCall ? 'phone' : 'web_voice';
               const callerNumber = body.call?.customer?.number || (typeof body.call?.phoneNumber === 'string' ? body.call.phoneNumber : body.call?.phoneNumber?.number) || null;
 
-              let { data: conv } = await supabaseAdmin
-                .from('conversations')
-                .select('id, channel, caller_number')
-                .eq('tenant_id', tenantId)
-                .eq('user_session_id', sessionId)
-                .maybeSingle();
+              voiceConversation = await ensureVoiceConversation(supabaseAdmin, {
+                tenantId,
+                chatbotId: targetBotUuid,
+                userSessionId: sessionId,
+                channel,
+                callerNumber,
+              }) || voiceConversation;
 
-              if (!conv) {
-                const { data: newConv } = await supabaseAdmin
-                  .from('conversations')
-                  .insert({
-                    tenant_id: tenantId,
-                    chatbot_id: targetBotUuid,
-                    user_session_id: sessionId,
-                    is_voice_call: true,
-                    channel,
-                    caller_number: callerNumber,
-                  })
-                  .select('id, channel, caller_number')
-                  .single();
-                conv = newConv;
-              } else if (!conv.channel || (callerNumber && !conv.caller_number)) {
-                await supabaseAdmin
-                  .from('conversations')
-                  .update({
-                    channel: conv.channel || channel,
-                    caller_number: conv.caller_number || callerNumber,
-                  })
-                  .eq('id', conv.id);
-              }
-
-              if (conv?.id) {
+              if (voiceConversation?.id) {
+                const conv = voiceConversation;
                 const now = Date.now();
                 if (queryText) {
                   await supabaseAdmin.from('messages').insert({
@@ -813,28 +808,16 @@ actualSpokenBotText = (availMatch || bookMatch)
           // Record failed turn to database if not aborted
           if (!req.signal.aborted) {
             try {
-              let { data: conv } = await supabaseAdmin
-                .from('conversations')
-                .select('id')
-                .eq('tenant_id', tenantId)
-                .eq('user_session_id', sessionId)
-                .maybeSingle();
+              voiceConversation = await ensureVoiceConversation(supabaseAdmin, {
+                tenantId,
+                chatbotId: targetBotUuid,
+                userSessionId: sessionId,
+                channel,
+                callerNumber,
+              }) || voiceConversation;
 
-              if (!conv) {
-                const { data: newConv } = await supabaseAdmin
-                  .from('conversations')
-                  .insert({
-                    tenant_id: tenantId,
-                    chatbot_id: targetBotUuid,
-                    user_session_id: sessionId,
-                    is_voice_call: true
-                  })
-                  .select('id, channel, caller_number')
-                  .single();
-                conv = newConv;
-              }
-
-              if (conv?.id) {
+              if (voiceConversation?.id) {
+                const conv = voiceConversation;
                 const now = Date.now();
                 if (queryText) {
                   await supabaseAdmin.from('messages').insert({

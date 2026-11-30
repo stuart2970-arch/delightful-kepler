@@ -289,8 +289,10 @@ export function calculateAvailableSlots(params: CalculateSlotsParams): Calculate
 
   const maxAdvanceDateUtc = new Date(nowUtc.getTime() + maxAdvanceWeeks * 7 * 24 * 60 * 60 * 1000);
   const effectiveEndUtc = endDateUtc < maxAdvanceDateUtc ? endDateUtc : maxAdvanceDateUtc;
+  const windowStartMs = startDateUtc.getTime();
+  const windowEndMs = effectiveEndUtc.getTime();
 
-  if (startDateUtc >= effectiveEndUtc) {
+  if (windowStartMs >= windowEndMs) {
     return [];
   }
 
@@ -338,9 +340,12 @@ export function calculateAvailableSlots(params: CalculateSlotsParams): Calculate
 
           // Check constraints:
           // 1. Must be in the future (past-time cut-off)
-          // 2. Must be within effectiveEndUtc
-          // 3. Must not overlap with any busy intervals
-          if (slotStartUtc > nowUtc && slotEndUtc <= effectiveEndUtc) {
+          // 2. Slot START must fall in [windowStart, windowEnd)
+          // 3. Full slot must fit inside the staff shift (slotEnd may extend past windowEnd)
+          // 4. Must not overlap with any busy intervals
+          const slotStartsInWindow =
+            slotStartMs >= windowStartMs && slotStartMs < windowEndMs;
+          if (slotStartUtc > nowUtc && slotStartsInWindow) {
             const hasConflict = busyIntervals.some(
               (busy) => slotStartUtc < busy.end && slotEndUtc > busy.start
             );
@@ -531,4 +536,38 @@ export function stripCalendarTags(text: string): string {
   }
 
   return result;
+}
+
+/** Human-readable availability search window for tool/voice messages (STYL-426). */
+export function formatAvailabilitySearchWindow(
+  start: Date,
+  end: Date,
+  timeZone = 'Europe/London',
+): string {
+  const dateFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const timeFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const startDate = dateFmt.format(start);
+  const endDate = dateFmt.format(end);
+  const startTime = timeFmt.format(start);
+  const endTime = timeFmt.format(end);
+
+  if (startDate === endDate) {
+    if (startTime !== endTime) {
+      return `${startDate} between ${startTime} and ${endTime}`;
+    }
+    return startDate;
+  }
+
+  return `${startDate} ${startTime} and ${endDate} ${endTime}`;
 }

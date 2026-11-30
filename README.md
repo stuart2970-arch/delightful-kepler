@@ -4908,3 +4908,17 @@ Highlighted adjustments in the modal:
 * **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
 * **Follow-up (approved)**: Public JWT on `POST /call/web` (reverts daily `/call`); mock header short-circuits before `VAPI_ORG_ID`; staging needs `VAPI_ORG_ID` secret.
 * **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.
+
+### Session (STYL-311 — non-billable Vapi endedReason voice metering — 30 Nov 2026)
+* **User**: Bill 0 voice minutes for failed/unconnected Vapi calls (`pipeline-error*`, connect failures, no-answer/busy, etc.); keep ceil round-up for all other ended reasons; no usage_ledger row when minutes are 0.
+* **Changes**: `src/lib/voice/voice-call-billable-minutes.ts` (`NON_BILLABLE_VAPI_ENDED_REASON_PATTERNS`, `voiceCallBillableMinutes`); `end-of-call-report.ts` uses shared helper; `tests/unit/styl-311-voice-billable-minutes.spec.ts`.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright unit spec STYL-311 (10 passed).
+
+### Session (STYL-426–430 prod voice bundle — 30 Nov 2026)
+* **User**: Fix five prod voice issues on one PR into `staging` (not main): narrow availability windows, UK default voice, Deepgram nova-3 + staff keyterms, office ambient gain + holding line, conversation upsert + skip RAG on scheduling turns + retain last availability for model context.
+* **Changes**: `calculateAvailableSlots` window start semantics; `formatAvailabilitySearchWindow`; voice default `c8MZcZcr0JnMAwkwnTIu`; `buildDeepgramTranscriber`; migration `20261130100000_styl430_conversations_session_unique.sql`; `ensureVoiceConversation`; remastered `public/audio/ambient/office.wav`.
+* **Verify**: typecheck (8GB heap); Playwright availability + voice-availability + styl-245 (19 passed); `npm run build:widget`.
+
+### Session (merge staging into STYL-426–430 — 30 Nov 2026)
+* **User**: Merge `origin/staging` (STYL-311 / PR #159 @ `69a8f13`) into PR #158 branch; keep CI green; no merge to staging yet.
+* **Verify**: README conflict resolved; await GitHub Playwright workflow on merge commit.
