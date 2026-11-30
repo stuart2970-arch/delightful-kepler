@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
 import { logMeteredUsage, VOICE_USAGE_FEATURE_ID } from '@/lib/entitlements';
 import { endOfCallReportContainsRecordingArtifact } from '@/lib/voice/vapi-recording-policy';
+import { voiceCallBillableMinutes } from '@/lib/voice/voice-call-billable-minutes';
 
 type AdminClient = SupabaseClient;
 
@@ -40,22 +41,6 @@ function callTranscript(message: Record<string, any>, call: Record<string, any>)
     })
     .filter(Boolean);
   return lines.join('\n');
-}
-
-function durationMinutes(message: Record<string, any>, call: Record<string, any>): number {
-  const started = text(message?.startedAt) || text(call?.startedAt);
-  const ended = text(message?.endedAt) || text(call?.endedAt);
-  if (started && ended) {
-    const ms = Date.parse(ended) - Date.parse(started);
-    if (Number.isFinite(ms) && ms > 0) return Math.ceil(ms / 60000);
-  }
-  const seconds = [message?.durationSeconds, call?.durationSeconds, message?.duration, call?.duration]
-    .find((value) => typeof value === 'number' && Number.isFinite(value) && value > 0);
-  if (typeof seconds === 'number') return Math.ceil(seconds / 60);
-  const ms = [message?.durationMs, call?.durationMs]
-    .find((value) => typeof value === 'number' && Number.isFinite(value) && value > 0);
-  if (typeof ms === 'number') return Math.ceil(ms / 60000);
-  return 0;
 }
 
 function metaValue(bags: unknown[], key: string): string {
@@ -173,7 +158,7 @@ export async function handleEndOfCallReport(body: unknown): Promise<NextResponse
   const chatbotIdHint = metaValue(bags, 'chatbot_id');
   const sessionId = metaValue(bags, 'session_id') || callId;
   const transcript = callTranscript(message, call);
-  const minutes = durationMinutes(message, call);
+  const minutes = voiceCallBillableMinutes(message, call);
   const caller = callerNumber(message, call);
   const assistantId = text(call.assistantId) || text(call.assistant?.id) || text(message.assistant?.id);
 
