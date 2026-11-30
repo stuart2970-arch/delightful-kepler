@@ -142,6 +142,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
+* **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
+* **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
+* **Tests**: `tests/unit/styl-435-extra-knowledge.spec.ts`, bolton-activation STYL-435 cases; 44 focused Playwright tests pass on local Supabase.
+
 ### Session (staging VOICE_ENABLED — 29 Nov 2026)
 * **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
 * **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).

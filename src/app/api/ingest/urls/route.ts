@@ -118,15 +118,14 @@ export async function GET(req: Request) {
       .eq('tenant_id', tenantId);
 
     const limit = await getTenantEffectiveLimit(tenantId, 'knowledge_data_chunks');
-    const effectiveLimit = limit ?? 500;
     const currentUsage = tenantTotalChunks ?? 0;
-    const remaining = Math.max(0, effectiveLimit - currentUsage);
+    const remaining = limit == null ? null : Math.max(0, limit - currentUsage);
 
     return NextResponse.json({
       urls: urlsList,
       totalChunks: urlsList.reduce((acc, u) => acc + u.chunkCount, 0),
       quota: {
-        limit: effectiveLimit,
+        limit,
         currentUsage,
         remaining,
       }
