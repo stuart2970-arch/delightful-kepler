@@ -4908,3 +4908,8 @@ Highlighted adjustments in the modal:
 * **Changes (final)**: Reverted mistaken `POST /call` + daily transport (phone-only). `/api/voice/web-call` uses `POST https://api.vapi.ai/call/web` with a server-signed public JWT (`signVapiPublicWebCallJwt`, HS256 + private key, `VAPI_ORG_ID`, `allowTransientAssistant`) and matching `Origin` header; new `VAPI_ORG_ID` in `.env.example`, `apphosting.staging.yaml`, `write-local-env.mjs`.
 * **Follow-up (approved)**: Public JWT on `POST /call/web` (reverts daily `/call`); mock header short-circuits before `VAPI_ORG_ID`; staging needs `VAPI_ORG_ID` secret.
 * **Verify**: typecheck; Playwright styl-147, styl-388, styl-vapi-web-call-guard, styl-226-apphosting-secrets on local Supabase.
+
+### Session (STYL-311 — non-billable Vapi endedReason voice metering — 30 Nov 2026)
+* **User**: Bill 0 voice minutes for failed/unconnected Vapi calls (`pipeline-error*`, connect failures, no-answer/busy, etc.); keep ceil round-up for all other ended reasons; no usage_ledger row when minutes are 0.
+* **Changes**: `src/lib/voice/voice-call-billable-minutes.ts` (`NON_BILLABLE_VAPI_ENDED_REASON_PATTERNS`, `voiceCallBillableMinutes`); `end-of-call-report.ts` uses shared helper; `tests/unit/styl-311-voice-billable-minutes.spec.ts`.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright unit spec STYL-311 (10 passed).
