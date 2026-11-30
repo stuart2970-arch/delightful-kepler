@@ -701,9 +701,11 @@ test.describe('STYL-197 inbound minute gate', () => {
     const { body, logs } = await placeCall();
     expect(body).toContain('https://api.vapi.ai/twilio/inbound_call');
     expect(body).not.toContain(INBOUND_MINUTES_EXHAUSTED_MESSAGE);
-    expect(logs.join('\n')).toContain('allowance: 30');
     expect(logs.join('\n')).toContain('consumed: 10');
+    expect(logs.join('\n')).toContain('under_allowance');
 
+    await admin.from('usage_ledger').delete().like('sector_tag', 'one_off:styl-197-gate-current%');
+    await admin.from('usage_ledger').delete().like('sector_tag', 'one_off:styl-197-gate-expired%');
     await admin.from('usage_ledger').delete().eq('sector_tag', 'styl-197-gate-current');
     await admin.from('usage_ledger').delete().eq('sector_tag', 'styl-197-gate-expired');
   });
