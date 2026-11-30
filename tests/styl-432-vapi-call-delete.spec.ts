@@ -70,6 +70,7 @@ test.describe('STYL-432 Vapi call delete after ingest', () => {
       tenant_id: '10000000-0000-0000-0000-000000000002',
       metered_at: new Date().toISOString(),
       vapi_deleted_at: null,
+      created_at: '2020-01-01T00:00:00.000Z',
     });
     const fetchImpl = async (url: string | URL | Request) => {
       if (String(url).includes(`api.vapi.ai/call/${callId}`)) {
