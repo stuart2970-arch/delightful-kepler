@@ -5,6 +5,7 @@
  */
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveSupabaseAuthCookieOptions } from '@/lib/auth/supabase-ssr-cookies';
 
 let cached: SupabaseClient | null = null;
 
@@ -18,7 +19,11 @@ export function getSupabaseBrowserClient(): SupabaseClient {
     throw new Error('Supabase environment variables are missing');
   }
 
-  cached = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : undefined;
+  cached = createBrowserClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: resolveSupabaseAuthCookieOptions(hostname),
+  });
   return cached;
 }
 
