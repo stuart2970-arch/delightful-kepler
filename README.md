@@ -4927,3 +4927,9 @@ Highlighted adjustments in the modal:
 * **User**: Prod web voice 400 on `/api/voice/web-call` — Vapi expects `keyterm`, not `keyterms`.
 * **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
 * **Verify**: unit spec (3 passed); `npm run build:widget`.
+
+### Session (Release 7 — STYL-432/433/284 — 30 Nov 2026)
+* **User**: PR into `staging` for Vapi call delete after ingest + daily sweep, Vapi webhook health/repair on provision, and hardened `bookMeeting` (opening hours, atomic overlap, fail-closed busy check, tenant-scoped services).
+* **Changes**: `vapi-call-delete*` + sweep route; `vapi-webhook-health` + health route; `assertVapiPhoneImportPayloadSafe`; migrations `20261130100200_styl432_*`, `20261130100300_styl284_*`; `bookMeeting` + `insert_booked_appointment_if_free` RPC.
+* **Scheduling**: Daily `POST /api/voice/vapi-call-delete-sweep` with `Authorization: Bearer ${VAPI_CALL_DELETE_SWEEP_SECRET}`; optional `GET /api/voice/vapi-webhook-health` with `VAPI_WEBHOOK_HEALTH_SECRET` (staging placeholders in `apphosting.staging.yaml`).
+* **Verify**: `scripts/agent-supabase-up.sh`; typecheck (8GB heap); Playwright `styl-432`, `styl-433`, `styl-284` (16 passed).

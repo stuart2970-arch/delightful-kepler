@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { handleEndOfCallReport, unwrapVapiMessage } from '@/lib/voice/end-of-call-report';
+import { raiseVapiWebhookUnauthorizedAlert } from '@/lib/voice/vapi-webhook-auth-alert';
 
 // Vapi posts every server event here when the org, phone number, or call
 // server URL points at /api/webhooks/vapi. assistant-request is answered by
@@ -8,7 +9,12 @@ import { handleEndOfCallReport, unwrapVapiMessage } from '@/lib/voice/end-of-cal
 export async function POST(request: Request) {
   try {
     const auth = verifyVapiWebhookSecret(request);
-    if (!auth.ok) return auth.response;
+    if (!auth.ok) {
+      if (auth.response.status === 401) {
+        raiseVapiWebhookUnauthorizedAlert({ route: '/api/webhooks/vapi' });
+      }
+      return auth.response;
+    }
 
     const raw = await request.text();
     let body: unknown = {};
