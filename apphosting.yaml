@@ -165,6 +165,11 @@ env:
     availability:
       - RUNTIME
 
+  - variable: VAPI_ORG_ID
+    secret: VAPI_ORG_ID
+    availability:
+      - RUNTIME
+
   # Production App Hosting (styleflo-ai / delightful-kepler-1) reads this base
   # file only. Name-only Secret Manager ref — the value stays in Secret Manager.
   # Staging stays unwired: do not copy this block into apphosting.staging.yaml.
