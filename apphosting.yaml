@@ -229,3 +229,32 @@ env:
     secret: FAILED_PAYMENT_SWEEP_SECRET
     availability:
       - RUNTIME
+
+  # Stripe go-live (live account acct_1UGz8rGbm8UtwOo0). Production App Hosting
+  # (styleflo-ai / delightful-kepler-1) reads this base file only. Name-only
+  # Secret Manager refs — values stay in Secret Manager (*_LIVE secrets in
+  # styleflo-ai). apphosting.staging.yaml already replaces all four variables
+  # with styleflo-staging test-mode secrets, so staging never sees a live name.
+  # NOTE: Firebase console env (Backend.overrideEnv) wins over this file. The
+  # console entries for STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET (pointing at
+  # the *_PREPROD secrets) must be removed in the same go-live, or these two
+  # bindings are ignored.
+  - variable: STRIPE_SECRET_KEY
+    secret: STRIPE_SECRET_KEY_LIVE
+    availability:
+      - RUNTIME
+
+  - variable: STRIPE_WEBHOOK_SECRET
+    secret: STRIPE_WEBHOOK_SECRET_LIVE
+    availability:
+      - RUNTIME
+
+  - variable: STRIPE_PORTAL_CONFIG_OWNER
+    secret: STRIPE_PORTAL_CONFIG_OWNER_LIVE
+    availability:
+      - RUNTIME
+
+  - variable: STRIPE_PORTAL_CONFIG_ADMIN
+    secret: STRIPE_PORTAL_CONFIG_ADMIN_LIVE
+    availability:
+      - RUNTIME
