@@ -284,6 +284,8 @@ Also set the **org-level Server URL** in the Vapi dashboard to `https://staging.
 
 **Do not wire on staging:** WordPress publish secrets, `META_APP_SECRET`, any `sk_live_` Stripe name. The base file binds some of these for production. Staging neutralises them with plain-value overrides in `apphosting.staging.yaml`. Do not delete those overrides: App Hosting would then keep the base `secret:` entry and the styleflo-staging rollout would look up a secret this project does not have.
 
+**Stripe go-live (production only):** base `apphosting.yaml` binds `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIG_OWNER` and `STRIPE_PORTAL_CONFIG_ADMIN` to the `*_LIVE` secrets in `styleflo-ai`. `apphosting.staging.yaml` replaces all four with the styleflo-staging test-mode secrets of the same variable name; keep those overrides. Firebase console env on `delightful-kepler-1` takes precedence over the file, so the console entries for `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` (the `*_PREPROD` secrets) must be removed in the same go-live, or production keeps using Pre-Prod.
+
 #### Meta / WhatsApp (still unwired)
 
 `META_APP_SECRET` is overridden to a non-secret blank stand-in. Do not point it at a Secret Manager secret, and do not create one for staging in this setup. Embedded Signup can still see the public `NEXT_PUBLIC_META_*` ids from the base file. Token exchange and production webhook signatures stay off. `TOKEN_ENC_KEY` remains the existing staging secret.
