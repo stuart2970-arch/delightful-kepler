@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { dashboardReturnUrl, openBillingCheckoutFromApi } from '@/lib/navigation/billing-checkout';
+import {
+  listSlidingTiers,
+  slidingCatalogReady,
+  tierAtStep,
+} from '@/lib/billing/sliding-addon-tiers';
+import SlidingAddonTierPicker from '@/components/SlidingAddonTierPicker';
 
 export type AddOnCategory = 'landline' | 'mobile' | 'whatsapp' | 'voice_pack' | 'sms_pack' | 'data_pack' | 'google_calendar' | 'microsoft_calendar' | 'remove_branding';
 
@@ -88,13 +94,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
     setSmsStep(0);
   }, [isOpen, category, addOns.length]);
 
-  const slidingCatalogReady = (item?: AddOn | null) => {
-    if (!item?.is_sliding || item.monthly_price_pence == null) return false;
-    const max = item.max_price_pence ?? item.monthly_price_pence;
-    return max >= item.monthly_price_pence;
-  };
-
-  if (!isOpen) return null;
+  const formatGbp = (pence: number) => `£${(pence / 100).toFixed(2)}`;
 
   const handleSubscribe = async (
     addonCatalogId: string,
@@ -163,58 +163,31 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
   const voiceItem = activeAddOns.find((a) => a.id === 'voice_pack_20') || activeAddOns.find((a) => a.category === 'voice_pack');
   const smsItem = activeAddOns.find((a) => a.id === 'sms_pack_100') || activeAddOns.find((a) => a.category === 'sms_pack');
 
-  // Dynamic Landline Computations:
-  const isLandlineAvailable = slidingCatalogReady(landlineItem);
-  const landlineMinPrice = landlineItem?.monthly_price_pence ?? 0;
-  const landlineMaxPrice = landlineItem?.max_price_pence ?? landlineItem?.monthly_price_pence ?? 0;
-  const landlineMinMins = landlineItem?.included_voice_minutes ?? 0;
-  const landlineMaxMins = landlineItem?.max_voice_minutes ?? 0;
-  const landlineStepPence = landlineItem?.price_step_pence || 100;
-  const landlineMaxSteps = isLandlineAvailable ? Math.max(1, Math.round((landlineMaxPrice - landlineMinPrice) / landlineStepPence)) : 1;
+  const isLandlineAvailable = Boolean(landlineItem?.is_sliding && slidingCatalogReady(landlineItem));
+  const landlineTiers = isLandlineAvailable && landlineItem ? listSlidingTiers(landlineItem) : [];
+  const landlineMaxSteps = Math.max(0, landlineTiers.length - 1);
   const safeLandlineStep = Math.min(landlineStep, landlineMaxSteps);
-  const landlinePricePence = landlineMinPrice + safeLandlineStep * landlineStepPence;
-  const landlinePriceGBP = isLandlineAvailable ? (landlinePricePence / 100).toFixed(2) : null;
-  const landlineVoiceMinutes = Math.round(landlineMinMins + safeLandlineStep * ((landlineMaxMins - landlineMinMins) / landlineMaxSteps));
+  const landlineSelection = landlineItem ? tierAtStep(landlineItem, safeLandlineStep) : null;
 
-  // Dynamic Mobile Computations:
-  const isMobileAvailable = slidingCatalogReady(mobileItem);
-  const mobileMinPrice = mobileItem?.monthly_price_pence ?? 0;
-  const mobileMaxPrice = mobileItem?.max_price_pence ?? mobileItem?.monthly_price_pence ?? 0;
-  const mobileMinSms = mobileItem?.included_sms ?? 0;
-  const mobileMaxSms = mobileItem?.max_sms ?? 0;
-  const mobileVoiceMins = 0;
-  const mobileStepPence = mobileItem?.price_step_pence || 100;
-  const mobileMaxSteps = isMobileAvailable ? Math.max(1, Math.round((mobileMaxPrice - mobileMinPrice) / mobileStepPence)) : 1;
+  const isMobileAvailable = Boolean(mobileItem?.is_sliding && slidingCatalogReady(mobileItem));
+  const mobileTiers = isMobileAvailable && mobileItem ? listSlidingTiers(mobileItem) : [];
+  const mobileMaxSteps = Math.max(0, mobileTiers.length - 1);
   const safeMobileStep = Math.min(mobileStep, mobileMaxSteps);
-  const mobilePricePence = mobileMinPrice + safeMobileStep * mobileStepPence;
-  const mobilePriceGBP = isMobileAvailable ? (mobilePricePence / 100).toFixed(2) : null;
-  const mobileSmsCount = Math.round(mobileMinSms + safeMobileStep * ((mobileMaxSms - mobileMinSms) / mobileMaxSteps));
+  const mobileSelection = mobileItem ? tierAtStep(mobileItem, safeMobileStep) : null;
 
-  // Dynamic Voice Pack Computations:
-  const isVoiceAvailable = slidingCatalogReady(voiceItem);
-  const voiceMinPrice = voiceItem?.monthly_price_pence ?? 0;
-  const voiceMaxPrice = voiceItem?.max_price_pence ?? voiceItem?.monthly_price_pence ?? 0;
-  const voiceMinMins = voiceItem?.included_voice_minutes ?? 0;
-  const voiceMaxMins = voiceItem?.max_voice_minutes ?? 0;
-  const voiceStepPence = voiceItem?.price_step_pence || 100;
-  const voiceMaxSteps = isVoiceAvailable ? Math.max(1, Math.round((voiceMaxPrice - voiceMinPrice) / voiceStepPence)) : 1;
+  const isVoiceAvailable = Boolean(voiceItem?.is_sliding && slidingCatalogReady(voiceItem));
+  const voiceTiers = isVoiceAvailable && voiceItem ? listSlidingTiers(voiceItem) : [];
+  const voiceMaxSteps = Math.max(0, voiceTiers.length - 1);
   const safeVoiceStep = Math.min(voiceStep, voiceMaxSteps);
-  const voicePricePence = voiceMinPrice + safeVoiceStep * voiceStepPence;
-  const voicePriceGBP = isVoiceAvailable ? (voicePricePence / 100).toFixed(2) : null;
-  const voiceMinutesCount = Math.round(voiceMinMins + safeVoiceStep * ((voiceMaxMins - voiceMinMins) / voiceMaxSteps));
+  const voiceSelection = voiceItem ? tierAtStep(voiceItem, safeVoiceStep) : null;
 
-  // Dynamic SMS Pack Computations:
-  const isSmsAvailable = slidingCatalogReady(smsItem);
-  const smsMinPrice = smsItem?.monthly_price_pence ?? 0;
-  const smsMaxPrice = smsItem?.max_price_pence ?? smsItem?.monthly_price_pence ?? 0;
-  const smsMinSms = smsItem?.included_sms ?? 0;
-  const smsMaxSms = smsItem?.max_sms ?? 0;
-  const smsStepPence = smsItem?.price_step_pence || 100;
-  const smsMaxSteps = isSmsAvailable ? Math.max(1, Math.round((smsMaxPrice - smsMinPrice) / smsStepPence)) : 1;
+  const isSmsAvailable = Boolean(smsItem?.is_sliding && slidingCatalogReady(smsItem));
+  const smsTiers = isSmsAvailable && smsItem ? listSlidingTiers(smsItem) : [];
+  const smsMaxSteps = Math.max(0, smsTiers.length - 1);
   const safeSmsStep = Math.min(smsStep, smsMaxSteps);
-  const smsPricePence = smsMinPrice + safeSmsStep * smsStepPence;
-  const smsPriceGBP = isSmsAvailable ? (smsPricePence / 100).toFixed(2) : null;
-  const smsMessagesCount = Math.round(smsMinSms + safeSmsStep * ((smsMaxSms - smsMinSms) / smsMaxSteps));
+  const smsSelection = smsItem ? tierAtStep(smsItem, safeSmsStep) : null;
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
@@ -286,51 +259,28 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
                     <div className="text-right shrink-0">
                       <div className="text-2xl font-black text-[#212326]">
-                        {isLandlineAvailable ? (
+                        {landlineSelection ? (
                           <>
-                            £{landlinePriceGBP}
+                            {formatGbp(landlineSelection.pricePence)}
                             <span className="text-sm font-normal text-[#434549]"> /m</span>
                           </>
                         ) : (
                           <span className="text-sm font-bold text-slate-500">Price unavailable</span>
                         )}
                       </div>
-                      {isLandlineAvailable && (
-                        <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">
-                          £1 increments
-                        </span>
-                      )}
                     </div>
                   </div>
 
-                  {/* Slider Control */}
-                  <div className="bg-[var(--awb-color2)]/50 border border-[var(--awb-color3)] rounded-xl p-4 space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-bold text-[#260475]">Choose Shared Minutes Allowance:</span>
-                      <span className="font-extrabold text-[#198fd9] text-sm bg-white px-2.5 py-0.5 rounded border border-[#198fd9]/30 shadow-xs">
-                        🎙️ {landlineVoiceMinutes} voice mins/mo
-                      </span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min="0"
-                      max={landlineMaxSteps}
-                      step="1"
-                      value={safeLandlineStep}
-                      disabled={!isLandlineAvailable}
-                      onChange={(e) => setLandlineStep(Number(e.target.value))}
-                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#198fd9] disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-
-                    {isLandlineAvailable && (
-                      <div className="flex justify-between text-[11px] text-[#434549] font-medium pt-1">
-                        <span>£{(landlineMinPrice / 100).toFixed(2)} ({landlineMinMins} mins)</span>
-                        <span className="text-slate-400">|</span>
-                        <span>£{(landlineMaxPrice / 100).toFixed(2)} ({landlineMaxMins} mins)</span>
-                      </div>
-                    )}
-                  </div>
+                  <SlidingAddonTierPicker
+                    groupName="landline-tier"
+                    label="Choose shared minutes allowance (catalogue tiers)"
+                    tiers={landlineTiers}
+                    selectedStep={safeLandlineStep}
+                    onSelectStep={setLandlineStep}
+                    disabled={!isLandlineAvailable}
+                    formatPrice={(pence) => `${formatGbp(pence)}/mo`}
+                    formatAllowance={(tier) => `${tier.voiceMinutes} voice mins per month`}
+                  />
 
                   {/* Feature Badges & Subscribe */}
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
@@ -339,12 +289,16 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         ✓ Dedicated UK Area Code
                       </span>
                       <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold px-2 py-1 rounded">
-                        🎙️ {landlineVoiceMinutes} shared mins
+                        🎙️ {landlineSelection?.voiceMinutes ?? 0} shared mins
                       </span>
                     </div>
 
                     <button
-                      onClick={() => handleSubscribe(landlineItem?.id || 'landline_addon', landlinePricePence, landlineVoiceMinutes)}
+                      onClick={() => handleSubscribe(
+                        landlineItem?.id || 'landline_addon',
+                        landlineSelection?.pricePence,
+                        landlineSelection?.voiceMinutes,
+                      )}
                       disabled={!isLandlineAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -356,7 +310,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                       ) : !isLandlineAvailable ? (
                         'Price unavailable'
                       ) : (
-                        `Subscribe at £${landlinePriceGBP}/mo`
+                        `Subscribe at ${formatGbp(landlineSelection?.pricePence ?? 0)}/mo`
                       )}
                     </button>
                   </div>
@@ -383,51 +337,28 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
                     <div className="text-right shrink-0">
                       <div className="text-2xl font-black text-[#212326]">
-                        {isMobileAvailable ? (
+                        {mobileSelection ? (
                           <>
-                            £{mobilePriceGBP}
+                            {formatGbp(mobileSelection.pricePence)}
                             <span className="text-sm font-normal text-[#434549]"> /m</span>
                           </>
                         ) : (
                           <span className="text-sm font-bold text-slate-500">Price unavailable</span>
                         )}
                       </div>
-                      {isMobileAvailable && (
-                        <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">
-                          £1 increments
-                        </span>
-                      )}
                     </div>
                   </div>
 
-                  {/* Slider Control */}
-                  <div className="bg-[var(--awb-color2)]/50 border border-[var(--awb-color3)] rounded-xl p-4 space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-bold text-[#260475]">Choose Monthly SMS Allowance:</span>
-                      <span className="font-extrabold text-[#198fd9] text-sm bg-white px-2.5 py-0.5 rounded border border-[#198fd9]/30 shadow-xs">
-                        ✉️ {mobileSmsCount} SMS /mo
-                      </span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min="0"
-                      max={mobileMaxSteps}
-                      step="1"
-                      value={safeMobileStep}
-                      disabled={!isMobileAvailable}
-                      onChange={(e) => setMobileStep(Number(e.target.value))}
-                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#198fd9] disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-
-                    {isMobileAvailable && (
-                      <div className="flex justify-between text-[11px] text-[#434549] font-medium pt-1">
-                        <span>£{(mobileMinPrice / 100).toFixed(2)} ({mobileMinSms} SMS)</span>
-                        <span className="text-slate-400">|</span>
-                        <span>£{(mobileMaxPrice / 100).toFixed(2)} ({mobileMaxSms} SMS)</span>
-                      </div>
-                    )}
-                  </div>
+                  <SlidingAddonTierPicker
+                    groupName="mobile-tier"
+                    label="Choose monthly SMS allowance (catalogue tiers)"
+                    tiers={mobileTiers}
+                    selectedStep={safeMobileStep}
+                    onSelectStep={setMobileStep}
+                    disabled={!isMobileAvailable}
+                    formatPrice={(pence) => `${formatGbp(pence)}/mo`}
+                    formatAllowance={(tier) => `${tier.sms} texts per month`}
+                  />
 
                   {/* Feature Badges & Subscribe */}
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
@@ -436,12 +367,17 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         📱 Dedicated 07 Mobile Number
                       </span>
                       <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold px-2 py-1 rounded">
-                        ✉️ {mobileSmsCount} SMS
+                        ✉️ {mobileSelection?.sms ?? 0} SMS
                       </span>
                     </div>
 
                     <button
-                      onClick={() => handleSubscribe(mobileItem?.id || 'mobile_addon', mobilePricePence, 0, mobileSmsCount)}
+                      onClick={() => handleSubscribe(
+                        mobileItem?.id || 'mobile_addon',
+                        mobileSelection?.pricePence,
+                        0,
+                        mobileSelection?.sms,
+                      )}
                       disabled={!isMobileAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -453,7 +389,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                       ) : !isMobileAvailable ? (
                         'Price unavailable'
                       ) : (
-                        `Subscribe at £${mobilePriceGBP}/mo`
+                        `Subscribe at ${formatGbp(mobileSelection?.pricePence ?? 0)}/mo`
                       )}
                     </button>
                   </div>
@@ -480,63 +416,21 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
                     <div className="text-right shrink-0">
                       <div className="text-2xl font-black text-[#212326]">
-                        {isVoiceAvailable ? `£${voicePriceGBP}` : <span className="text-sm font-bold text-slate-500">Price unavailable</span>}
+                        {voiceSelection ? formatGbp(voiceSelection.pricePence) : <span className="text-sm font-bold text-slate-500">Price unavailable</span>}
                       </div>
-                      {isVoiceAvailable && (
-                        <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">
-                          One-off Pack (£1 steps)
-                        </span>
-                      )}
                     </div>
                   </div>
 
-                  {/* Slider Control */}
-                  <div className="bg-[var(--awb-color2)]/50 border border-[var(--awb-color3)] rounded-xl p-4 space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-bold text-[#260475]">Select Voice Minutes Pool:</span>
-                      <span className="font-extrabold text-[#198fd9] text-sm bg-white px-2.5 py-0.5 rounded border border-[#198fd9]/30 shadow-xs">
-                        🎙️ {voiceMinutesCount} voice mins
-                      </span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min="0"
-                      max={voiceMaxSteps}
-                      step="1"
-                      value={safeVoiceStep}
-                      disabled={!isVoiceAvailable}
-                      onChange={(e) => setVoiceStep(Number(e.target.value))}
-                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#198fd9] disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-
-                    {/* Quick Preset Buttons */}
-                    {isVoiceAvailable && (
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setVoiceStep(0)}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeVoiceStep === 0 ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {voiceMinMins} mins (£{(voiceMinPrice / 100).toFixed(2)})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVoiceStep(Math.round(voiceMaxSteps / 2))}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeVoiceStep === Math.round(voiceMaxSteps / 2) ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {Math.round(voiceMinMins + Math.round(voiceMaxSteps / 2) * ((voiceMaxMins - voiceMinMins) / voiceMaxSteps))} mins (£{((voiceMinPrice + Math.round(voiceMaxSteps / 2) * voiceStepPence) / 100).toFixed(2)})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVoiceStep(voiceMaxSteps)}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeVoiceStep === voiceMaxSteps ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {voiceMaxMins} mins (£{(voiceMaxPrice / 100).toFixed(2)})
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <SlidingAddonTierPicker
+                    groupName="voice-pack-tier"
+                    label="Select voice minutes pack (catalogue tiers)"
+                    tiers={voiceTiers}
+                    selectedStep={safeVoiceStep}
+                    onSelectStep={setVoiceStep}
+                    disabled={!isVoiceAvailable}
+                    formatPrice={(pence) => formatGbp(pence)}
+                    formatAllowance={(tier) => `${tier.voiceMinutes} voice minutes (3-month validity)`}
+                  />
 
                   {/* Auto Top-up Option */}
                   <div className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
@@ -562,7 +456,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     {voiceAutoTopup && (
                       <div className="pt-2.5 border-t border-indigo-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                         <div className="text-[#434549] leading-relaxed">
-                          Automatically repurchase <strong className="text-[#260475]">{voiceMinutesCount} mins for £{voicePriceGBP}</strong> when remaining credit falls below:
+                          Automatically repurchase <strong className="text-[#260475]">{voiceSelection?.voiceMinutes ?? 0} mins for {formatGbp(voiceSelection?.pricePence ?? 0)}</strong> when remaining credit falls below:
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <select
@@ -585,7 +479,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex flex-wrap gap-1.5">
                       <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold px-2 py-1 rounded">
-                        🎙️ {voiceMinutesCount} voice mins
+                        🎙️ {voiceSelection?.voiceMinutes ?? 0} voice mins
                       </span>
                       <span className="bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold px-2 py-1 rounded">
                         ⏱️ Valid for 3 Months
@@ -593,7 +487,14 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     </div>
 
                     <button
-                      onClick={() => handleSubscribe(voiceItem?.id || 'voice_pack_20', voicePricePence, voiceMinutesCount, 0, voiceAutoTopup, voiceAutoTopupThreshold)}
+                      onClick={() => handleSubscribe(
+                        voiceItem?.id || 'voice_pack_20',
+                        voiceSelection?.pricePence,
+                        voiceSelection?.voiceMinutes,
+                        0,
+                        voiceAutoTopup,
+                        voiceAutoTopupThreshold,
+                      )}
                       disabled={!isVoiceAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -605,7 +506,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                       ) : !isVoiceAvailable ? (
                         'Price unavailable'
                       ) : (
-                        `Purchase ${voiceMinutesCount} Voice Minutes for £${voicePriceGBP}`
+                        `Purchase ${voiceSelection?.voiceMinutes ?? 0} Voice Minutes for ${formatGbp(voiceSelection?.pricePence ?? 0)}`
                       )}
                     </button>
                   </div>
@@ -632,69 +533,27 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
                     <div className="text-right shrink-0">
                       <div className="text-2xl font-black text-[#212326]">
-                        {isSmsAvailable ? `£${smsPriceGBP}` : <span className="text-sm font-bold text-slate-500">Price unavailable</span>}
+                        {smsSelection ? formatGbp(smsSelection.pricePence) : <span className="text-sm font-bold text-slate-500">Price unavailable</span>}
                       </div>
-                      {isSmsAvailable && (
-                        <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">
-                          One-off Pack (£1 steps)
-                        </span>
-                      )}
                     </div>
                   </div>
 
-                  {/* Slider Control */}
-                  <div className="bg-[var(--awb-color2)]/50 border border-[var(--awb-color3)] rounded-xl p-4 space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-bold text-[#260475]">Select SMS Capacity:</span>
-                      <span className="font-extrabold text-[#198fd9] text-sm bg-white px-2.5 py-0.5 rounded border border-[#198fd9]/30 shadow-xs">
-                        ✉️ {smsMessagesCount} SMS
-                      </span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min="0"
-                      max={smsMaxSteps}
-                      step="1"
-                      value={safeSmsStep}
-                      disabled={!isSmsAvailable}
-                      onChange={(e) => setSmsStep(Number(e.target.value))}
-                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#198fd9] disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-
-                    {/* Quick Preset Buttons */}
-                    {isSmsAvailable && (
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setSmsStep(0)}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeSmsStep === 0 ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {smsMinSms} SMS (£{(smsMinPrice / 100).toFixed(2)})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSmsStep(Math.round(smsMaxSteps / 2))}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeSmsStep === Math.round(smsMaxSteps / 2) ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {Math.round(smsMinSms + Math.round(smsMaxSteps / 2) * ((smsMaxSms - smsMinSms) / smsMaxSteps))} SMS (£{((smsMinPrice + Math.round(smsMaxSteps / 2) * smsStepPence) / 100).toFixed(2)})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSmsStep(smsMaxSteps)}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded transition-colors cursor-pointer ${safeSmsStep === smsMaxSteps ? 'bg-[#198fd9] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#434549]'}`}
-                        >
-                          {smsMaxSms} SMS (£{(smsMaxPrice / 100).toFixed(2)})
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <SlidingAddonTierPicker
+                    groupName="sms-pack-tier"
+                    label="Select SMS pack (catalogue tiers)"
+                    tiers={smsTiers}
+                    selectedStep={safeSmsStep}
+                    onSelectStep={setSmsStep}
+                    disabled={!isSmsAvailable}
+                    formatPrice={(pence) => formatGbp(pence)}
+                    formatAllowance={(tier) => `${tier.sms} texts (3-month validity)`}
+                  />
 
                   {/* Feature Badges & Purchase Button */}
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex flex-wrap gap-1.5">
                       <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold px-2 py-1 rounded">
-                        ✉️ {smsMessagesCount} SMS
+                        ✉️ {smsSelection?.sms ?? 0} SMS
                       </span>
                       <span className="bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold px-2 py-1 rounded">
                         ⏱️ Valid for 3 Months
@@ -702,7 +561,12 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     </div>
 
                     <button
-                      onClick={() => handleSubscribe(smsItem?.id || 'sms_pack_100', smsPricePence, 0, smsMessagesCount)}
+                      onClick={() => handleSubscribe(
+                        smsItem?.id || 'sms_pack_100',
+                        smsSelection?.pricePence,
+                        0,
+                        smsSelection?.sms,
+                      )}
                       disabled={!isSmsAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -714,7 +578,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                       ) : !isSmsAvailable ? (
                         'Price unavailable'
                       ) : (
-                        `Purchase ${smsMessagesCount} messages for £${smsPriceGBP}`
+                        `Purchase ${smsSelection?.sms ?? 0} messages for ${formatGbp(smsSelection?.pricePence ?? 0)}`
                       )}
                     </button>
                   </div>

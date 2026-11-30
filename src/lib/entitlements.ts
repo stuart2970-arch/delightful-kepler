@@ -6,6 +6,10 @@ import {
 import { resolveVoiceCatalogLimit } from './billing/voice-catalog-limit';
 import { buildVoiceMinuteGateBalance, resolveVoiceAllowance } from './telephony/voice-minute-gate';
 import { PLAN_VOICE_PREFIX } from './billing/credit-grant-keys';
+import {
+  isPurchasedPackSectorTag,
+  resolveAllocationExpiresAt,
+} from './billing/credit-allocation-policy';
 import { usageAlertLevel, type UsageAlertLevel } from './usage-alerts';
 
 export { USAGE_ALERT_LIMIT_PERCENT, USAGE_ALERT_WARNING_PERCENT, usageAlertLevel } from './usage-alerts';
@@ -214,11 +218,10 @@ const EMPTY_ROLLOVER: RolloverBalance = {
 };
 
 /**
- * One rolling-balance read. Allocations count only while unexpired and inside
- * the last three months. Voice consumption in that window includes
- * voice_minutes, vapi_voice_minutes and voice_agent_minutes_web.
- * The filters are the dashboard rule. Callers that need a failure (the inbound
- * gate) use `error`; getRolloverBalance still returns the numbers only.
+ * One rolling-balance read for purchased packs (one_off grants). Monthly plan and
+ * subscription bolt-on allowances are not rolled into this total (STYL-308).
+ * Voice consumption in the three-month window includes voice_minutes,
+ * vapi_voice_minutes and voice_agent_minutes_web.
  */
 export async function loadRolloverBalance(
   tenantId: string,
@@ -230,7 +233,7 @@ export async function loadRolloverBalance(
 
   const allocationsResult = await supabase
     .from('usage_ledger')
-    .select('feature_id, quantity')
+    .select('feature_id, quantity, sector_tag')
     .eq('tenant_id', tenantId)
     .eq('usage_type', 'allocation')
     .in('feature_id', ['voice_minutes', 'sms_messages'])
@@ -260,11 +263,13 @@ export async function loadRolloverBalance(
       .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
   };
 
-  const allocations = allocationsResult?.data ?? null;
+  const packAllocations = (allocationsResult?.data ?? []).filter((row: { sector_tag?: string | null }) =>
+    isPurchasedPackSectorTag(row.sector_tag),
+  );
   const consumptions = consumptionsResult?.data ?? null;
-  const voiceAllocated = sumByFeature(allocations, 'voice_minutes');
+  const voiceAllocated = sumByFeature(packAllocations, 'voice_minutes');
   const voiceConsumed = sumVoiceConsumption(consumptions);
-  const smsAllocated = sumByFeature(allocations, 'sms_messages');
+  const smsAllocated = sumByFeature(packAllocations, 'sms_messages');
   const smsConsumed = sumByFeature(consumptions, 'sms_messages');
 
   return {
@@ -306,10 +311,7 @@ export async function loadPurchasedPackVoiceAllocationInLedger(
     return { quantity: 0, error: result.error.message || 'usage_ledger read failed' };
   }
   const quantity = (result?.data ?? []).reduce((sum: number, row: { quantity?: number | null; sector_tag?: string | null }) => {
-    const tag = String(row.sector_tag || '');
-    if (!tag.startsWith('one_off:') && !tag.startsWith('invoice_addon:')) {
-      return sum;
-    }
+    if (!isPurchasedPackSectorTag(row.sector_tag)) return sum;
     return sum + Number(row.quantity || 0);
   }, 0);
   return { quantity, error: null };
@@ -356,6 +358,29 @@ export async function loadCurrentPeriodVoiceConsumption(
     return { consumed: 0, error: result.error.message || 'usage_ledger read failed' };
   }
   return { consumed: sumVoiceConsumption(result?.data ?? null), error: null };
+}
+
+export async function loadCurrentPeriodSmsConsumption(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+  now = new Date(),
+): Promise<{ consumed: number; error: string | null }> {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const result = await supabase
+    .from('usage_ledger')
+    .select('feature_id, quantity')
+    .eq('tenant_id', tenantId)
+    .eq('usage_type', 'consumption')
+    .in('feature_id', ['sms_messages', 'sms', 'sms_marketing', 'messaging_sms'])
+    .gte('recorded_at', start.toISOString());
+  if (result?.error) {
+    return { consumed: 0, error: result.error.message || 'usage_ledger read failed' };
+  }
+  const rows = result?.data ?? [];
+  return {
+    consumed: rows.reduce((sum: number, row: { quantity?: number | null }) => sum + Number(row.quantity || 0), 0),
+    error: null,
+  };
 }
 
 // =========================================================================
@@ -569,7 +594,9 @@ export async function checkFeatureEntitlement(
       }
       return { allowed: true, limit: effectiveLimit, currentUsage };
     } else {
-      currentUsage = balance.sms_consumed;
+      const smsClient = dbClient ?? createAdminClient();
+      const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, smsClient);
+      currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
       const effectiveLimit = balance.sms_allocated > 0 ? balance.sms_allocated : limit;
       if (currentUsage + requestedVolume > effectiveLimit) {
         return {
@@ -695,7 +722,8 @@ export async function checkCapacityThresholds(
         });
         currentUsage = resolved.consumed;
       } else {
-        currentUsage = balance.sms_consumed;
+        const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, supabase);
+        currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
       }
     } else {
       // Standard monthly count
@@ -830,8 +858,11 @@ export async function allocateRollingCredits(
 ): Promise<{ id?: string } | void> {
   const supabase = createAdminClient();
   const now = new Date();
-  const expiresAt = new Date(now);
-  expiresAt.setMonth(expiresAt.getMonth() + 3);
+  const expiresAt = resolveAllocationExpiresAt({
+    sectorTag: options?.sectorTag,
+    billingPeriodStart: options?.billingPeriodStart,
+    now,
+  });
 
   const { data, error } = await supabase.from('usage_ledger').insert({
     tenant_id: tenantId,
@@ -839,7 +870,7 @@ export async function allocateRollingCredits(
     quantity,
     usage_type: 'allocation',
     billing_period_start: options?.billingPeriodStart || now.toISOString(),
-    expires_at: expiresAt.toISOString(),
+    expires_at: expiresAt,
     addon_catalog_id: addonCatalogId || null,
     sector_tag: options?.sectorTag || null,
     recorded_at: now.toISOString(),

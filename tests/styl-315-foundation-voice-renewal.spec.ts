@@ -221,7 +221,14 @@ test.describe('STYL-315 Foundation voice renewal', () => {
     expect(boltOnRows?.some((row) => Number(row.quantity) === landlineMinutes)).toBe(true);
 
     const balance = await getRolloverBalance(GLOBEX);
-    expect(balance.voice_minutes_allocated).toBeGreaterThanOrEqual(10 + landlineMinutes);
+    expect(balance.voice_minutes_allocated).toBe(0);
+
+    const { data: planRowCheck } = await admin
+      .from('usage_ledger')
+      .select('quantity')
+      .eq('sector_tag', `plan_voice:${invoiceId}`)
+      .maybeSingle();
+    expect(Number(planRowCheck?.quantity || 0)).toBe(10);
   });
 
   test('usage from outside this month does not use up the plan fallback', async () => {

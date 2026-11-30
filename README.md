@@ -4927,3 +4927,8 @@ Highlighted adjustments in the modal:
 * **User**: Prod web voice 400 on `/api/voice/web-call` — Vapi expects `keyterm`, not `keyterms`.
 * **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
 * **Verify**: unit spec (3 passed); `npm run build:widget`.
+
+### Session (STYL-308 / STYL-434 Release 7 — 30 Nov 2026)
+* **User**: Monthly plan allowances must not roll over; sliding bolt-ons use accessible catalogue tier cards with server-side tier validation on checkout.
+* **Changes**: `credit-allocation-policy.ts`, `sliding-addon-tiers.ts`, `SlidingAddonTierPicker.tsx`, `AddOnUpsellModal.tsx`, `entitlements.ts`, checkout route, Stripe webhook activation grants.
+* **Verify**: `scripts/agent-supabase-up.sh`; Playwright styl-308, styl-434, styl-315, styl-434-addon-tier-cards; typecheck with 8GB heap.

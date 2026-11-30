@@ -10,6 +10,7 @@ import { resolveVoiceAllowance } from '@/lib/telephony/voice-minute-gate';
 import { applyPublicAddonFilter } from '@/lib/addons/public-catalogue';
 import { buildAccountOwnership } from '@/lib/billing/account-ownership';
 import { knowledgeItemsTotal } from '@/lib/billing/bolt-on';
+import { isPurchasedPackSectorTag } from '@/lib/billing/credit-allocation-policy';
 import type { CatalogAddon, InclusionRecord, PurchaseRecord } from '@/lib/billing/account-ownership';
 import { TENANT_PROFILE_SELECT, salonNameFromTenant } from '@/lib/tenant-profile';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
@@ -598,14 +599,17 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       const threeMonthsAgo = new Date(now);
       threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
 
-      const { data: allocations } = await queryClient
+      const { data: allocationRows } = await queryClient
         .from('usage_ledger')
-        .select('feature_id, quantity')
+        .select('feature_id, quantity, sector_tag')
         .eq('tenant_id', tenantId)
         .eq('usage_type', 'allocation')
         .in('feature_id', ['voice_minutes', 'sms_messages'])
         .gte('expires_at', now.toISOString())
         .gte('billing_period_start', threeMonthsAgo.toISOString());
+      const allocations = (allocationRows || []).filter((row: { sector_tag?: string | null }) =>
+        isPurchasedPackSectorTag(row.sector_tag),
+      );
 
       const { data: consumptions } = await queryClient
         .from('usage_ledger')
