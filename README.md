@@ -4927,3 +4927,8 @@ Highlighted adjustments in the modal:
 * **User**: Prod web voice 400 on `/api/voice/web-call` — Vapi expects `keyterm`, not `keyterms`.
 * **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
 * **Verify**: unit spec (3 passed); `npm run build:widget`.
+
+### Session (Release 7 — STYL-362/365/234/156 — 30 Nov 2026)
+* **User**: One PR into `staging` for Release 7 widget gate, optional pre-chat email, magic-link 429 UX, Mailgun footer company details.
+* **Changes**: Turnstile overlay pointer-events pass-through; FloChat gate name-only; magic-link Supabase rate-limit → 429 + login 60s cooldown; branded email footer with WP-123 / 17459342 / Jamaica St.
+* **Verify**: Playwright `styl-362-*`, `styl-365-*`, `styl-234-*`, `lead-notifier-html` STYL-156; `build:widget`; typecheck.

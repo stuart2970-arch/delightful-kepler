@@ -170,16 +170,26 @@ export class TurnstileBridge {
     return this.overlay?.querySelector('#styleflo-turnstile-retry-btn') as HTMLButtonElement | null;
   }
 
+  /** Children (especially the iframe) default to pointer-events:auto and steal gate clicks. */
+  private setOverlayPointerPassThrough(passThrough: boolean): void {
+    if (!this.overlay) return;
+    const pe = passThrough ? 'none' : 'auto';
+    this.overlay.style.pointerEvents = pe;
+    this.overlay.querySelectorAll<HTMLElement>('*').forEach((el) => {
+      el.style.pointerEvents = pe;
+    });
+  }
+
   private revealOverlay(): void {
     if (!this.overlay) return;
     this.overlay.style.opacity = '1';
-    this.overlay.style.pointerEvents = 'auto';
+    this.setOverlayPointerPassThrough(false);
   }
 
   private hideOverlayUnlessForced(): void {
     if (!this.overlay || this.overlayForcedVisible) return;
     this.overlay.style.opacity = '0';
-    this.overlay.style.pointerEvents = 'none';
+    this.setOverlayPointerPassThrough(true);
   }
 
   private clearOverlayFallbackTimer(): void {
@@ -340,7 +350,6 @@ export class TurnstileBridge {
     overlay.style.background = 'rgba(17, 24, 39, 0.55)';
     overlay.style.zIndex = '40';
     overlay.style.opacity = '0';
-    overlay.style.pointerEvents = 'none';
 
     const hint = document.createElement('p');
     hint.id = 'styleflo-turnstile-hint';
@@ -407,6 +416,7 @@ export class TurnstileBridge {
     this.overlay = overlay;
     this.iframe = iframe;
     this.overlayForcedVisible = false;
+    this.setOverlayPointerPassThrough(true);
     this.ensureMessageHandler();
   }
 

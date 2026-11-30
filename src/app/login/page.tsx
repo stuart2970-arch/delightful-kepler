@@ -74,6 +74,15 @@ export default function LoginPage() {
   const [duplicateEmailDetected, setDuplicateEmailDetected] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [magicLinkCooldownSeconds, setMagicLinkCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (magicLinkCooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setMagicLinkCooldownSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [magicLinkCooldownSeconds]);
 
   const [customSlug, setCustomSlug] = useState('');
   const [nameNotice, setNameNotice] = useState<string | null>(null);
@@ -227,7 +236,9 @@ export default function LoginPage() {
       });
 
       if (res.status === 429) {
-        setError('Too many sign-in emails were requested. Please wait and try again.');
+        setMagicLinkSent(false);
+        setError('Please wait about 60 seconds before requesting another sign-in email.');
+        setMagicLinkCooldownSeconds(60);
         return;
       }
       if (!res.ok) {
@@ -237,6 +248,7 @@ export default function LoginPage() {
 
       setMagicLinkSent(true);
       setDuplicateEmailDetected(false);
+      setMagicLinkCooldownSeconds(60);
     } catch (e: any) {
       console.error('Magic link error:', e);
       setError(e?.message || 'Failed to send magic login link.');
@@ -425,10 +437,14 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleSendMagicLink}
-                disabled={sendingMagicLink}
+                disabled={sendingMagicLink || magicLinkCooldownSeconds > 0}
                 className="bg-[#260475] hover:bg-[#1d0359] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
               >
-                {sendingMagicLink ? 'Sending Link...' : '📩 Send Magic Login Link'}
+                {sendingMagicLink
+                  ? 'Sending Link...'
+                  : magicLinkCooldownSeconds > 0
+                    ? `Wait ${magicLinkCooldownSeconds}s to resend`
+                    : '📩 Send Magic Login Link'}
               </button>
               <button
                 type="button"
@@ -734,7 +750,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleSendMagicLink}
-                disabled={sendingMagicLink || loading}
+                disabled={sendingMagicLink || loading || magicLinkCooldownSeconds > 0}
                 className="w-full bg-[#F4EFFC] hover:bg-[#EBE3F8] text-[#260475] font-extrabold text-sm border border-[#7E5FBB]/30 hover:border-[#7E5FBB] rounded-xl px-4 py-3 transition-all flex items-center justify-center gap-2 shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 {sendingMagicLink ? (
@@ -745,6 +761,8 @@ export default function LoginPage() {
                     </svg>
                     <span>Sending Magic Login Link...</span>
                   </>
+                ) : magicLinkCooldownSeconds > 0 ? (
+                  <span>Please wait {magicLinkCooldownSeconds}s before resending</span>
                 ) : (
                   <>
                     <span>✨ Send Magic Login Link</span>

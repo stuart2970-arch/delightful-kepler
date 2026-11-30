@@ -84,6 +84,17 @@ export async function POST(request: Request) {
 
   if (error) {
     console.warn('[Magic Link] Sign-in email was not dispatched.');
+    const status = typeof (error as { status?: number }).status === 'number'
+      ? (error as { status: number }).status
+      : 0;
+    const message = String(error.message || '').toLowerCase();
+    if (
+      status === 429 ||
+      message.includes('rate limit') ||
+      message.includes('over_email_send_rate_limit')
+    ) {
+      return json({ ok: false, error: 'rate_limited' }, 429);
+    }
   } else {
     console.info('[Magic Link] Sign-in email accepted.');
   }
