@@ -4922,3 +4922,8 @@ Highlighted adjustments in the modal:
 ### Session (merge staging into STYL-426–430 — 30 Nov 2026)
 * **User**: Merge `origin/staging` (STYL-311 / PR #159 @ `69a8f13`) into PR #158 branch; keep CI green; no merge to staging yet.
 * **Verify**: README conflict resolved; await GitHub Playwright workflow on merge commit.
+
+### Session (Vapi keyterm hotfix — 30 Nov 2026)
+* **User**: Prod web voice 400 on `/api/voice/web-call` — Vapi expects `keyterm`, not `keyterms`.
+* **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
+* **Verify**: unit spec (3 passed); `npm run build:widget`.
