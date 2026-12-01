@@ -142,6 +142,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
+* **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
+* **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
+* **Tests**: `tests/unit/styl-435-extra-knowledge.spec.ts`, bolton-activation STYL-435 cases; 44 focused Playwright tests pass on local Supabase.
+
 ### Session (staging VOICE_ENABLED — 29 Nov 2026)
 * **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
 * **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).
@@ -4932,3 +4937,9 @@ Highlighted adjustments in the modal:
 * **User**: Monthly plan allowances must not roll over; sliding bolt-ons use accessible catalogue tier cards with server-side tier validation on checkout.
 * **Changes**: `credit-allocation-policy.ts`, `sliding-addon-tiers.ts`, `SlidingAddonTierPicker.tsx`, `AddOnUpsellModal.tsx`, `entitlements.ts`, checkout route, Stripe webhook activation grants.
 * **Verify**: `scripts/agent-supabase-up.sh`; Playwright styl-308, styl-434, styl-315, styl-434-addon-tier-cards; typecheck with 8GB heap.
+
+### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
+* **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
+* **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
+* **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.

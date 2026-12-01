@@ -22,10 +22,16 @@ import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import {
+  LOGIN_REAUTH_QUERY,
+  clearSupabaseAuthCookiesInBrowser,
+  markRecentSignIn,
+} from '@/lib/auth/supabase-ssr-cookies';
 
 export default function LoginPage() {
   const turnstileSiteKey = getTurnstileSiteKey();
   const turnstileHostRef = useRef<HTMLDivElement>(null);
+  const authAttemptInFlightRef = useRef(false);
   const [isLogin, setIsLogin] = useState(true);
   const [selectedPlan, setSelectedPlan] = useState('base_tier');
   const [isPlanLocked, setIsPlanLocked] = useState(false);
@@ -128,6 +134,17 @@ export default function LoginPage() {
     return () => clearTimeout(timer);
   }, [companyName, customSlug, isLogin]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasSupabaseBrowserEnv()) return;
+    const params = new URLSearchParams(window.location.search);
+    const needsCookieReset =
+      params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+    if (!needsCookieReset) return;
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl) return;
+    void clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+  }, []);
+
   // STYL-203: never create the Supabase client during prerender/useState —
   // missing NEXT_PUBLIC_* must not fail `next build` static generation.
   useEffect(() => {
@@ -167,6 +184,7 @@ export default function LoginPage() {
     const goToApp = () => {
       if (leftLogin) return;
       leftLogin = true;
+      markRecentSignIn();
       window.location.assign('/dashboard');
     };
 
@@ -200,9 +218,8 @@ export default function LoginPage() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN') {
-        goToApp();
-      }
+      if (event !== 'SIGNED_IN') return;
+      goToApp();
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -247,6 +264,8 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || authAttemptInFlightRef.current) return;
+    authAttemptInFlightRef.current = true;
     setLoading(true);
     setError(null);
     setNameNotice(null);
@@ -256,6 +275,18 @@ export default function LoginPage() {
 
     try {
       const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
+        await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+      }
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({
           email,
@@ -264,6 +295,7 @@ export default function LoginPage() {
         if (error) {
            throw error;
         }
+        markRecentSignIn();
       } else {
         if (slugStatus && !slugStatus.available) {
           throw new Error(slugStatus.message || `The URL slug "${slugStatus.slug}" is already registered by another business. Please pick one of the available suggestions below.`);
@@ -279,6 +311,7 @@ export default function LoginPage() {
         const rejectedName = hardNameRejection(nameResults);
         if (rejectedName) {
           setError(rejectedName);
+          authAttemptInFlightRef.current = false;
           setLoading(false);
           return;
         }
@@ -307,6 +340,7 @@ export default function LoginPage() {
         if (error) {
           if (/already registered|already been registered/i.test(error.message || '')) {
             setDuplicateEmailDetected(true);
+            authAttemptInFlightRef.current = false;
             setLoading(false);
             return;
           }
@@ -357,23 +391,40 @@ export default function LoginPage() {
         errorMsg = 'Please verify your email address by clicking the link sent to your inbox before signing in, or use the "Send Magic Login Link" button below.';
       }
       setError(errorMsg);
+      authAttemptInFlightRef.current = false;
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
+    if (loading || authAttemptInFlightRef.current) return;
+    authAttemptInFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
+      const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
+        await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+      }
       if (shouldUseGoogleOAuthPopup()) {
         const result = await startGoogleOAuthPopup();
         if (!result.ok) throw new Error(result.error);
+        markRecentSignIn();
+        authAttemptInFlightRef.current = false;
         setLoading(false);
         return;
       }
       const redirectUrl = publicAppPath('/dashboard');
-      const supabase = getSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -384,6 +435,7 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Google signin error:", err);
       setError(err?.message || 'Failed to initiate Google sign-in.');
+      authAttemptInFlightRef.current = false;
       setLoading(false);
     }
   };
