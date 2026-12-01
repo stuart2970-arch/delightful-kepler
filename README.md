@@ -4944,3 +4944,9 @@ Highlighted adjustments in the modal:
 * **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
 * **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.
+
+### Session (merge staging into Release 7 PR #170 — 1 Dec 2026)
+* **User**: Merge `origin/staging` @ `2c8f7a9` (PRs #166/#167) into Release 7 branch; keep both sides; no prod `3829bd68` / no migration or secret deploy; do not merge PR.
+* **Conflicts**: `README.md` only — kept Release 7 and STYL-437 session blocks (both entries).
+* **Follow-up**: Husky pre-push fixed `tests/styl-197-usage-metering.spec.ts` top-up basis when rollover voice allocation is zero (matches `checkCapacityThresholds` plan-window consumption).
+* **Verify**: typecheck; Playwright styl-432/433/284/197/389/182 (48 passed); push head `146ae8a`; GitHub Actions run `46596263470` all green.
