@@ -4969,3 +4969,8 @@ Highlighted adjustments in the modal:
 * **User**: Fix prod FloChat voice gate empty Turnstile box under “Complete the security check below” (`interaction-only` fallback); PR to `staging` only; do not change STYL-362/389.
 * **Changes**: `public/turnstile.html` `appearance: 'always'` + early transient 600* surface to parent (~10s); `turnstile-bridge.ts` retry at 9s reveal, transient errors with code, `challengePrimed` / prewarm guards against duplicate in-flight resets; rebuilt widget bundles; Playwright `styl-turnstile-always-fallback` + updated styl-361/gate-overlay/prewarm specs.
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright turnstile specs (15 passed) on local Supabase. Real-phone production sitekey validation not performed on this VM.
+
+### Session (STYL-432 — production App Hosting Vapi sweep secrets — 1 Dec 2026)
+* **User**: PR into `staging` only: bind `VAPI_CALL_DELETE_SWEEP_SECRET` and `VAPI_WEBHOOK_HEALTH_SECRET` at RUNTIME in production `apphosting.yaml` for delightful-kepler-1 / styleflo-ai (staging already has them in `apphosting.staging.yaml`).
+* **Changes**: Two name-only Secret Manager env entries in `apphosting.yaml` beside other Vapi RUNTIME secrets; no secret values in repo.
+* **Verify**: `npm run check:apphosting-yaml`.
