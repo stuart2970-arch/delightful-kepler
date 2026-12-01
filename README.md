@@ -4964,3 +4964,8 @@ Highlighted adjustments in the modal:
 * **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
 * **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.
+
+### Session (Turnstile always-appearance fallback — prod empty frame — 1 Dec 2026)
+* **User**: Fix prod FloChat voice gate empty Turnstile box under “Complete the security check below” (`interaction-only` fallback); PR to `staging` only; do not change STYL-362/389.
+* **Changes**: `public/turnstile.html` `appearance: 'always'` + early transient 600* surface to parent (~10s); `turnstile-bridge.ts` retry at 9s reveal, transient errors with code, `challengePrimed` / prewarm guards against duplicate in-flight resets; rebuilt widget bundles; Playwright `styl-turnstile-always-fallback` + updated styl-361/gate-overlay/prewarm specs.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright turnstile specs (15 passed) on local Supabase. Real-phone production sitekey validation not performed on this VM.
