@@ -9,7 +9,8 @@ import { usageAlertLevel } from '@/lib/usage-alerts';
 import { resolveVoiceAllowance } from '@/lib/telephony/voice-minute-gate';
 import { applyPublicAddonFilter } from '@/lib/addons/public-catalogue';
 import { buildAccountOwnership } from '@/lib/billing/account-ownership';
-import { knowledgeItemsTotal } from '@/lib/billing/bolt-on';
+import { computeKnowledgeItemsLimit } from '@/lib/billing/bolt-on';
+import { isPurchasedPackSectorTag } from '@/lib/billing/credit-allocation-policy';
 import type { CatalogAddon, InclusionRecord, PurchaseRecord } from '@/lib/billing/account-ownership';
 import { TENANT_PROFILE_SELECT, salonNameFromTenant } from '@/lib/tenant-profile';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
@@ -563,10 +564,20 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         initialHasMicrosoftCalendarAddon = true;
       }
 
-      billingData.knowledgeItemsLimit = knowledgeItemsTotal({
-        entitlements: billingData.entitlements,
-        addons: billingData.addons,
-      });
+      const { data: knowledgeOverrideRow } = await queryClient
+        .from('tenant_feature_overrides')
+        .select('override_limit_value')
+        .eq('tenant_id', tenantId)
+        .eq('feature_id', 'knowledge_data_chunks')
+        .maybeSingle();
+
+      billingData.knowledgeItemsLimit =
+        computeKnowledgeItemsLimit({
+          entitlements: billingData.entitlements,
+          overrideLimit: knowledgeOverrideRow?.override_limit_value,
+          hasKnowledgeOverride: Boolean(knowledgeOverrideRow),
+          addons: billingData.addons,
+        }) ?? undefined;
 
       const { data: inclusionRows, error: inclusionError } = await queryClient
         .from('tenant_addon_inclusions')
@@ -598,14 +609,17 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       const threeMonthsAgo = new Date(now);
       threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
 
-      const { data: allocations } = await queryClient
+      const { data: allocationRows } = await queryClient
         .from('usage_ledger')
-        .select('feature_id, quantity')
+        .select('feature_id, quantity, sector_tag')
         .eq('tenant_id', tenantId)
         .eq('usage_type', 'allocation')
         .in('feature_id', ['voice_minutes', 'sms_messages'])
         .gte('expires_at', now.toISOString())
         .gte('billing_period_start', threeMonthsAgo.toISOString());
+      const allocations = (allocationRows || []).filter((row: { sector_tag?: string | null }) =>
+        isPurchasedPackSectorTag(row.sector_tag),
+      );
 
       const { data: consumptions } = await queryClient
         .from('usage_ledger')
@@ -656,10 +670,14 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
 
         if (ent.feature_id === 'knowledge_data_chunks') {
           currentUsage = chunksCount || 0;
-          limit = knowledgeItemsTotal({
+          const knowledgeLimit = computeKnowledgeItemsLimit({
             entitlements: billingData.entitlements,
+            overrideLimit: knowledgeOverrideRow?.override_limit_value,
+            hasKnowledgeOverride: Boolean(knowledgeOverrideRow),
             addons: billingData.addons,
           });
+          if (knowledgeLimit == null) continue;
+          limit = knowledgeLimit;
         } else if (ent.feature_id === 'message_allowance') {
           currentUsage = billingData.usage.messages || 0;
         } else if (ent.feature_id === 'voice_minutes') {

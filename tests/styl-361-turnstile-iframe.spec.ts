@@ -46,9 +46,9 @@ test.describe('STYL-361: Turnstile stays on the app origin', () => {
     }
   });
 
-  test('turnstile.html uses interaction-only and tells the parent only', () => {
+  test('turnstile.html uses always appearance and tells the parent only', () => {
     const html = read('public/turnstile.html');
-    expect(html).toContain("appearance: 'interaction-only'");
+    expect(html).toContain("appearance: 'always'");
     expect(html).toContain("retry: 'auto'");
     expect(html).toContain("'retry-interval'");
     expect(html).toContain("'before-interactive-callback'");

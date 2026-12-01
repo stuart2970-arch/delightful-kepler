@@ -12,6 +12,7 @@ import {
 } from '../src/lib/booking/manage-token';
 import { getAvailabilityData, lookupAppointments } from '../src/app/api/chat/stream/calendar';
 import { APPOINTMENT_STATUS_BOOKED, APPOINTMENT_STATUS_CANCELLED } from '../src/lib/booking/appointment-status';
+import { nextUkWeekdayDate, ukSlotUtcIso } from './helpers/uk-future-weekday';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env.test'), override: true });
 
@@ -80,11 +81,10 @@ test.describe('STYL-389 customer booking manage', () => {
   });
 
   test('cancel via manage API frees slot for availability', async ({ request }) => {
-    const start = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    start.setUTCHours(11, 0, 0, 0);
-    const end = new Date(start.getTime() + 30 * 60 * 1000);
-    const startIso = start.toISOString();
-    const endIso = end.toISOString();
+    const bookDate = nextUkWeekdayDate();
+    const startIso = ukSlotUtcIso(bookDate, '11:00');
+    const endIso = ukSlotUtcIso(bookDate, '11:30');
+    const start = new Date(startIso);
 
     const bookResult = await bookMeeting(
       seedTenantId,
@@ -130,11 +130,11 @@ test.describe('STYL-389 customer booking manage', () => {
   });
 
   test('reschedule via manage API updates appointment times', async ({ request }) => {
-    const start = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
-    start.setUTCHours(9, 0, 0, 0);
-    const end = new Date(start.getTime() + 30 * 60 * 1000);
-    const newStart = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-    const newEnd = new Date(newStart.getTime() + 30 * 60 * 1000);
+    const bookDate = nextUkWeekdayDate();
+    const start = new Date(ukSlotUtcIso(bookDate, '09:00'));
+    const end = new Date(ukSlotUtcIso(bookDate, '09:30'));
+    const newStart = new Date(ukSlotUtcIso(bookDate, '11:00'));
+    const newEnd = new Date(ukSlotUtcIso(bookDate, '11:30'));
 
     await bookMeeting(
       seedTenantId,

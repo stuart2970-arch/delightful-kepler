@@ -608,6 +608,7 @@ test.describe('Bolt-on webhook detection and fulfilment', () => {
       data: {
         object: {
           id: 'cs_data_pack_repeat',
+          subscription: 'sub_repeat_deliver',
           metadata: { tenant_id: TENANT_ID, addon_catalog_id: DATA_PACK_ID, is_addon: 'true' },
         },
       },
@@ -1250,7 +1251,9 @@ test.describe('Bolt-on flags and knowledge totals', () => {
 
   test('knowledge items total includes Extra Knowledge bolt-on allowance', () => {
     expect(knowledgeItemsTotal({
-      entitlements: [{ feature_id: 'knowledge_data_chunks', limit_value: 50 }],
+      entitlements: [{ feature_id: 'knowledge_data_chunks', limit_value: 500 }],
+      overrideLimit: 50,
+      hasKnowledgeOverride: true,
       addons: [{ category: 'data_pack', addon_catalog_id: DATA_PACK_ID, included_data_chunks: 500, is_active: true }],
     })).toBe(550);
   });
@@ -1284,6 +1287,78 @@ test.describe('Bolt-on flags and knowledge totals', () => {
     });
     expect(active).toBe(1000);
     expect(cancelled).toBe(500);
+  });
+});
+
+test.describe('STYL-435 Extra Knowledge dedupe (TS fallback + RPC fake)', () => {
+  const SUB_ID = 'sub_styl435_unit';
+  const SI_ID = 'si_styl435_unit';
+
+  function checkoutDataPack(subscription: string | null) {
+    return {
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_styl435_unit',
+          subscription,
+          metadata: {
+            tenant_id: TENANT_ID,
+            addon_catalog_id: DATA_PACK_ID,
+            is_addon: 'true',
+          },
+        },
+      },
+    };
+  }
+
+  function subscriptionUpdated() {
+    return {
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: SUB_ID,
+          status: 'active',
+          metadata: {
+            tenant_id: TENANT_ID,
+            addon_catalog_id: DATA_PACK_ID,
+            is_addon: 'true',
+          },
+          items: { data: [{ id: SI_ID, price: { unit_amount: 499 } }] },
+        },
+      },
+    };
+  }
+
+  async function expectOneRow(db: ReturnType<typeof createFakeBillingDb>) {
+    const packs = db.state.activeAddons.filter(
+      (row) => row.addon_catalog_id === DATA_PACK_ID && row.is_active !== false,
+    );
+    expect(packs).toHaveLength(1);
+    expect(packs[0].stripe_subscription_id).toBe(SUB_ID);
+    expect(packs[0].stripe_subscription_item_id).toBe(SI_ID);
+  }
+
+  test('checkout then subscription.updated leaves one active Extra Knowledge row', async () => {
+    const db = createFakeBillingDb();
+    await handleStripeBillingEvent(checkoutDataPack(SUB_ID), { supabaseAdmin: db, allocateRollingCredits: async () => undefined });
+    await handleStripeBillingEvent(subscriptionUpdated(), { supabaseAdmin: db, allocateRollingCredits: async () => undefined });
+    await expectOneRow(db);
+  });
+
+  test('subscription.updated then checkout leaves one active Extra Knowledge row', async () => {
+    const db = createFakeBillingDb();
+    await handleStripeBillingEvent(subscriptionUpdated(), { supabaseAdmin: db, allocateRollingCredits: async () => undefined });
+    await handleStripeBillingEvent(checkoutDataPack(SUB_ID), { supabaseAdmin: db, allocateRollingCredits: async () => undefined });
+    await expectOneRow(db);
+  });
+
+  test('repeated delivery still leaves one row', async () => {
+    const db = createFakeBillingDb();
+    const events = [checkoutDataPack(SUB_ID), subscriptionUpdated(), checkoutDataPack(SUB_ID), subscriptionUpdated()];
+    for (const event of events) {
+      await handleStripeBillingEvent(event, { supabaseAdmin: db, allocateRollingCredits: async () => undefined });
+    }
+    await expectOneRow(db);
   });
 });
 

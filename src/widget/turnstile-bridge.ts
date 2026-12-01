@@ -4,6 +4,8 @@ import { resolveTurnstileSiteKey } from './turnstile-config';
 export const TURNSTILE_TOKEN_TIMEOUT_MS = 30000;
 /** Show Turnstile overlay only after this delay if still no token, error, or interactive hint. */
 export const TURNSTILE_OVERLAY_FALLBACK_MS = 9000;
+/** Surface transient challenge errors (600*) to the visitor without failing the wait. */
+export const TURNSTILE_TRANSIENT_SURFACE_MS = 10_000;
 /** Refresh cached tokens before Cloudflare's ~300s expiry (single-use per public-init). */
 export const TURNSTILE_TOKEN_MAX_AGE_MS = 270_000;
 
@@ -79,6 +81,8 @@ export class TurnstileBridge {
   private pendingError: TurnstileTokenError | null = null;
   private pendingToken: string | null = null;
   private widgetRunActive = false;
+  /** True once the iframe has reported token, error, or interactive since the last reset. */
+  private challengePrimed = false;
 
   constructor(deps: TurnstileBridgeDeps) {
     this.deps = deps;
@@ -87,10 +91,10 @@ export class TurnstileBridge {
   prewarm(): void {
     void this.ensureMounted()
       .then(() => {
-        if (!this.hasFreshToken() && !this.pendingToken) {
-          // Prime the challenge without waiting — tokens are collected on gate/chat acquire.
-          this.resetWidget({ clearCache: true });
-        }
+        if (this.hasFreshToken() || this.pendingToken) return;
+        if (this.inflight || this.widgetRunActive) return;
+        // Prime the challenge without waiting — tokens are collected on gate/chat acquire.
+        this.resetWidget({ clearCache: true });
       })
       .catch((err) => {
         console.warn('[StyleFlo Widget] Turnstile prewarm:', err);
@@ -121,9 +125,11 @@ export class TurnstileBridge {
           reason: attempt > 0 ? 'retry' : 'acquire',
         });
       } catch (err) {
-        if (options.retryOnce !== false && attempt === 0) {
-          this.resetWidget({ clearCache: true });
-          return run(1);
+        if (options.retryOnce !== false && attempt === 0 && err instanceof TurnstileTokenError) {
+          if (isTransientTurnstileCode(err.code) || err.code === 'timeout') {
+            this.resetWidget({ clearCache: true });
+            return run(1);
+          }
         }
         throw err;
       }
@@ -133,6 +139,8 @@ export class TurnstileBridge {
   }
 
   retryFromUser(): void {
+    this.widgetRunActive = false;
+    this.challengePrimed = false;
     this.resetWidget({ clearCache: true });
     void this.refreshToken({ visible: 'auto', reason: 'user-retry' }).catch((err) => {
       console.error('[StyleFlo Widget] Turnstile user retry failed:', err);
@@ -170,16 +178,26 @@ export class TurnstileBridge {
     return this.overlay?.querySelector('#styleflo-turnstile-retry-btn') as HTMLButtonElement | null;
   }
 
+  /** Children (especially the iframe) default to pointer-events:auto and steal gate clicks. */
+  private setOverlayPointerPassThrough(passThrough: boolean): void {
+    if (!this.overlay) return;
+    const pe = passThrough ? 'none' : 'auto';
+    this.overlay.style.pointerEvents = pe;
+    this.overlay.querySelectorAll<HTMLElement>('*').forEach((el) => {
+      el.style.pointerEvents = pe;
+    });
+  }
+
   private revealOverlay(): void {
     if (!this.overlay) return;
     this.overlay.style.opacity = '1';
-    this.overlay.style.pointerEvents = 'auto';
+    this.setOverlayPointerPassThrough(false);
   }
 
   private hideOverlayUnlessForced(): void {
     if (!this.overlay || this.overlayForcedVisible) return;
     this.overlay.style.opacity = '0';
-    this.overlay.style.pointerEvents = 'none';
+    this.setOverlayPointerPassThrough(true);
   }
 
   private clearOverlayFallbackTimer(): void {
@@ -189,16 +207,31 @@ export class TurnstileBridge {
     }
   }
 
+  private showOverlayRetry(message?: string): void {
+    const hint = this.getHintEl();
+    const retryBtn = this.getRetryBtn();
+    if (hint) hint.style.display = 'block';
+    if (retryBtn) {
+      const keepCode =
+        !message &&
+        retryBtn.style.display === 'block' &&
+        (retryBtn.textContent?.includes('(') ?? false);
+      if (!keepCode) {
+        retryBtn.textContent = message ?? "Couldn't verify — tap to retry";
+      }
+      retryBtn.style.display = 'block';
+    }
+    this.overlayForcedVisible = true;
+    this.revealOverlay();
+  }
+
   private scheduleOverlayFallback(): void {
     this.clearOverlayFallbackTimer();
     this.overlayFallbackTimer = setTimeout(() => {
       this.overlayFallbackTimer = null;
       if (this.hasFreshToken() || this.pendingToken) return;
       if (this.overlayForcedVisible) return;
-      const hint = this.getHintEl();
-      if (hint) hint.style.display = 'block';
-      this.overlayForcedVisible = true;
-      this.revealOverlay();
+      this.showOverlayRetry();
       if (this.activeWaiter) {
         this.setUiState('interactive');
       }
@@ -236,6 +269,7 @@ export class TurnstileBridge {
       const retryBtn = this.getRetryBtn();
 
       if (event.data.type === 'STYLEFLO_TURNSTILE_INTERACTIVE') {
+        this.challengePrimed = true;
         this.clearOverlayFallbackTimer();
         this.overlayForcedVisible = true;
         if (hint) hint.style.display = 'block';
@@ -253,6 +287,7 @@ export class TurnstileBridge {
 
       if (event.data.type === 'STYLEFLO_TURNSTILE_TOKEN' && event.data.token) {
         const token = String(event.data.token);
+        this.challengePrimed = true;
         this.clearOverlayFallbackTimer();
         this.widgetRunActive = false;
         this.pendingError = null;
@@ -277,8 +312,10 @@ export class TurnstileBridge {
 
       if (event.data.type === 'STYLEFLO_TURNSTILE_ERROR') {
         const code = sanitizeTurnstileCode(event.data.code || event.data.error);
+        this.challengePrimed = true;
         this.reportFailure(code);
         const err = new TurnstileTokenError(code);
+        const transientHint = Boolean(event.data.transient) || isTransientTurnstileCode(code);
         if (!this.activeWaiter) {
           this.widgetRunActive = false;
           if (!this.pendingToken) {
@@ -289,18 +326,17 @@ export class TurnstileBridge {
         if (this.pendingToken) {
           return;
         }
-        if (isTransientTurnstileCode(code)) {
+        if (transientHint) {
+          if (!this.silentWait) {
+            this.clearOverlayFallbackTimer();
+            this.showOverlayRetry(userTurnstileMessage(code));
+            this.setUiState('retry');
+          }
           return;
         }
         if (!this.silentWait) {
           this.clearOverlayFallbackTimer();
-          if (hint) hint.style.display = 'block';
-          if (retryBtn) {
-            retryBtn.textContent = userTurnstileMessage(code);
-            retryBtn.style.display = 'block';
-          }
-          this.overlayForcedVisible = true;
-          this.revealOverlay();
+          this.showOverlayRetry(userTurnstileMessage(code));
           this.setUiState('retry');
         }
         this.widgetRunActive = false;
@@ -340,7 +376,6 @@ export class TurnstileBridge {
     overlay.style.background = 'rgba(17, 24, 39, 0.55)';
     overlay.style.zIndex = '40';
     overlay.style.opacity = '0';
-    overlay.style.pointerEvents = 'none';
 
     const hint = document.createElement('p');
     hint.id = 'styleflo-turnstile-hint';
@@ -407,6 +442,7 @@ export class TurnstileBridge {
     this.overlay = overlay;
     this.iframe = iframe;
     this.overlayForcedVisible = false;
+    this.setOverlayPointerPassThrough(true);
     this.ensureMessageHandler();
   }
 
@@ -419,6 +455,7 @@ export class TurnstileBridge {
       }
     }
     this.widgetRunActive = true;
+    this.challengePrimed = false;
   }
 
   private resetWidget(options: { clearCache?: boolean } = {}): void {
@@ -485,8 +522,10 @@ export class TurnstileBridge {
 
     if (this.pendingError && !this.pendingToken && !this.widgetRunActive) {
       const err = this.pendingError;
-      this.pendingError = null;
-      throw err;
+      if (!isTransientTurnstileCode(err.code)) {
+        this.pendingError = null;
+        throw err;
+      }
     }
 
     this.inflight = new Promise<string>((resolve, reject) => {
@@ -515,21 +554,21 @@ export class TurnstileBridge {
 
           if (this.pendingError && !this.pendingToken && !this.widgetRunActive) {
             const err = this.pendingError;
-            this.pendingError = null;
-            if (!this.silentWait) {
-              const btn = this.getRetryBtn();
-              if (hint) hint.style.display = 'block';
-              if (btn) {
-                btn.textContent = userTurnstileMessage(err.code);
-                btn.style.display = 'block';
+            if (isTransientTurnstileCode(err.code)) {
+              if (!this.silentWait) {
+                this.showOverlayRetry(userTurnstileMessage(err.code));
+                this.setUiState('retry');
               }
-              this.overlayForcedVisible = true;
-              this.revealOverlay();
-              this.setUiState('retry');
+            } else {
+              this.pendingError = null;
+              if (!this.silentWait) {
+                this.showOverlayRetry(userTurnstileMessage(err.code));
+                this.setUiState('retry');
+              }
+              this.inflight = null;
+              reject(err);
+              return;
             }
-            this.inflight = null;
-            reject(err);
-            return;
           }
 
           this.activeWaiter = {
@@ -559,10 +598,10 @@ export class TurnstileBridge {
           }, TURNSTILE_TOKEN_TIMEOUT_MS);
 
           if (opts.reason !== 'prewarm' && !this.pendingToken) {
-            if (this.widgetRunActive) {
-              this.postResetToIframe();
-            } else {
+            if (!this.widgetRunActive) {
               this.resetWidget({ clearCache: false });
+            } else if (!this.challengePrimed) {
+              this.postResetToIframe();
             }
           }
         })

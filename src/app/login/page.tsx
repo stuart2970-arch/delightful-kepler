@@ -22,10 +22,16 @@ import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import {
+  LOGIN_REAUTH_QUERY,
+  clearSupabaseAuthCookiesInBrowser,
+  markRecentSignIn,
+} from '@/lib/auth/supabase-ssr-cookies';
 
 export default function LoginPage() {
   const turnstileSiteKey = getTurnstileSiteKey();
   const turnstileHostRef = useRef<HTMLDivElement>(null);
+  const authAttemptInFlightRef = useRef(false);
   const [isLogin, setIsLogin] = useState(true);
   const [selectedPlan, setSelectedPlan] = useState('base_tier');
   const [isPlanLocked, setIsPlanLocked] = useState(false);
@@ -74,6 +80,15 @@ export default function LoginPage() {
   const [duplicateEmailDetected, setDuplicateEmailDetected] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [magicLinkCooldownSeconds, setMagicLinkCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (magicLinkCooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setMagicLinkCooldownSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [magicLinkCooldownSeconds]);
 
   const [customSlug, setCustomSlug] = useState('');
   const [nameNotice, setNameNotice] = useState<string | null>(null);
@@ -128,6 +143,17 @@ export default function LoginPage() {
     return () => clearTimeout(timer);
   }, [companyName, customSlug, isLogin]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasSupabaseBrowserEnv()) return;
+    const params = new URLSearchParams(window.location.search);
+    const needsCookieReset =
+      params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+    if (!needsCookieReset) return;
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl) return;
+    void clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+  }, []);
+
   // STYL-203: never create the Supabase client during prerender/useState —
   // missing NEXT_PUBLIC_* must not fail `next build` static generation.
   useEffect(() => {
@@ -167,6 +193,7 @@ export default function LoginPage() {
     const goToApp = () => {
       if (leftLogin) return;
       leftLogin = true;
+      markRecentSignIn();
       window.location.assign('/dashboard');
     };
 
@@ -200,9 +227,8 @@ export default function LoginPage() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN') {
-        goToApp();
-      }
+      if (event !== 'SIGNED_IN') return;
+      goToApp();
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -227,7 +253,9 @@ export default function LoginPage() {
       });
 
       if (res.status === 429) {
-        setError('Too many sign-in emails were requested. Please wait and try again.');
+        setMagicLinkSent(false);
+        setError('Please wait about 60 seconds before requesting another sign-in email.');
+        setMagicLinkCooldownSeconds(60);
         return;
       }
       if (!res.ok) {
@@ -237,6 +265,7 @@ export default function LoginPage() {
 
       setMagicLinkSent(true);
       setDuplicateEmailDetected(false);
+      setMagicLinkCooldownSeconds(60);
     } catch (e: any) {
       console.error('Magic link error:', e);
       setError(e?.message || 'Failed to send magic login link.');
@@ -247,6 +276,8 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || authAttemptInFlightRef.current) return;
+    authAttemptInFlightRef.current = true;
     setLoading(true);
     setError(null);
     setNameNotice(null);
@@ -256,6 +287,18 @@ export default function LoginPage() {
 
     try {
       const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
+        await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+      }
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({
           email,
@@ -264,6 +307,7 @@ export default function LoginPage() {
         if (error) {
            throw error;
         }
+        markRecentSignIn();
       } else {
         if (slugStatus && !slugStatus.available) {
           throw new Error(slugStatus.message || `The URL slug "${slugStatus.slug}" is already registered by another business. Please pick one of the available suggestions below.`);
@@ -279,6 +323,7 @@ export default function LoginPage() {
         const rejectedName = hardNameRejection(nameResults);
         if (rejectedName) {
           setError(rejectedName);
+          authAttemptInFlightRef.current = false;
           setLoading(false);
           return;
         }
@@ -307,6 +352,7 @@ export default function LoginPage() {
         if (error) {
           if (/already registered|already been registered/i.test(error.message || '')) {
             setDuplicateEmailDetected(true);
+            authAttemptInFlightRef.current = false;
             setLoading(false);
             return;
           }
@@ -357,23 +403,40 @@ export default function LoginPage() {
         errorMsg = 'Please verify your email address by clicking the link sent to your inbox before signing in, or use the "Send Magic Login Link" button below.';
       }
       setError(errorMsg);
+      authAttemptInFlightRef.current = false;
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
+    if (loading || authAttemptInFlightRef.current) return;
+    authAttemptInFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
+      const supabase = getSupabaseBrowserClient();
+      const params = new URLSearchParams(window.location.search);
+      const needsCookieReset =
+        params.get(LOGIN_REAUTH_QUERY) === '1' || params.get(LOGIN_REAUTH_QUERY) === 'true';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (needsCookieReset && supabaseUrl) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Continue — duplicate cookies are cleared below.
+        }
+        await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
+      }
       if (shouldUseGoogleOAuthPopup()) {
         const result = await startGoogleOAuthPopup();
         if (!result.ok) throw new Error(result.error);
+        markRecentSignIn();
+        authAttemptInFlightRef.current = false;
         setLoading(false);
         return;
       }
       const redirectUrl = publicAppPath('/dashboard');
-      const supabase = getSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -384,6 +447,7 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error("Google signin error:", err);
       setError(err?.message || 'Failed to initiate Google sign-in.');
+      authAttemptInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -425,10 +489,14 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleSendMagicLink}
-                disabled={sendingMagicLink}
+                disabled={sendingMagicLink || magicLinkCooldownSeconds > 0}
                 className="bg-[#260475] hover:bg-[#1d0359] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
               >
-                {sendingMagicLink ? 'Sending Link...' : '📩 Send Magic Login Link'}
+                {sendingMagicLink
+                  ? 'Sending Link...'
+                  : magicLinkCooldownSeconds > 0
+                    ? `Wait ${magicLinkCooldownSeconds}s to resend`
+                    : '📩 Send Magic Login Link'}
               </button>
               <button
                 type="button"
@@ -734,7 +802,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleSendMagicLink}
-                disabled={sendingMagicLink || loading}
+                disabled={sendingMagicLink || loading || magicLinkCooldownSeconds > 0}
                 className="w-full bg-[#F4EFFC] hover:bg-[#EBE3F8] text-[#260475] font-extrabold text-sm border border-[#7E5FBB]/30 hover:border-[#7E5FBB] rounded-xl px-4 py-3 transition-all flex items-center justify-center gap-2 shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 {sendingMagicLink ? (
@@ -745,6 +813,8 @@ export default function LoginPage() {
                     </svg>
                     <span>Sending Magic Login Link...</span>
                   </>
+                ) : magicLinkCooldownSeconds > 0 ? (
+                  <span>Please wait {magicLinkCooldownSeconds}s before resending</span>
                 ) : (
                   <>
                     <span>✨ Send Magic Login Link</span>

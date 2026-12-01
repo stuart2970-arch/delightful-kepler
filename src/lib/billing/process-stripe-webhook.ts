@@ -525,6 +525,45 @@ async function listFirstActiveAddon(supabaseAdmin: any, tenantId: string, addonC
   return { row: row || null, error };
 }
 
+async function findRepeatableExtraKnowledgeRow(
+  supabaseAdmin: any,
+  tenantId: string,
+  addonCatalogId: string,
+  stripeSubscriptionId: string | null,
+  subscriptionItemId: string | null,
+) {
+  const base = supabaseAdmin
+    .from('tenant_active_addons')
+    .select('id, is_active, created_at, stripe_subscription_id, stripe_subscription_item_id, subscription_status, feature_id, price_paid_pence')
+    .eq('tenant_id', tenantId)
+    .eq('addon_catalog_id', addonCatalogId)
+    .eq('is_active', true);
+
+  const trimmedItem = (subscriptionItemId || '').trim();
+  if (trimmedItem) {
+    const byItem = await base
+      .eq('stripe_subscription_item_id', trimmedItem)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (byItem.error) return { row: null, error: byItem.error };
+    const row = Array.isArray(byItem.data) ? byItem.data[0] : byItem.data || null;
+    if (row) return { row, error: null };
+  }
+
+  const trimmedSub = (stripeSubscriptionId || '').trim();
+  if (trimmedSub) {
+    const bySub = await base
+      .eq('stripe_subscription_id', trimmedSub)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (bySub.error) return { row: null, error: bySub.error };
+    const row = Array.isArray(bySub.data) ? bySub.data[0] : bySub.data || null;
+    return { row: row || null, error: null };
+  }
+
+  return { row: null, error: null };
+}
+
 async function fallbackActivateTenantAddon(options: {
   supabaseAdmin: any;
   tenantId: string;
@@ -535,22 +574,47 @@ async function fallbackActivateTenantAddon(options: {
   subscriptionItemId: string | null;
   pricePaidPence: number | null;
 }): Promise<AddonActivationResult> {
+  const statusFields = addonActivateStatusFields(options.subscriptionStatus);
+
+  if (isRepeatableAddonCatalogId(options.addonCatalogId)) {
+    const listed = await findRepeatableExtraKnowledgeRow(
+      options.supabaseAdmin,
+      options.tenantId,
+      options.addonCatalogId,
+      options.stripeSubscriptionId,
+      options.subscriptionItemId,
+    );
+    if (listed.error) {
+      if (isUniqueViolation(listed.error)) return { ok: true, outcome: 'already_active' };
+      return { ok: false, retry: true, error: listed.error.message || 'Failed to read active bolt-on' };
+    }
+    if (listed.row) {
+      const { error: updateErr } = await options.supabaseAdmin
+        .from('tenant_active_addons')
+        .update({
+          ...statusFields,
+          deactivated_at: null,
+          price_paid_pence: options.pricePaidPence ?? listed.row.price_paid_pence ?? null,
+          feature_id: options.featureId || listed.row.feature_id || null,
+          stripe_subscription_id: listed.row.stripe_subscription_id || options.stripeSubscriptionId,
+          stripe_subscription_item_id: listed.row.stripe_subscription_item_id || options.subscriptionItemId,
+        })
+        .eq('id', listed.row.id);
+      if (updateErr) {
+        if (isUniqueViolation(updateErr)) return { ok: true, outcome: 'already_active', id: listed.row.id };
+        return { ok: false, retry: true, error: updateErr.message || 'Failed to refresh active bolt-on' };
+      }
+      return { ok: true, outcome: 'already_active', id: listed.row.id };
+    }
+  }
+
   const listed = await listFirstActiveAddon(options.supabaseAdmin, options.tenantId, options.addonCatalogId);
   if (listed.error) {
     if (isUniqueViolation(listed.error)) return { ok: true, outcome: 'already_active' };
     return { ok: false, retry: true, error: listed.error.message || 'Failed to read active bolt-on' };
   }
 
-  const statusFields = addonActivateStatusFields(options.subscriptionStatus);
-  if (listed.row && isRepeatableAddonCatalogId(options.addonCatalogId)) {
-    if (
-      options.subscriptionItemId &&
-      listed.row.stripe_subscription_item_id === options.subscriptionItemId
-    ) {
-      return { ok: true, outcome: 'already_active', id: listed.row.id };
-    }
-    // fall through to insert a second Extra Knowledge row
-  } else if (listed.row) {
+  if (listed.row) {
     const { error: updateErr } = await options.supabaseAdmin
       .from('tenant_active_addons')
       .update({
@@ -721,15 +785,26 @@ export async function processAddonLineItems(
       }
 
       const freshActivation = activated.outcome === 'inserted' || activated.outcome === 'reactivated';
+      const billingPeriodStart = new Date().toISOString();
+      const activationInvoiceKey = stripeSubscriptionId || item.id || addon.id;
       if (freshActivation) {
         if (addon.included_voice_minutes > 0) {
-          await allocateRollingCredits?.(tenantId, 'voice_minutes', addon.included_voice_minutes, addon.id);
+          await allocateRollingCredits?.(tenantId, 'voice_minutes', addon.included_voice_minutes, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'voice_minutes'),
+            billingPeriodStart,
+          });
         }
         if (addon.included_sms > 0) {
-          await allocateRollingCredits?.(tenantId, 'sms_messages', addon.included_sms, addon.id);
+          await allocateRollingCredits?.(tenantId, 'sms_messages', addon.included_sms, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'sms_messages'),
+            billingPeriodStart,
+          });
         }
         if (addon.included_messages > 0) {
-          await allocateRollingCredits?.(tenantId, 'whatsapp_messages', addon.included_messages, addon.id);
+          await allocateRollingCredits?.(tenantId, 'whatsapp_messages', addon.included_messages, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'whatsapp_messages'),
+            billingPeriodStart,
+          });
         }
         await supabaseAdmin.from('addon_audit_log').insert({
           tenant_id: tenantId,
@@ -905,8 +980,13 @@ async function activateBoltOnByCatalogId(options: {
   }
 
   if (!isOneOff && freshActivation) {
+    const billingPeriodStart = new Date().toISOString();
+    const activationKey = stripeSubscriptionId || stripeSessionId || addon.id;
     for (const credit of oneOffCredits) {
-      await allocateRollingCredits?.(tenantId, credit.feature_id, credit.quantity, addon.id);
+      await allocateRollingCredits?.(tenantId, credit.feature_id, credit.quantity, addon.id, {
+        sectorTag: invoiceAddonGrantSectorTag(activationKey, addon.id, credit.feature_id),
+        billingPeriodStart,
+      });
     }
   }
 

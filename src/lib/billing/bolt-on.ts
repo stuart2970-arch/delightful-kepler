@@ -99,8 +99,11 @@ export function resolveCalendarAddonFlags(input: {
   };
 }
 
-export function knowledgeItemsTotal(input: {
+export type KnowledgeItemsLimitInput = {
   entitlements?: Array<{ feature_id: string; limit_value: number | null }> | null;
+  /** When set, replaces the tier entitlement as the knowledge base (grandfathering overrides). */
+  overrideLimit?: number | null;
+  hasKnowledgeOverride?: boolean;
   addons?: Array<{
     category?: string;
     addon_catalog_id?: string;
@@ -109,14 +112,12 @@ export function knowledgeItemsTotal(input: {
     is_active?: boolean;
   }> | null;
   baseFallback?: number;
-}): number {
-  const entitlement = (input.entitlements || []).find(
-    (row) => row.feature_id === 'knowledge_data_chunks' || row.feature_id === 'data_chunks_addon',
-  );
-  const base = entitlement?.limit_value == null
-    ? (input.baseFallback ?? 500)
-    : Number(entitlement.limit_value);
-  const bonus = (input.addons || [])
+};
+
+export function knowledgeDataPackBonus(
+  addons: KnowledgeItemsLimitInput['addons'],
+): number {
+  return (addons || [])
     .filter((addon) => addon.is_active !== false)
     .filter((addon) => addon.category === 'data_pack' || addon.addon_catalog_id === 'data_pack_500')
     .reduce(
@@ -124,7 +125,31 @@ export function knowledgeItemsTotal(input: {
         sum + Number(addon.included_data_chunks || 0) * Math.max(1, Number(addon.quantity ?? 1)),
       0,
     );
+}
+
+/** Shared knowledge limit: (override or tier) + active Extra Knowledge packs. Null tier/override means unlimited. */
+export function computeKnowledgeItemsLimit(input: KnowledgeItemsLimitInput): number | null {
+  const entitlement = (input.entitlements || []).find(
+    (row) => row.feature_id === 'knowledge_data_chunks' || row.feature_id === 'data_chunks_addon',
+  );
+  const tierLimit = entitlement?.limit_value;
+  let base: number | null;
+  if (input.hasKnowledgeOverride) {
+    base = input.overrideLimit ?? null;
+  } else if (tierLimit === null) {
+    base = null;
+  } else if (tierLimit === undefined) {
+    base = input.baseFallback ?? 500;
+  } else {
+    base = Number(tierLimit);
+  }
+  const bonus = knowledgeDataPackBonus(input.addons);
+  if (base === null) return null;
   return base + bonus;
+}
+
+export function knowledgeItemsTotal(input: KnowledgeItemsLimitInput): number {
+  return computeKnowledgeItemsLimit(input) ?? 0;
 }
 
 export function resolveCheckoutSuccessBanner(input: {

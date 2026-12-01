@@ -351,3 +351,13 @@ env:
     value: "   "
     availability:
       - RUNTIME
+
+  - variable: VAPI_CALL_DELETE_SWEEP_SECRET
+    secret: VAPI_CALL_DELETE_SWEEP_SECRET
+    availability:
+      - RUNTIME
+
+  - variable: VAPI_WEBHOOK_HEALTH_SECRET
+    secret: VAPI_WEBHOOK_HEALTH_SECRET
+    availability:
+      - RUNTIME

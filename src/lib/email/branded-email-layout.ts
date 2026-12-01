@@ -1,5 +1,12 @@
 import { escapeHtml, escapeHtmlAttr } from '@/lib/email/escape-html';
 
+const COMPANY_FOOTER_LINES = [
+  'WP-123 T/A STYLEFLO LTD',
+  'Company no. 17459342',
+  'Registered in England and Wales',
+  'Level One Basecamp Liverpool, 49 Jamaica St, Liverpool L1 0AH',
+] as const;
+
 export interface BrandedEmailLayoutOptions {
   title: string;
   subtitle?: string;
@@ -31,6 +38,11 @@ export function buildBrandedEmailHtml(options: BrandedEmailLayoutOptions): strin
   <div style="padding: 24px;">
     ${bodyHtml}
     ${ctaBlock}
+  </div>
+  <div style="padding: 16px 24px 20px; border-top: 1px solid #e5e7eb; background-color: #f9fafb; text-align: center;">
+    <p style="margin: 0; font-size: 11px; line-height: 1.5; color: #6b7280;">
+      ${COMPANY_FOOTER_LINES.map((line) => escapeHtml(line)).join('<br />')}
+    </p>
   </div>
 </div>`.trim();
 }
