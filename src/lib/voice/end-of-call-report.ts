@@ -4,6 +4,7 @@ import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
 import { logMeteredUsage, VOICE_USAGE_FEATURE_ID } from '@/lib/entitlements';
 import { endOfCallReportContainsRecordingArtifact } from '@/lib/voice/vapi-recording-policy';
 import { voiceCallBillableMinutes } from '@/lib/voice/voice-call-billable-minutes';
+import { purgeSavedVapiCallAfterIngest } from '@/lib/voice/vapi-call-delete';
 
 type AdminClient = SupabaseClient;
 
@@ -236,6 +237,7 @@ export async function handleEndOfCallReport(body: unknown): Promise<NextResponse
       }
       if (existing?.metered_at || (await hasConsumptionRow())) {
         if (!existing?.metered_at) await markIngestMetered();
+        await purgeSavedVapiCallAfterIngest({ admin: supabase, callId });
         return NextResponse.json({ success: true, duplicate: true });
       }
       resumeIncompleteIngest = true;
@@ -348,6 +350,8 @@ export async function handleEndOfCallReport(body: unknown): Promise<NextResponse
         });
       }
     }
+
+    await purgeSavedVapiCallAfterIngest({ admin: supabase, callId });
 
     console.log('[Vapi Webhook] Stored end-of-call report', { callId, tenantId, minutes });
     return NextResponse.json({ success: true });
