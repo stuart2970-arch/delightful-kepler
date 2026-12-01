@@ -10,6 +10,7 @@ import {
   checkCapacityThresholds,
   getRolloverBalance,
   getTenantEffectiveLimit,
+  loadCurrentPeriodVoiceConsumption,
   logMeteredUsage,
 } from '../src/lib/entitlements';
 import { usageAlertLevel } from '../src/lib/usage-alerts';
@@ -306,7 +307,13 @@ test.describe('STYL-197 database metering', () => {
     const after = await getRolloverBalance(GLOBEX);
     expect(after.voice_minutes_consumed).toBe(before.voice_minutes_consumed + quantity);
 
-    const needed = Math.max(0, Math.ceil((limit as number) * 0.8) - after.voice_minutes_consumed);
+    let consumedForThreshold = after.voice_minutes_consumed;
+    if (after.voice_minutes_allocated <= 0) {
+      const period = await loadCurrentPeriodVoiceConsumption(GLOBEX, admin);
+      consumedForThreshold = period.consumed;
+    }
+
+    const needed = Math.max(0, Math.ceil((limit as number) * 0.8) - consumedForThreshold);
     if (needed > 0) {
       const { error: topUpError } = await admin.from('usage_ledger').insert({
         tenant_id: GLOBEX,
