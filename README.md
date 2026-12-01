@@ -4938,6 +4938,11 @@ Highlighted adjustments in the modal:
 * **Changes**: Turnstile overlay pointer-events pass-through; FloChat gate name-only; magic-link Supabase rate-limit → 429 + login 60s cooldown; branded email footer with WP-123 / 17459342 / Jamaica St.
 * **Verify**: Playwright `styl-362-*`, `styl-365-*`, `styl-234-*`, `lead-notifier-html` STYL-156; `build:widget`; typecheck.
 
+### Session (Release 7 + STYL-437 merge — 1 Dec 2026)
+* **User**: Merge `origin/staging` into PR #168; fix `styl-228-turnstile-site-key` for STYL-234 60s magic-link cooldown.
+* **Changes**: Merge commit; `tests/styl-228-turnstile-site-key.spec.ts` advances Playwright clock 61×1s between sends (token-1 vs token-2 unchanged).
+* **Verify**: typecheck; Playwright `styl-228`, `styl-234`, `styl-437` specs.
+
 ### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
 * **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
 * **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
