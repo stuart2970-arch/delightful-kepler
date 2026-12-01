@@ -18,8 +18,14 @@ import {
   AvailableDay,
   QualifiedStaff,
   ServiceConfig,
+  utcToLocalParts,
 } from '@/lib/calendar/availability';
-import { normaliseOpeningHours, staffHoursOverrideAccepted } from '@/lib/opening-hours';
+import {
+  appointmentWithinSalonOpeningHours,
+  normaliseOpeningHours,
+  staffHoursOverrideAccepted,
+} from '@/lib/opening-hours';
+import { insertBookedAppointmentIfFree } from '@/lib/booking/insert-booked-appointment';
 import {
   fetchOverlappingAppointments,
   resolveBusyAppointmentIntervals,
@@ -565,13 +571,33 @@ export async function bookMeeting(
         .limit(2);
       if (byName.data && byName.data.length === 1) service = byName.data[0];
     }
-    const serviceName = service ? service.name : 'Appointment';
-    const durationMins = service?.duration_minutes || 30;
+    if (!service) {
+      return 'Error: Service not found.';
+    }
+    const serviceName = service.name;
+    const durationMins = service.duration_minutes || 30;
     const resolvedStaffId = staff.id as string;
-    const resolvedServiceId = service?.id ?? null;
+    const resolvedServiceId = service.id;
 
     if (isNaN(endUtc.getTime()) || endUtc <= startUtc) {
       endUtc = new Date(startUtc.getTime() + durationMins * 60 * 1000);
+    }
+
+    const { data: tenantHoursRow } = await admin
+      .from('tenants')
+      .select('general_operating_hours, is_24_7, holiday_settings')
+      .eq('id', tenantId)
+      .maybeSingle();
+    const openingView = normaliseOpeningHours(tenantHoursRow?.general_operating_hours);
+    const startParts = utcToLocalParts(startUtc, timezone);
+    const endParts = utcToLocalParts(endUtc, timezone);
+    if (
+      !appointmentWithinSalonOpeningHours(startParts, endParts, openingView, {
+        is24_7: tenantHoursRow?.is_24_7 === true,
+        staffOverride: staffHoursOverrideAccepted(tenantHoursRow?.holiday_settings),
+      })
+    ) {
+      return 'Error: That time is outside our opening hours. Please choose another time.';
     }
 
     // 1. Idempotency Check: if this customer already has an appointment booked for this exact slot
@@ -647,8 +673,10 @@ export async function bookMeeting(
         console.warn(`[Calendar] Race condition: slot ${startTimeStr} was taken before booking confirmation.`);
         return `Error: That time slot is no longer available. Please choose another time.`;
       }
-    } catch (busyErr: any) {
-      console.warn(`[Calendar] Free/busy verification warning:`, busyErr?.message);
+    } catch (busyErr: unknown) {
+      const message = busyErr instanceof Error ? busyErr.message : String(busyErr);
+      console.warn('[Calendar] Free/busy verification failed; treating slot as busy:', message);
+      return 'Error: That time slot is no longer available. Please choose another time.';
     }
 
     // 3. Create event in connected Google or Microsoft Calendar.
@@ -675,8 +703,10 @@ export async function bookMeeting(
       console.error('[Calendar] Event create failed; saving the appointment locally:', eventErr?.message || eventErr);
     }
 
-    // 4. Record appointment in DB (gracefully handling optional columns)
-    const appointmentRow: Record<string, any> = {
+    const googleEventId = eventResult?.provider === 'microsoft' ? null : eventResult?.id || null;
+    const microsoftEventId = eventResult?.provider === 'microsoft' ? eventResult.id : null;
+
+    const atomicInsert = await insertBookedAppointmentIfFree(admin, {
       tenant_id: tenantId,
       staff_id: resolvedStaffId,
       service_id: resolvedServiceId,
@@ -685,34 +715,18 @@ export async function bookMeeting(
       customer_phone: customerPhone,
       start_time: startUtc.toISOString(),
       end_time: endUtc.toISOString(),
-      status: APPOINTMENT_STATUS_BOOKED,
-      google_event_id: eventResult?.id || null,
-    };
+      google_event_id: googleEventId,
+      microsoft_event_id: microsoftEventId,
+    });
 
-    if (eventResult?.provider === 'microsoft') {
-      appointmentRow.microsoft_event_id = eventResult.id;
-    }
-
-    let insertRes = await getSupabaseAdmin()
-      .from('appointments')
-      .insert(appointmentRow)
-      .select('id')
-      .single();
-    if (insertRes.error && insertRes.error.message?.includes('microsoft_event_id')) {
-      delete appointmentRow.microsoft_event_id;
-      insertRes = await getSupabaseAdmin()
-        .from('appointments')
-        .insert(appointmentRow)
-        .select('id')
-        .single();
-    }
-
-    if (insertRes.error || !insertRes.data?.id) {
-      console.error('[Calendar] Failed to insert appointment record:', insertRes.error);
+    if (!atomicInsert.ok) {
+      if (atomicInsert.reason === 'overlap') {
+        return 'Error: That time slot is no longer available. Please choose another time.';
+      }
       return 'Booking could not be saved. Please try again.';
     }
 
-    const appointmentId = insertRes.data.id as string;
+    const appointmentId = atomicInsert.appointmentId;
     let manageTokenRaw: string | null = null;
     try {
       const issued = await issueManageToken(appointmentId);

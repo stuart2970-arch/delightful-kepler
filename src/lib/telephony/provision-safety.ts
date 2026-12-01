@@ -2,6 +2,14 @@ import { getVapiPrivateKey, requireConfiguredAppUrl } from '@/lib/env/vapi-confi
 
 export const PAID_PHONE_ADDON_IDS = ['landline_addon', 'mobile_addon'] as const;
 export const VENDOR_FETCH_TIMEOUT_MS = 15_000;
+/** Production shared inbound number — never auto-repair from ops sweeps (STYL-433). */
+export const VAPI_IMMUTABLE_PHONE_NUMBER_ID_PREFIXES = ['3829bd68'] as const;
+
+export function isImmutableVapiPhoneNumberId(phoneNumberId: string): boolean {
+  const id = phoneNumberId.trim().toLowerCase();
+  if (!id) return false;
+  return VAPI_IMMUTABLE_PHONE_NUMBER_ID_PREFIXES.some((prefix) => id.startsWith(prefix.toLowerCase()));
+}
 export const PENDING_RESERVATION_TTL_MS = 10 * 60 * 1000;
 
 export class VendorTimeoutError extends Error {
@@ -98,6 +106,10 @@ export function buildVapiPhoneImportPayload(input: {
   appUrl: string;
   webhookSecret: string;
 }): Record<string, unknown> {
+  const secret = input.webhookSecret.trim();
+  if (!secret) {
+    throw new Error('VAPI_WEBHOOK_SECRET is required for Vapi phone import.');
+  }
   return {
     provider: 'twilio',
     number: input.phoneNumber,
@@ -105,10 +117,29 @@ export function buildVapiPhoneImportPayload(input: {
     twilioAuthToken: input.twilioAuthToken,
     server: {
       url: `${input.appUrl.replace(/\/+$/, '')}/api/webhooks/vapi/assistant`,
-      headers: { 'X-Vapi-Secret': input.webhookSecret },
+      headers: { 'X-Vapi-Secret': secret },
     },
     name: `StyleFlo Tenant ${input.tenantId}`,
   };
+}
+
+export function assertVapiPhoneImportPayloadSafe(payload: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
+  if (Object.prototype.hasOwnProperty.call(payload, 'assistantId')) {
+    return { ok: false, error: 'Vapi phone import must not set a fixed assistantId.' };
+  }
+  const server = payload.server;
+  if (!server || typeof server !== 'object' || Array.isArray(server)) {
+    return { ok: false, error: 'Vapi phone import requires a server block.' };
+  }
+  const headers = (server as Record<string, unknown>).headers;
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
+    return { ok: false, error: 'Vapi phone import requires server.headers.' };
+  }
+  const secret = (headers as Record<string, unknown>)['X-Vapi-Secret'];
+  if (typeof secret !== 'string' || !secret.trim()) {
+    return { ok: false, error: 'Vapi phone import requires X-Vapi-Secret in server.headers.' };
+  }
+  return { ok: true };
 }
 
 export async function verifyVapiPrivateKeyWorks(

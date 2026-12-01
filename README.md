@@ -4943,6 +4943,17 @@ Highlighted adjustments in the modal:
 * **Changes**: Merge commit; `tests/styl-228-turnstile-site-key.spec.ts` advances Playwright clock 61×1s between sends (token-1 vs token-2 unchanged).
 * **Verify**: typecheck; Playwright `styl-228`, `styl-234`, `styl-437` specs.
 
+### Session (Release 7 — STYL-432/433/284 — 30 Nov 2026)
+* **User**: PR into `staging` for Vapi call delete after ingest + daily sweep, Vapi webhook health/repair on provision, and hardened `bookMeeting` (opening hours, atomic overlap, fail-closed busy check, tenant-scoped services).
+* **Changes**: `vapi-call-delete*` + sweep route; `vapi-webhook-health` + health route; `assertVapiPhoneImportPayloadSafe`; migrations `20261130100200_styl432_*`, `20261130100300_styl284_*`; `bookMeeting` + `insert_booked_appointment_if_free` RPC.
+* **Scheduling**: Daily `POST /api/voice/vapi-call-delete-sweep` with `Authorization: Bearer ${VAPI_CALL_DELETE_SWEEP_SECRET}`; optional `GET /api/voice/vapi-webhook-health` with `VAPI_WEBHOOK_HEALTH_SECRET` (staging placeholders in `apphosting.staging.yaml`).
+* **Verify**: `scripts/agent-supabase-up.sh`; typecheck (8GB heap); Playwright `styl-432`, `styl-433`, `styl-284` (16 passed).
+
+### Session (merge staging PR 170 STYL-389 — 1 Dec 2026)
+* **User**: Merge `origin/staging` @ `445e6ff` (PR #170 UK weekday slots) into PR #168 branch.
+* **Changes**: Merge commit only; keep STYL-228 clock test + 60s cooldown; no edits to `styl-389`.
+* **Verify**: await full CI on new head (auth + booking-calendar).
+
 ### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
 * **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
 * **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.

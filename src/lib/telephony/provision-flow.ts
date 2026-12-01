@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { evaluateVoiceGate, getVapiPrivateKey, requireConfiguredAppUrl } from '@/lib/env/vapi-config';
 import {
+  assertVapiPhoneImportPayloadSafe,
   buildVapiPhoneImportPayload,
   clearTenantPhonePurchase,
   deleteVapiPhoneNumber,
@@ -19,6 +20,7 @@ import {
   verifyVapiPrivateKeyWorks,
   withVendorTimeout,
 } from '@/lib/telephony/provision-safety';
+import { repairProvisionedVapiPhone } from '@/lib/voice/vapi-webhook-health';
 
 export type ProvisionQueryResult<T> = { data: T; error: { message?: string; code?: string } | null };
 
@@ -275,6 +277,11 @@ export async function handleProvisionPost(
         appUrl: appBaseUrl,
         webhookSecret,
       });
+      const payloadSafe = assertVapiPhoneImportPayloadSafe(importPayload);
+      if (!payloadSafe.ok) {
+        await releaseReservation();
+        return NextResponse.json({ error: payloadSafe.error }, { status: 500 });
+      }
       const imported = await importTwilioNumberToVapi({
         payload: importPayload,
         apiKey: vapiPrivateKey,
@@ -294,6 +301,27 @@ export async function handleProvisionPost(
         });
       }
       vapiPhoneId = imported.id || null;
+
+      if (imported.id) {
+        const repair = await repairProvisionedVapiPhone({
+          phoneNumberId: imported.id,
+          tenantId: tenant_id,
+          env,
+          fetchImpl,
+        });
+        if (!repair.ok) {
+          return unwindPaidNumber({
+            reason: repair.error || 'Imported Vapi phone failed webhook health checks.',
+            purchasedNumber,
+            vapiPhoneId: imported.id,
+            client,
+            adminSupabase: deps.adminSupabase,
+            tenantId: tenant_id,
+            vapiPrivateKey,
+            fetchImpl,
+          });
+        }
+      }
 
       const updateData = isMobile
         ? { twilio_mobile_number: purchasedNumber.phoneNumber }
