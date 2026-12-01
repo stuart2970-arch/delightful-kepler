@@ -4933,11 +4933,26 @@ Highlighted adjustments in the modal:
 * **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
 * **Verify**: unit spec (3 passed); `npm run build:widget`.
 
+### Session (Release 7 — STYL-362/365/234/156 — 30 Nov 2026)
+* **User**: One PR into `staging` for Release 7 widget gate, optional pre-chat email, magic-link 429 UX, Mailgun footer company details.
+* **Changes**: Turnstile overlay pointer-events pass-through; FloChat gate name-only; magic-link Supabase rate-limit → 429 + login 60s cooldown; branded email footer with WP-123 / 17459342 / Jamaica St.
+* **Verify**: Playwright `styl-362-*`, `styl-365-*`, `styl-234-*`, `lead-notifier-html` STYL-156; `build:widget`; typecheck.
+
+### Session (Release 7 + STYL-437 merge — 1 Dec 2026)
+* **User**: Merge `origin/staging` into PR #168; fix `styl-228-turnstile-site-key` for STYL-234 60s magic-link cooldown.
+* **Changes**: Merge commit; `tests/styl-228-turnstile-site-key.spec.ts` advances Playwright clock 61×1s between sends (token-1 vs token-2 unchanged).
+* **Verify**: typecheck; Playwright `styl-228`, `styl-234`, `styl-437` specs.
+
 ### Session (Release 7 — STYL-432/433/284 — 30 Nov 2026)
 * **User**: PR into `staging` for Vapi call delete after ingest + daily sweep, Vapi webhook health/repair on provision, and hardened `bookMeeting` (opening hours, atomic overlap, fail-closed busy check, tenant-scoped services).
 * **Changes**: `vapi-call-delete*` + sweep route; `vapi-webhook-health` + health route; `assertVapiPhoneImportPayloadSafe`; migrations `20261130100200_styl432_*`, `20261130100300_styl284_*`; `bookMeeting` + `insert_booked_appointment_if_free` RPC.
 * **Scheduling**: Daily `POST /api/voice/vapi-call-delete-sweep` with `Authorization: Bearer ${VAPI_CALL_DELETE_SWEEP_SECRET}`; optional `GET /api/voice/vapi-webhook-health` with `VAPI_WEBHOOK_HEALTH_SECRET` (staging placeholders in `apphosting.staging.yaml`).
 * **Verify**: `scripts/agent-supabase-up.sh`; typecheck (8GB heap); Playwright `styl-432`, `styl-433`, `styl-284` (16 passed).
+
+### Session (merge staging PR 170 STYL-389 — 1 Dec 2026)
+* **User**: Merge `origin/staging` @ `445e6ff` (PR #170 UK weekday slots) into PR #168 branch.
+* **Changes**: Merge commit only; keep STYL-228 clock test + 60s cooldown; no edits to `styl-389`.
+* **Verify**: await full CI on new head (auth + booking-calendar).
 
 ### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
 * **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
