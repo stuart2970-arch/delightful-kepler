@@ -23,7 +23,9 @@
       var pendingTransientError = null;
       var totalTimeoutId = null;
       var TOTAL_TIMEOUT_MS = 30000;
+      var TRANSIENT_SURFACE_MS = 10000;
       var RETRY_INTERVAL_MS = 8000;
+      var earlyTransientTimeoutId = null;
 
       // Keep in sync with src/lib/turnstile-parent-origin.ts
       var EXACT_ORIGINS = {
@@ -113,13 +115,28 @@
         return false;
       }
 
-      function flushPendingTransientError() {
+      function surfaceTransientToParent(transientOnly) {
         if (tokenDelivered || !pendingTransientError) return;
         notifyParent({
           type: 'STYLEFLO_TURNSTILE_ERROR',
-          code: pendingTransientError
+          code: pendingTransientError,
+          transient: transientOnly ? true : undefined
         });
-        pendingTransientError = null;
+        if (!transientOnly) {
+          pendingTransientError = null;
+        }
+      }
+
+      function flushPendingTransientError() {
+        surfaceTransientToParent(false);
+      }
+
+      function scheduleEarlyTransientSurface() {
+        if (earlyTransientTimeoutId !== null) return;
+        earlyTransientTimeoutId = setTimeout(function() {
+          earlyTransientTimeoutId = null;
+          surfaceTransientToParent(true);
+        }, TRANSIENT_SURFACE_MS);
       }
 
       function scheduleTotalTimeout() {
@@ -168,7 +185,7 @@
             sitekey: sitekey,
             action: 'chat_init',
             size: 'normal',
-            appearance: 'interaction-only',
+            appearance: 'always',
             retry: 'auto',
             'retry-interval': RETRY_INTERVAL_MS,
             'before-interactive-callback': function() {
@@ -177,6 +194,10 @@
             callback: function(token) {
               tokenDelivered = true;
               pendingTransientError = null;
+              if (earlyTransientTimeoutId !== null) {
+                clearTimeout(earlyTransientTimeoutId);
+                earlyTransientTimeoutId = null;
+              }
               if (totalTimeoutId !== null) {
                 clearTimeout(totalTimeoutId);
                 totalTimeoutId = null;
@@ -201,6 +222,7 @@
               if (isTransientError(code)) {
                 pendingTransientError = code;
                 scheduleTotalTimeout();
+                scheduleEarlyTransientSurface();
                 return true;
               }
               notifyParent({
@@ -232,6 +254,10 @@
         if (!event.data || event.data.type !== 'STYLEFLO_RESET_TURNSTILE') return;
         tokenDelivered = false;
         pendingTransientError = null;
+        if (earlyTransientTimeoutId !== null) {
+          clearTimeout(earlyTransientTimeoutId);
+          earlyTransientTimeoutId = null;
+        }
         if (totalTimeoutId !== null) {
           clearTimeout(totalTimeoutId);
           totalTimeoutId = null;

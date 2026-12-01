@@ -52,15 +52,29 @@ test.describe('Turnstile prewarm, gate pending, single iframe', () => {
       });
     });
 
+    await page.route('**/api/config/public', async (route) => {
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ turnstileSiteKey: '1x00000000000000000000AA' }),
+      });
+    });
+
     await page.route('**/turnstile.html**', async (route) => {
       await route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><html><body><script>
-          function sendErr() {
-            parent.postMessage({ type: 'STYLEFLO_TURNSTILE_ERROR', code: 'mock_fail' }, '*');
+          function target() {
+            try {
+              var p = new URLSearchParams(location.search).get('parent_origin');
+              if (p) return p;
+              return document.referrer ? new URL(document.referrer).origin : '*';
+            } catch (e) { return '*'; }
           }
           window.addEventListener('message', function (event) {
-            if (event.data && event.data.type === 'STYLEFLO_RESET_TURNSTILE') sendErr();
+            if (event.source !== window.parent) return;
+            if (event.data && event.data.type === 'STYLEFLO_RESET_TURNSTILE') {
+              parent.postMessage({ type: 'STYLEFLO_TURNSTILE_ERROR', code: 'mock_fail' }, target());
+            }
           });
         </script></body></html>`,
       });

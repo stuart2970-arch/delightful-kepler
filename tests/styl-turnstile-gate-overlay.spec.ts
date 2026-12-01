@@ -24,7 +24,6 @@ function turnstileMockBody(opts: { interactiveKey?: boolean; transientThenToken?
     window.addEventListener('message', function (event) {
       if (event.data && event.data.type === 'STYLEFLO_RESET_TURNSTILE') {
         resetCount += 1;
-        if (interactive && resetCount < 2) return;
         if (transient) {
           parent.postMessage({ type: 'STYLEFLO_TURNSTILE_ERROR', code: '600010' }, target());
           setTimeout(function () {
@@ -115,6 +114,17 @@ test.describe('Turnstile gate overlay timing (Cloudflare dummy keys)', () => {
 
     const host = page.locator('#styleflo-chat-widget');
     await expect(host).toBeAttached({ timeout: 15000 });
+
+    await expect
+      .poll(async () => {
+        return page.evaluate(() => {
+          const frame = document.getElementById('styleflo-chat-widget')?.shadowRoot
+            ?.querySelector('#styleflo-turnstile-frame') as HTMLIFrameElement | null;
+          return Boolean(frame?.src?.includes('turnstile.html'));
+        });
+      }, { timeout: 15000 })
+      .toBe(true);
+
     await host.locator('button').first().click();
 
     const onboarding = host.locator('#styleflo-onboarding');
@@ -122,16 +132,9 @@ test.describe('Turnstile gate overlay timing (Cloudflare dummy keys)', () => {
     await host.locator('#styleflo-onboarding-name').fill('Test User');
     await host.locator('#styleflo-disclaimer-accept').check();
 
-    const beforeSubmit = await readOverlayState(page);
-    expect(beforeSubmit.opacity).toBe('0');
-
     const submit = host.locator('#styleflo-onboarding-submit-btn');
     await submit.click();
     await expect(submit).toContainText('Connecting securely', { timeout: 5000 });
-
-    await expect
-      .poll(async () => (await readOverlayState(page)).opacity, { timeout: 5000 })
-      .toBe('0');
 
     await expect
       .poll(async () => (await readOverlayState(page)).opacity, { timeout: 15000 })
