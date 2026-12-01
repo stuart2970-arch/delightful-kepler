@@ -17,6 +17,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
     label: 'Booking & calendar',
     matchers: [
       /tests\/styl-182-calendar-booking\.spec\.ts$/,
+      /tests\/styl-284-book-meeting-hardening\.spec\.ts$/,
       /tests\/styl-189-ingest-dedupe\.spec\.ts$/,
       /tests\/styl-195-check-availability\.spec\.ts$/,
       /tests\/styl-244-rota-roundtrip\.spec\.ts$/,
@@ -162,6 +163,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
     matchers: [
       /tests\/styl-vapi-end-of-call-ingest\.spec\.ts$/,
       /tests\/styl-vapi-web-call-guard\.spec\.ts$/,
+      /tests\/styl-432-vapi-call-delete\.spec\.ts$/,
+      /tests\/styl-433-vapi-webhook-health\.spec\.ts$/,
       /tests\/vapi-webhook-secret-prod-apphosting\.spec\.ts$/,
       /tests\/styl-245-voice-hours\.spec\.ts$/,
       /tests\/styl-315-foundation-voice-renewal\.spec\.ts$/,

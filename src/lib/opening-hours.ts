@@ -272,3 +272,40 @@ function weeksOf(workingDays: unknown): Record<string, unknown>[] {
 export function staffHoursOverrideAccepted(holidaySettings: unknown): boolean {
   return isRecord(holidaySettings) && holidaySettings.staff_hours_outside_opening_accepted === true;
 }
+
+function timeToMinutes(value: string): number | null {
+  const trimmed = value.trim();
+  const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const hours = Number.parseInt(match[1], 10);
+  const minutes = Number.parseInt(match[2], 10);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  return hours * 60 + minutes;
+}
+
+type LocalSlotParts = {
+  dateStr: string;
+  timeStr: string;
+  dayName: WeekDay;
+};
+
+/** Validate that a booked interval sits inside salon opening hours (STYL-284). */
+export function appointmentWithinSalonOpeningHours(
+  startParts: LocalSlotParts,
+  endParts: LocalSlotParts,
+  view: OpeningHoursView,
+  options?: { is24_7?: boolean; staffOverride?: boolean },
+): boolean {
+  if (options?.is24_7) return true;
+  if (options?.staffOverride) return true;
+  if (startParts.dateStr !== endParts.dateStr) return false;
+  const day = view.days[startParts.dayName];
+  if (!day || day.missing) return true;
+  if (day.closed) return false;
+  const openMin = timeToMinutes(day.open);
+  const closeMin = timeToMinutes(day.close);
+  const startMin = timeToMinutes(startParts.timeStr);
+  const endMin = timeToMinutes(endParts.timeStr);
+  if (openMin === null || closeMin === null || startMin === null || endMin === null) return true;
+  return startMin >= openMin && endMin <= closeMin;
+}

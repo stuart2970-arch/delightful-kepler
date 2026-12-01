@@ -5,6 +5,7 @@ import { getActiveGeminiModel } from '@/lib/gemini-config';
 import { evaluateVoiceGate, requireConfiguredAppUrl } from '@/lib/env/vapi-config';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { handleEndOfCallReport, unwrapVapiMessage } from '@/lib/voice/end-of-call-report';
+import { raiseVapiWebhookUnauthorizedAlert } from '@/lib/voice/vapi-webhook-auth-alert';
 import { voiceUnavailableAssistantResponse } from '@/lib/voice/unavailable-assistant';
 import { applyCustomLlmModelSecretHeader, VAPI_SERVER_MESSAGES, vapiEndOfCallServer } from '@/lib/voice/vapi-server';
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
@@ -17,7 +18,12 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
     const auth = verifyVapiWebhookSecret(request);
-    if (!auth.ok) return auth.response;
+    if (!auth.ok) {
+      if (auth.response.status === 401) {
+        raiseVapiWebhookUnauthorizedAlert({ route: '/api/webhooks/vapi/assistant' });
+      }
+      return auth.response;
+    }
 
     const body = await request.json();
     const message = unwrapVapiMessage(body);
