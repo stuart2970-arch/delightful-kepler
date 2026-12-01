@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { computeKnowledgeItemsLimit } from './billing/bolt-on';
 import {
   foundationVoiceMinutesCap,
   resolveEntitlementCatalogTierId,
@@ -363,6 +364,8 @@ export async function loadCurrentPeriodVoiceConsumption(
 // =========================================================================
 export async function getTenantEffectiveLimit(tenantId: string, featureId: string): Promise<number | null> {
   const supabase = createAdminClient();
+  const isKnowledgeFeature =
+    featureId === 'knowledge_data_chunks' || featureId === 'data_chunks_addon';
 
   // 1. Check if an explicit tenant-level override exists (Grandfathering protection)
   const { data: override } = await supabase
@@ -370,9 +373,9 @@ export async function getTenantEffectiveLimit(tenantId: string, featureId: strin
     .select('override_limit_value')
     .eq('tenant_id', tenantId)
     .eq('feature_id', featureId)
-    .single();
+    .maybeSingle();
 
-  if (override) {
+  if (override && !isKnowledgeFeature) {
     return override.override_limit_value;
   }
 
@@ -448,6 +451,33 @@ export async function getTenantEffectiveLimit(tenantId: string, featureId: strin
       return 0;
     }
     return 0;
+  }
+
+  if (isKnowledgeFeature) {
+    const knowledgeAddons = (addons || []).map((addon) => {
+      const catalog = (addon as { addon_catalog?: { category?: string; included_data_chunks?: number } }).addon_catalog;
+      return {
+        category: catalog?.category,
+        addon_catalog_id: addon.addon_catalog_id,
+        included_data_chunks: catalog?.included_data_chunks,
+        quantity: 1,
+        is_active: true,
+      };
+    });
+    const lookupFeatureId = 'knowledge_data_chunks';
+    const catalogTierId = resolveEntitlementCatalogTierId(tenant?.plan_tier || 'foundation');
+    const { data: entitlement } = await supabase
+      .from('tier_entitlements')
+      .select('limit_value')
+      .eq('tier_id', catalogTierId)
+      .eq('feature_id', lookupFeatureId)
+      .maybeSingle();
+    return computeKnowledgeItemsLimit({
+      overrideLimit: override?.override_limit_value,
+      hasKnowledgeOverride: Boolean(override),
+      entitlements: [{ feature_id: lookupFeatureId, limit_value: entitlement?.limit_value ?? null }],
+      addons: knowledgeAddons,
+    });
   }
 
   // Normalize feature_id for shared pool lookups

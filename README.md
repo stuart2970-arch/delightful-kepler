@@ -142,6 +142,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
+* **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
+* **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
+* **Tests**: `tests/unit/styl-435-extra-knowledge.spec.ts`, bolton-activation STYL-435 cases; 44 focused Playwright tests pass on local Supabase.
+
 ### Session (staging VOICE_ENABLED — 29 Nov 2026)
 * **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
 * **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).
@@ -4932,3 +4937,9 @@ Highlighted adjustments in the modal:
 * **User**: One PR into `staging` for Release 7 widget gate, optional pre-chat email, magic-link 429 UX, Mailgun footer company details.
 * **Changes**: Turnstile overlay pointer-events pass-through; FloChat gate name-only; magic-link Supabase rate-limit → 429 + login 60s cooldown; branded email footer with WP-123 / 17459342 / Jamaica St.
 * **Verify**: Playwright `styl-362-*`, `styl-365-*`, `styl-234-*`, `lead-notifier-html` STYL-156; `build:widget`; typecheck.
+
+### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
+* **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
+* **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
+* **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.

@@ -116,6 +116,7 @@ test.describe('STYL-228 Turnstile site key and auth rate limit', () => {
   });
 
   test('two magic-link sends consume distinct Turnstile tokens', async ({ page }) => {
+    test.setTimeout(120_000);
     await page.addInitScript(() => {
       const win = window as Window & {
         __STYLEFLO_TEST_TURNSTILE_SITE_KEY__?: string;
@@ -158,13 +159,20 @@ test.describe('STYL-228 Turnstile site key and auth rate limit', () => {
       });
     });
 
+    await page.clock.install();
     await page.goto('/login');
     const widget = page.getByTestId('turnstile-widget');
     await expect(widget).toBeVisible();
     await page.locator('input[type="email"]').fill('retry@test.styleflo.ai');
-    await page.getByRole('button', { name: /Send Magic Login Link/i }).click();
+    const sendMagicLink = page.getByRole('button', { name: /Send Magic Login Link/i });
+    await sendMagicLink.click();
     await expect.poll(() => tokens.length).toBe(1);
-    await page.getByRole('button', { name: /Send Magic Login Link/i }).click();
+    await expect(
+      page.getByRole('button', { name: /Please wait \d+s before resending/i }),
+    ).toBeDisabled();
+    await page.clock.fastForward('61s');
+    await expect(sendMagicLink).toBeEnabled({ timeout: 15_000 });
+    await sendMagicLink.click();
     await expect.poll(() => tokens.length).toBe(2);
     expect(tokens[0]).toBe('token-1');
     expect(tokens[1]).toBe('token-2');
