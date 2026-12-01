@@ -785,15 +785,26 @@ export async function processAddonLineItems(
       }
 
       const freshActivation = activated.outcome === 'inserted' || activated.outcome === 'reactivated';
+      const billingPeriodStart = new Date().toISOString();
+      const activationInvoiceKey = stripeSubscriptionId || item.id || addon.id;
       if (freshActivation) {
         if (addon.included_voice_minutes > 0) {
-          await allocateRollingCredits?.(tenantId, 'voice_minutes', addon.included_voice_minutes, addon.id);
+          await allocateRollingCredits?.(tenantId, 'voice_minutes', addon.included_voice_minutes, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'voice_minutes'),
+            billingPeriodStart,
+          });
         }
         if (addon.included_sms > 0) {
-          await allocateRollingCredits?.(tenantId, 'sms_messages', addon.included_sms, addon.id);
+          await allocateRollingCredits?.(tenantId, 'sms_messages', addon.included_sms, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'sms_messages'),
+            billingPeriodStart,
+          });
         }
         if (addon.included_messages > 0) {
-          await allocateRollingCredits?.(tenantId, 'whatsapp_messages', addon.included_messages, addon.id);
+          await allocateRollingCredits?.(tenantId, 'whatsapp_messages', addon.included_messages, addon.id, {
+            sectorTag: invoiceAddonGrantSectorTag(activationInvoiceKey, addon.id, 'whatsapp_messages'),
+            billingPeriodStart,
+          });
         }
         await supabaseAdmin.from('addon_audit_log').insert({
           tenant_id: tenantId,
@@ -969,8 +980,13 @@ async function activateBoltOnByCatalogId(options: {
   }
 
   if (!isOneOff && freshActivation) {
+    const billingPeriodStart = new Date().toISOString();
+    const activationKey = stripeSubscriptionId || stripeSessionId || addon.id;
     for (const credit of oneOffCredits) {
-      await allocateRollingCredits?.(tenantId, credit.feature_id, credit.quantity, addon.id);
+      await allocateRollingCredits?.(tenantId, credit.feature_id, credit.quantity, addon.id, {
+        sectorTag: invoiceAddonGrantSectorTag(activationKey, addon.id, credit.feature_id),
+        billingPeriodStart,
+      });
     }
   }
 

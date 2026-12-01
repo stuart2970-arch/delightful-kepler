@@ -28,6 +28,7 @@ import {
   buildAddonCheckoutLineItem,
   shouldApplyCustomCheckoutPrice,
 } from '@/lib/billing/stripe-addon-checkout';
+import { resolveSlidingCheckoutFromCatalog } from '@/lib/billing/sliding-addon-tiers';
 
 export const dynamic = 'force-dynamic';
 
@@ -422,32 +423,18 @@ export async function POST(req: Request) {
       let finalVoiceMinutes = addon.included_voice_minutes || 0;
       let finalSms = addon.included_sms || 0;
 
-      // Validate client-supplied customPricePence (flat bolt-ons ignore off-catalog amounts — STYL-230)
+      // Validate client-supplied customPricePence against catalogue tiers (STYL-434 / STYL-230).
       if (shouldApplyCustomCheckoutPrice(addon, customPricePence)) {
-        const priceNum = Number(customPricePence);
-        const minPrice = addon.monthly_price_pence;
-        const maxPrice = addon.max_price_pence ?? addon.monthly_price_pence;
-        const stepPence = addon.price_step_pence || 100;
-
-        {
-          if (maxPrice == null || isNaN(priceNum) || priceNum < minPrice || priceNum > maxPrice) {
-            return NextResponse.json({ error: 'Invalid custom price: out of allowed range' }, { status: 400, headers: corsHeaders(req) });
-          }
-
-          if ((priceNum - minPrice) % stepPence !== 0) {
-            return NextResponse.json({ error: 'Invalid custom price: must be a multiple of step increments' }, { status: 400, headers: corsHeaders(req) });
-          }
-
-          finalPricePence = Math.round(priceNum);
-          const maxSteps = Math.max(1, Math.round((maxPrice - minPrice) / stepPence));
-          const step = Math.round((finalPricePence - minPrice) / stepPence);
-
-          if (addon.max_voice_minutes != null && addon.included_voice_minutes != null) {
-            finalVoiceMinutes = Math.round(addon.included_voice_minutes + step * ((addon.max_voice_minutes - addon.included_voice_minutes) / maxSteps));
-          }
-          if (addon.max_sms != null && addon.included_sms != null) {
-            finalSms = Math.round(addon.included_sms + step * ((addon.max_sms - addon.included_sms) / maxSteps));
-          }
+        const resolved = resolveSlidingCheckoutFromCatalog(addon, customPricePence);
+        if (!resolved.ok) {
+          return NextResponse.json({ error: resolved.error }, { status: 400, headers: corsHeaders(req) });
+        }
+        finalPricePence = resolved.pricePence;
+        if (addon.max_voice_minutes != null || addon.included_voice_minutes != null) {
+          finalVoiceMinutes = resolved.voiceMinutes;
+        }
+        if (addon.max_sms != null || addon.included_sms != null) {
+          finalSms = resolved.sms;
         }
       }
 
