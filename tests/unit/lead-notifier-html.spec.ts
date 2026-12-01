@@ -17,4 +17,15 @@ test.describe('lead notifier HTML (STYL-271)', () => {
     expect(html).toContain(`href="${dashboardUrl}"`);
     expect(html).not.toContain('https://app.styleflo.ai');
   });
+
+  test('STYL-156: transactional layout footer includes registered company details', () => {
+    const html = buildBrandedEmailHtml({
+      title: 'Test',
+      bodyHtml: '<p>Body</p>',
+    });
+    expect(html).toContain('WP-123 T/A STYLEFLO LTD');
+    expect(html).toContain('17459342');
+    expect(html).toContain('49 Jamaica St');
+    expect(html).toContain('England and Wales');
+  });
 });

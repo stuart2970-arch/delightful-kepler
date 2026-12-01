@@ -598,7 +598,7 @@ const CONNECTING_TIMEOUT_MS = 20000;
           </div>
         ` : `
           <h4 class="font-bold text-gray-900 text-lg mb-1 shrink-0">${globalVoiceDisclaimer ? 'Meet our AI assistant' : `Welcome to ${agentName || botName}`}</h4>
-          <p class="text-gray-500 text-xs mb-3 shrink-0">${globalVoiceDisclaimer ? 'Please review the notice below and confirm your details to start chatting.' : 'Please enter your details to start chatting.'}</p>
+          <p class="text-gray-500 text-xs mb-3 shrink-0">${globalVoiceDisclaimer ? 'Please review the notice below and confirm your details to start chatting.' : 'Please enter your name to start chatting.'}</p>
 
           ${globalVoiceDisclaimer ? `
             <div id="styleflo-gate-notice" class="w-full bg-blue-50/80 border border-blue-100 rounded-xl p-3.5 mb-4 text-xs text-blue-950 text-left leading-relaxed shadow-sm max-h-48 overflow-y-auto">
@@ -619,18 +619,20 @@ const CONNECTING_TIMEOUT_MS = 20000;
             class="w-full px-4 py-3 mb-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-all"
             style="--tw-ring-color: ${primaryColor};"
           />
+          ${isFloBot ? `
           <input
             type="email"
             id="styleflo-onboarding-email"
-            ${isFloBot ? 'required' : ''}
-            placeholder="${isFloBot ? 'Email Address *' : 'Email Address (optional)'}"
+            required
+            placeholder="Email Address *"
             class="w-full px-4 py-3 mb-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-all"
             style="--tw-ring-color: ${primaryColor};"
           />
+          ` : ''}
 
-          <div class="flex items-start gap-2 mb-4 text-left">
-            <input type="checkbox" id="styleflo-disclaimer-accept" required class="mt-0.5 cursor-pointer" />
-            <label for="styleflo-disclaimer-accept" style="font-size: 11px; color: #4b5563; line-height: 1.4;" class="cursor-pointer">
+          <div id="styleflo-terms-row" class="relative z-[50] flex items-start gap-2 mb-4 text-left">
+            <input type="checkbox" id="styleflo-disclaimer-accept" required class="mt-0.5 shrink-0 h-4 w-4 cursor-pointer" tabindex="0" aria-labelledby="styleflo-disclaimer-accept-label" />
+            <label id="styleflo-disclaimer-accept-label" for="styleflo-disclaimer-accept" style="font-size: 11px; color: #4b5563; line-height: 1.4;" class="cursor-pointer">
               I agree to the <a href="https://styleflo.ai/terms-conditions/" target="_blank" style="color: ${primaryColor}; text-decoration: underline; font-weight: 500;">Terms</a> and acknowledge the <a href="https://styleflo.ai/privacy/" target="_blank" style="color: ${primaryColor}; text-decoration: underline; font-weight: 500;">Privacy Policy</a>.
             </label>
           </div>
