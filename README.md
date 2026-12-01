@@ -4932,3 +4932,9 @@ Highlighted adjustments in the modal:
 * **User**: Prod web voice 400 on `/api/voice/web-call` — Vapi expects `keyterm`, not `keyterms`.
 * **Changes**: `deepgram-transcriber.ts`; rebuilt `public/widget.js` / `public/embed.js`; `tests/unit/vapi-deepgram-transcriber.spec.ts`.
 * **Verify**: unit spec (3 passed); `npm run build:widget`.
+
+### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
+* **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
+* **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
+* **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.

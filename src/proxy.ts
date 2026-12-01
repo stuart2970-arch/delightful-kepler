@@ -2,6 +2,12 @@ import { verifyChatSessionToken } from '@/lib/chat-session';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolveSsoCookieDomain } from '@/lib/env/cookie-domain';
+import {
+  clearSupabaseAuthCookiesOnProxyResponse,
+  isLoginForceReauth,
+  isRefreshTokenNotFoundError,
+  resolveSupabaseAuthCookieOptions,
+} from '@/lib/auth/supabase-ssr-cookies';
 import { publicAppPath } from '@/lib/env/public-app-url';
 import {
   resolvePostSignupCheckoutNext,
@@ -207,16 +213,20 @@ export async function proxy(request: NextRequest) {
   }
 
   const isLocal = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_ENV === 'development';
+  const hostname = request.nextUrl.hostname;
   const sharedDomain = resolveSsoCookieDomain({
     appEnv: process.env.APP_ENV || process.env.NEXT_PUBLIC_ENV,
     nodeEnv: process.env.NODE_ENV,
-    hostname: request.nextUrl.hostname,
+    hostname,
   });
+  const forceReauth = isLoginForceReauth(request);
+  const supabaseCookieOptions = resolveSupabaseAuthCookieOptions(hostname);
 
   const supabase = createServerClient(
     supabaseUrl,
     supabaseAnonKey,
     {
+      cookieOptions: supabaseCookieOptions,
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -238,27 +248,38 @@ export async function proxy(request: NextRequest) {
     }
   );
 
+  if (forceReauth) {
+    await clearSupabaseAuthCookiesOnProxyResponse(request, supabaseResponse, supabaseUrl);
+  }
+
   const {
     data: { user },
+    error: authUserError,
   } = await supabase.auth.getUser();
+
+  let effectiveUser = user;
+  if (authUserError && isRefreshTokenNotFoundError(authUserError)) {
+    await clearSupabaseAuthCookiesOnProxyResponse(request, supabaseResponse, supabaseUrl);
+    effectiveUser = null;
+  }
 
   // 3. SUPERADMIN DEFENCE-IN-DEPTH: Deny unauthenticated access to all /api/superadmin/* endpoints
   if (pathname.startsWith('/api/superadmin')) {
-    let effectiveUser = user;
-    if (!effectiveUser) {
+    let superadminUser = effectiveUser;
+    if (!superadminUser) {
       const authHeader = request.headers.get('authorization') || request.headers.get('Authorization');
       if (authHeader?.startsWith('Bearer ')) {
         const token = authHeader.substring(7).trim();
         if (token) {
           const { data: jwtData } = await supabase.auth.getUser(token);
           if (jwtData?.user) {
-            effectiveUser = jwtData.user;
+            superadminUser = jwtData.user;
           }
         }
       }
     }
 
-    if (!effectiveUser) {
+    if (!superadminUser) {
       return new NextResponse(
         JSON.stringify({ error: 'Authentication required' }),
         {
@@ -274,7 +295,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getSession();
 
   // Sync SSO token for WordPress
-  if (session?.access_token) {
+  if (session?.access_token && effectiveUser) {
     supabaseResponse.cookies.set('styleflo_sso_token', session.access_token, {
       ...(sharedDomain ? { domain: sharedDomain } : {}),
       path: '/',
@@ -308,12 +329,12 @@ export async function proxy(request: NextRequest) {
   };
 
   const redirectToFoundationCheckoutIfNeeded = async () => {
-    if (!user || foundationCheckoutBypass) return null;
+    if (!effectiveUser || foundationCheckoutBypass) return null;
 
     const { data: profile } = await supabase
       .from('profiles')
       .select('tenant_id, role, is_super_admin')
-      .eq('id', user.id)
+      .eq('id', effectiveUser.id)
       .maybeSingle();
 
     if (!profile?.tenant_id) return null;
@@ -336,10 +357,10 @@ export async function proxy(request: NextRequest) {
     }
 
     const checkoutPath = resolvePostSignupCheckoutNext(
-      user.user_metadata as Record<string, unknown> | undefined,
+      effectiveUser.user_metadata as Record<string, unknown> | undefined,
     );
     const checkoutUrl = new URL(checkoutPath, request.nextUrl.origin);
-    const customerEmail = (user.email || '').trim();
+    const customerEmail = (effectiveUser.email || '').trim();
     if (customerEmail && !checkoutUrl.searchParams.get('customerEmail')) {
       checkoutUrl.searchParams.set('customerEmail', customerEmail);
     }
@@ -357,18 +378,18 @@ export async function proxy(request: NextRequest) {
     return redirectWithCookies(dashboardUrl);
   }
 
-  if (isProtectedRoute && !user) {
+  if (isProtectedRoute && !effectiveUser) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
     return redirectWithCookies(loginUrl);
   }
 
-  if (isProtectedRoute && user) {
+  if (isProtectedRoute && effectiveUser) {
     const checkoutRedirect = await redirectToFoundationCheckoutIfNeeded();
     if (checkoutRedirect) return checkoutRedirect;
   }
 
-  if (request.nextUrl.pathname === '/login' && user) {
+  if (request.nextUrl.pathname === '/login' && effectiveUser && !forceReauth) {
     const checkoutRedirect = await redirectToFoundationCheckoutIfNeeded();
     if (checkoutRedirect) return checkoutRedirect;
     const dashboardUrl = request.nextUrl.clone();
