@@ -81,7 +81,7 @@ test.describe('STYL-432 Vapi call delete after ingest', () => {
     const sweep = await runVapiCallDeleteSweep(admin, {
       apiKey: 'safe-test-vapi-private-key',
       fetchImpl: fetchImpl as typeof fetch,
-      batchSize: 5,
+      batchSize: 50,
     });
     expect(sweep.deleted).toBeGreaterThanOrEqual(1);
     const { data: row } = await admin

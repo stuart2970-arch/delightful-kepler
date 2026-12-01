@@ -6,6 +6,11 @@
  */
 import { getSupabaseBrowserClient, hasSupabaseBrowserEnv } from '../supabase-browser';
 import { notifyDashboardSessionExpired } from './dashboard-session-expired';
+import {
+  clearSupabaseAuthCookiesInBrowser,
+  isRefreshTokenNotFoundError,
+} from './supabase-ssr-cookies';
+import { resetSupabaseBrowserClient } from '../supabase-browser';
 
 export const DASHBOARD_AUTH_REFRESH_SKEW_SECONDS = 60;
 
@@ -24,10 +29,30 @@ export interface DashboardAuthClient {
       data: { session: DashboardAccessSession | null };
       error: { message?: string } | null;
     }>;
+    signOut?: () => Promise<{ error: { message?: string } | null }>;
     onAuthStateChange?: (
       callback: (event: string, session: DashboardAccessSession | null) => void,
     ) => { data: { subscription: { unsubscribe: () => void } } };
   };
+}
+
+async function clearBrokenBrowserAuthState(client: DashboardAuthClient): Promise<void> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (supabaseUrl && typeof window !== 'undefined') {
+    await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname, {
+      resetBrowserClient: true,
+    });
+  }
+  try {
+    await client.auth.signOut?.();
+  } catch {
+    // Cookie clear is the important recovery step.
+  }
+  resetSupabaseBrowserClient();
+}
+
+function shouldPurgeAuthCookies(refreshError: unknown): boolean {
+  return isRefreshTokenNotFoundError(refreshError);
 }
 
 const SESSION_WAIT_MS = 5000;
@@ -129,10 +154,18 @@ export async function getFreshAccessToken(
   try {
     const refreshed = await client.auth.refreshSession();
     const next = refreshed.data?.session;
+    if (shouldPurgeAuthCookies(refreshed.error)) {
+      await clearBrokenBrowserAuthState(client);
+      return null;
+    }
     if (!refreshed.error && next?.access_token && !accessTokenNeedsRefresh(earliestExpiry(next), nowSeconds)) {
       return next.access_token;
     }
-  } catch {
+  } catch (error) {
+    if (shouldPurgeAuthCookies(error)) {
+      await clearBrokenBrowserAuthState(client);
+      return null;
+    }
     // Fall through and keep a token that has not actually expired yet.
   }
 
@@ -211,9 +244,14 @@ export async function dashboardFetch(
   const authClient = resolveDashboardAuthClient(client);
   if (authClient) {
     try {
-      await authClient.auth.refreshSession();
-    } catch {
-      // Still attempt one retry with whatever session remains.
+      const refreshed = await authClient.auth.refreshSession();
+      if (shouldPurgeAuthCookies(refreshed.error)) {
+        await clearBrokenBrowserAuthState(authClient);
+      }
+    } catch (error) {
+      if (shouldPurgeAuthCookies(error)) {
+        await clearBrokenBrowserAuthState(authClient);
+      }
     }
     response = await fetchWithFreshBearer(input, init, client);
   }

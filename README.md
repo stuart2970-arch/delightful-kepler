@@ -142,6 +142,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
+* **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
+* **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
+* **Tests**: `tests/unit/styl-435-extra-knowledge.spec.ts`, bolton-activation STYL-435 cases; 44 focused Playwright tests pass on local Supabase.
+
 ### Session (staging VOICE_ENABLED — 29 Nov 2026)
 * **User / Stuart**: Turn `VOICE_ENABLED` on in `apphosting.staging.yaml` so staging App Hosting rollouts keep the voice widget testable (was `false`; a temporary Cloud Run override had been keeping voice on). Production `apphosting.yaml` unchanged.
 * **Tests**: `tests/styl-226-apphosting-secrets.spec.ts` expects staging `VOICE_ENABLED` plain value `true` (not a secret binding).
@@ -4933,3 +4938,9 @@ Highlighted adjustments in the modal:
 * **Changes**: `vapi-call-delete*` + sweep route; `vapi-webhook-health` + health route; `assertVapiPhoneImportPayloadSafe`; migrations `20261130100200_styl432_*`, `20261130100300_styl284_*`; `bookMeeting` + `insert_booked_appointment_if_free` RPC.
 * **Scheduling**: Daily `POST /api/voice/vapi-call-delete-sweep` with `Authorization: Bearer ${VAPI_CALL_DELETE_SWEEP_SECRET}`; optional `GET /api/voice/vapi-webhook-health` with `VAPI_WEBHOOK_HEALTH_SECRET` (staging placeholders in `apphosting.staging.yaml`).
 * **Verify**: `scripts/agent-supabase-up.sh`; typecheck (8GB heap); Playwright `styl-432`, `styl-433`, `styl-284` (16 passed).
+
+### Session (STYL-437 — duplicate auth cookies / login loop — 30 Nov 2026)
+* **User**: Prod Android Chrome: SSR `/dashboard` 200 but API 401; session-expired modal loop after re-login; `refresh_token_not_found`; duplicate `sb-*-auth-token` cookies (host-only vs `.styleflo.ai`); double login submits. Recover without merge to main.
+* **Root cause**: Stale host-only and parent-domain Supabase auth cookies coexisted; the browser client refreshed the stale refresh token while the server saw the fresh cookie, so dashboard fetches 401’d and login bounced straight back via proxy.
+* **Changes**: `src/lib/auth/supabase-ssr-cookies.ts` (multi-scope purge via `clearAuthCookiesAtScopes`, shared `cookieOptions`, `reauth=1`); `proxy.ts`, `supabase-browser.ts`, `dashboard-auth-headers.ts`, `dashboard-session-expired.tsx`, `login/page.tsx` (pre-sign-in purge, single-submit guard, post-login stale-cookie copy).
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; Playwright `tests/unit/styl-437-auth-cookie-recovery.spec.ts` + `tests/styl-437-auth-cookie-recovery.spec.ts` (12 passed) on local Supabase.

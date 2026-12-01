@@ -5,8 +5,14 @@
  */
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveSupabaseAuthCookieOptions } from '@/lib/auth/supabase-ssr-cookies';
 
 let cached: SupabaseClient | null = null;
+
+/** Drop the singleton after auth cookies are purged so storage re-reads from document.cookie. */
+export function resetSupabaseBrowserClient(): void {
+  cached = null;
+}
 
 export function getSupabaseBrowserClient(): SupabaseClient {
   if (cached) return cached;
@@ -18,7 +24,11 @@ export function getSupabaseBrowserClient(): SupabaseClient {
     throw new Error('Supabase environment variables are missing');
   }
 
-  cached = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : undefined;
+  cached = createBrowserClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: resolveSupabaseAuthCookieOptions(hostname),
+  });
   return cached;
 }
 
