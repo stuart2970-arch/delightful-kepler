@@ -103,12 +103,18 @@ export async function maybeSendBusinessLeadEmail(params: MaybeSendLeadEmailParam
   }
 
   const preview = await loadConsolidatedLeadPreview({
+    tenantId,
+    chatbotId,
+    conversationId,
     ...mailParams,
     notificationKind: kind,
     callerNumber: effectiveCaller,
   })
 
   const sent = await sendConsolidatedLeadEmail({
+    tenantId,
+    chatbotId,
+    conversationId,
     ...mailParams,
     notificationKind: kind,
     callerNumber: effectiveCaller,
