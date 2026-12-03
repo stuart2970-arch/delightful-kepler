@@ -28,13 +28,17 @@ export function parseLeadTags(text: string): ParsedLeadTags {
   }
 }
 
-export function stripLeadTags(text: string): string {
-  return text
-    .replace(/\[LEAD_INTENT:.*?\]/gi, '')
-    .replace(/\[LEAD_HANDOFF:?\s*.*?\]/gi, '')
-    .replace(/\[LEAD_CALLBACK:.*?\]/gi, '')
-    .replace(/\[LEAD_CAPTURED:.*?\]/gi, '')
-    .trim()
+export function stripLeadTags(text: string, options?: { trim?: boolean }): string {
+  const shouldTrim = options?.trim ?? true
+  let result = text
+    .replace(/\[LEAD_INTENT:[\s\S]*?\]/gi, '')
+    .replace(/\[LEAD_HANDOFF:?\s*[\s\S]*?\]/gi, '')
+    .replace(/\[LEAD_CALLBACK:[\s\S]*?\]/gi, '')
+    .replace(/\[LEAD_CAPTURED:[\s\S]*?\]/gi, '')
+  if (shouldTrim) {
+    result = result.trim()
+  }
+  return result
 }
 
 export function transcriptContainsBookingUrl(transcript: string, bookingUrl: string): boolean {

@@ -38,6 +38,7 @@ import {
   excludeBookedSlot,
   stripCalendarTags,
 } from '@/lib/calendar/availability';
+import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
 import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
 import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
@@ -910,7 +911,7 @@ Help them specify:
       const streamed = containsInternalText(responseText)
         ? (sanitiseForTranscript(responseText).trim() || CUSTOMER_UNFINISHED_REPLY)
         : responseText;
-      const cleanStoredText = sanitiseForTranscript(stripCalendarTags(streamed)).trim();
+      const cleanStoredText = sanitiseForTranscript(stripCustomerFacingTags(streamed, { trim: true })).trim();
 
       const now = Date.now();
       if (conversationId && conversationId !== '00000000-0000-0000-0000-000000000000') {
@@ -1256,20 +1257,12 @@ ${staffContext}`;
               });
             }
 
-            const cleanBotText = sanitiseForTranscript(event.text
-              .slice(0, splitAtToolTag(event.text).before.length)
-              .replace(/\[LEAD_INTENT:.*?\]/g, '')
-              .replace(/\[LEAD_HANDOFF:?\s*.*?\]/g, '')
-              .replace(/\[LEAD_CALLBACK:.*?\]/g, '')
-              .replace(/\[LEAD_CAPTURED:.*?\]/g, '')
-              .replace(/\[CHECK_AVAILABILITY:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[BOOK_MEETING:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[LOOKUP_APPOINTMENTS:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[QUICK_SERVICES:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[QUICK_DAYS:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[QUICK_TIMES:[\s\S]*?(?:\]|$)/g, '')
-              .replace(/\[TIME_SLOTS:[\s\S]*?(?:\}\]|$)/g, '')
-              .trim()).trim();
+            const cleanBotText = sanitiseForTranscript(
+              stripCustomerFacingTags(
+                event.text.slice(0, splitAtToolTag(event.text).before.length),
+                { trim: true },
+              ),
+            ).trim();
             
             let assistantInsertRes: { error: unknown | null } = { error: null };
             if (cleanBotText) {
@@ -1350,7 +1343,7 @@ ${staffContext}`;
           }
         };
         const storeBotText = async (text: string) => {
-          const clean = sanitiseForTranscript(stripCalendarTags(text)).trim();
+          const clean = sanitiseForTranscript(stripCustomerFacingTags(text, { trim: true })).trim();
           if (!clean || !conversationId || conversationId === '00000000-0000-0000-0000-000000000000') return;
           const { error } = await supabaseAdmin.from('messages').insert({
             tenant_id: tenantId,
@@ -1530,8 +1523,8 @@ ${staffContext}`;
             }
 
             // Save clean transcript in database. A leaked second pass must not be stored.
-            const cleanStoredText = sanitiseForTranscript(stripCalendarTags(pass2Text)).trim()
-              || sanitiseForTranscript(stripCalendarTags(splitAtToolTag(rawText).before)).trim();
+            const cleanStoredText = sanitiseForTranscript(stripCustomerFacingTags(pass2Text, { trim: true })).trim()
+              || sanitiseForTranscript(stripCustomerFacingTags(splitAtToolTag(rawText).before, { trim: true })).trim();
 
             if (cleanStoredText && conversationId && conversationId !== '00000000-0000-0000-0000-000000000000') {
               await supabaseAdmin.from('messages').insert({
