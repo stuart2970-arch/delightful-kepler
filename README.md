@@ -4978,4 +4978,5 @@ Highlighted adjustments in the modal:
 ### Session (STYL-438 — business lead emails gated — 3 Dec 2026)
 * **User**: Jira STYL-438 — stop sending company transcript emails on every call/chat; only intent (refusal + contact), external booking handoff, or call-back (phone required); suppress on successful Google/Microsoft dashboard booking; walk-in-only gets call-back only; one email per conversation; fix transcript showing twice in voice emails.
 * **Changes**: `src/lib/lead-notification/*` policy + `maybeSendBusinessLeadEmail`; `conversations.configuration_json` migration; callers in chat, voice end-of-call, SMS, OpenClaw; prompt tags `[LEAD_INTENT]`, `[LEAD_HANDOFF]`, `[LEAD_CALLBACK]`; subject variants; `dashboard_calendar_booked` flag on successful `bookMeeting`.
+* **Follow-up (same PR #176)**: `stripCustomerFacingTags` shared in widget stream + web voice transcripts, chat stream persistence, dashboard preview; `tests/unit/strip-customer-facing-tags.spec.ts`; rebuilt `public/widget.js` / `embed.js`.
 * **Verify**: Playwright `tests/styl-438-lead-notification-gates.spec.ts` (14 passed) on local Supabase. PR targets `staging`.
