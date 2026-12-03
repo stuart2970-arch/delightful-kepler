@@ -359,7 +359,7 @@ export async function proxy(request: NextRequest) {
     const checkoutPath = resolvePostSignupCheckoutNext(
       effectiveUser.user_metadata as Record<string, unknown> | undefined,
     );
-    const checkoutUrl = new URL(checkoutPath, request.nextUrl.origin);
+    const checkoutUrl = new URL(publicAppPath(checkoutPath));
     const customerEmail = (effectiveUser.email || '').trim();
     if (customerEmail && !checkoutUrl.searchParams.get('customerEmail')) {
       checkoutUrl.searchParams.set('customerEmail', customerEmail);

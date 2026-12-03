@@ -5,6 +5,27 @@ import {
   isEmailConfirmOtpType,
   resolveAuthCallbackNext,
 } from '@/lib/auth/email-confirmation-redirect'
+import { publicAppPath } from '@/lib/env/public-app-url'
+
+const EXPIRED_LINK_COPY =
+  'This confirmation link is invalid or has expired. Please request a new email.'
+
+function redirectToPublic(path: string) {
+  return NextResponse.redirect(publicAppPath(path))
+}
+
+function loginErrorRedirect(message: string) {
+  return redirectToPublic(`/login?error=${encodeURIComponent(message)}`)
+}
+
+function isExpiredAuthError(message: string | null | undefined): boolean {
+  const text = (message || '').toLowerCase()
+  return (
+    text.includes('otp_expired') ||
+    text.includes('email link is invalid') ||
+    (text.includes('invalid') && text.includes('expired'))
+  )
+}
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
@@ -13,13 +34,19 @@ export async function GET(request: Request) {
   const token_hash = searchParams.get('token_hash')
   const type = searchParams.get('type')
   const requestedNext = searchParams.get('next')
+  const errorCode = (searchParams.get('error_code') || '').trim().toLowerCase()
+  const errorDescription = searchParams.get('error_description') || searchParams.get('error')
+
+  if (errorCode === 'otp_expired' || isExpiredAuthError(errorDescription) || isExpiredAuthError(errorCode)) {
+    return loginErrorRedirect(EXPIRED_LINK_COPY)
+  }
 
   const cookieStore = await cookies()
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(`${requestUrl.origin}/login?error=auth_callback_failed`)
+    return loginErrorRedirect('auth_callback_failed')
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -46,7 +73,9 @@ export async function GET(request: Request) {
     })
     if (error) {
       console.error('[Auth Callback] verifyOtp token_hash error:', error.message)
-      return NextResponse.redirect(`${requestUrl.origin}/login?error=${encodeURIComponent(error.message)}`)
+      return loginErrorRedirect(
+        isExpiredAuthError(error.message) ? EXPIRED_LINK_COPY : error.message,
+      )
     }
 
     const {
@@ -60,7 +89,7 @@ export async function GET(request: Request) {
     })
 
     console.log(`[Auth Callback] Verified token_hash (${type}). Redirecting to ${next}...`)
-    const destination = next.startsWith('http') ? next : `${requestUrl.origin}${next}`
+    const destination = next.startsWith('/') ? publicAppPath(next) : publicAppPath('/dashboard')
     return NextResponse.redirect(destination)
   }
 
@@ -76,12 +105,14 @@ export async function GET(request: Request) {
         userMetadata: user?.user_metadata as Record<string, unknown> | undefined,
       })
       console.log(`[Auth Callback] Exchanged code for session. Redirecting to ${next}...`)
-      const destination = next.startsWith('http') ? next : `${requestUrl.origin}${next}`
+      const destination = next.startsWith('/') ? publicAppPath(next) : publicAppPath('/dashboard')
       return NextResponse.redirect(destination)
     }
     console.error('[Auth Callback] Code exchange error:', error.message)
-    return NextResponse.redirect(`${requestUrl.origin}/login?error=${encodeURIComponent(error.message)}`)
+    return loginErrorRedirect(
+      isExpiredAuthError(error.message) ? EXPIRED_LINK_COPY : error.message,
+    )
   }
 
-  return NextResponse.redirect(`${requestUrl.origin}/login?error=auth_callback_failed`)
+  return loginErrorRedirect('auth_callback_failed')
 }

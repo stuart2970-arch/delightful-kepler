@@ -108,6 +108,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-413-subscribe-foundation\.spec\.ts$/,
       /tests\/styl-439-foundation-checkout-gate\.spec\.ts$/,
       /tests\/unit\/styl-439-signup-checkout-trial\.spec\.ts$/,
+      /tests\/unit\/styl-439-public-callback-origin\.spec\.ts$/,
       /tests\/unit\/styl-420-421-signup-auth\.spec\.ts$/,
     ],
   },

@@ -23,9 +23,12 @@ export function isEmailConfirmOtpType(type: string | null | undefined): boolean 
   return EMAIL_CONFIRM_OTP_TYPES.has(normalized)
 }
 
-export function buildEmailSignupRedirectUrl(nextPath?: string): string {
+export function buildEmailSignupRedirectUrl(
+  nextPath?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const next = nextPath || buildSignupCheckoutPath({ returnUrl: '/payment-confirmed' })
-  return embedAwarePublicPath(`/auth/callback?next=${encodeURIComponent(next)}`)
+  return embedAwarePublicPath(`/auth/callback?next=${encodeURIComponent(next)}`, env)
 }
 
 export function buildTokenHashConfirmUrl(type: 'signup' | 'email' = 'signup', nextPath?: string): string {
