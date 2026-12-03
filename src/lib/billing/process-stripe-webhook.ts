@@ -29,7 +29,10 @@ import {
 import { openAccountClosure, planClosureSourceKey, reopenAccountClosure } from '@/lib/account-closure/sweep';
 import { onFailedPaymentTransition, type FailedPaymentTransitionHandler } from '@/lib/billing/failed-payment/hook';
 import { runFailedPaymentFlow } from '@/lib/billing/failed-payment/flag';
-import { resolveFoundationCheckoutTenantStatus } from '@/lib/billing/foundation-checkout-session';
+import {
+  mapStripeFoundationSubscriptionToTenant,
+  resolveFoundationCheckoutTenantStatus,
+} from '@/lib/billing/foundation-checkout-session';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {
@@ -1410,6 +1413,70 @@ async function processStripeBillingEventBody(
       }
       return { status: 200, body: { success: true, message: `Tenant ${tenantId} marked past_due` } };
     }
+  }
+
+  if (eventType === 'customer.subscription.created') {
+    const metadata = dataObject.metadata || {};
+    if (isBoltOnMetadata(metadata)) {
+      return { status: 200, body: { success: true, message: 'Bolt-on subscription.created acknowledged' } };
+    }
+
+    let tenantId = metadata.tenant_id;
+    const stripeCustomerId = typeof dataObject.customer === 'string' ? dataObject.customer : null;
+    if (!tenantId && stripeCustomerId) {
+      const { data: tenant } = await supabaseAdmin
+        .from('tenants')
+        .select('id')
+        .eq('stripe_customer_id', stripeCustomerId)
+        .maybeSingle();
+      tenantId = tenant?.id;
+    }
+    if (!tenantId) {
+      return { status: 200, body: { message: 'Ignored subscription.created without tenant' } };
+    }
+
+    await setStripeCustomerIdOnTenantIfEmpty(supabaseAdmin, tenantId, stripeCustomerId);
+    const mapped = mapStripeFoundationSubscriptionToTenant(dataObject.status, dataObject.trial_end);
+    let planTier = (metadata.plan_tier || metadata.tier || 'base_tier').toString().toLowerCase();
+    const validTiers = ['base_tier', 'foundation', 'basic', 'starter', 'premium', 'ultimate', 'trial'];
+    if (!validTiers.includes(planTier)) {
+      planTier = 'base_tier';
+    }
+
+    const updatePayload: Record<string, unknown> = {
+      plan_tier: planTier,
+      is_active: mapped.activateTenant,
+      subscription_status: mapped.subscription_status,
+    };
+    if (mapped.trial_ends_at) {
+      updatePayload.trial_ends_at = mapped.trial_ends_at;
+    }
+
+    const { error: updateError } = await supabaseAdmin
+      .from('tenants')
+      .update(updatePayload)
+      .eq('id', tenantId);
+    if (updateError) {
+      return { status: 500, body: { error: 'Database update failed' } };
+    }
+
+    if (mapped.activateTenant) {
+      const reopened = await reopenAccountClosure(supabaseAdmin, tenantId, deps.now ?? new Date());
+      if (!reopened.ok) {
+        return { status: 500, body: { success: false, error: reopened.message, tenant_id: tenantId } };
+      }
+    }
+
+    return {
+      status: 200,
+      body: {
+        success: true,
+        message: `Tenant ${tenantId} updated from subscription.created`,
+        tenant_id: tenantId,
+        subscription_status: mapped.subscription_status,
+        trial_ends_at: mapped.trial_ends_at,
+      },
+    };
   }
 
   if (eventType === 'customer.subscription.updated') {

@@ -33,6 +33,16 @@ test.describe('STYL-421 signup checkout gate', () => {
     ).toBe(true)
   })
 
+  test('new owner with pending_checkout status must finish checkout', () => {
+    expect(
+      tenantRequiresFoundationCheckout({
+        role: 'owner',
+        is_active: false,
+        subscription_status: 'pending_checkout',
+      }),
+    ).toBe(true)
+  })
+
   test('active trialing tenant may use the dashboard', () => {
     expect(
       tenantRequiresFoundationCheckout({
@@ -64,16 +74,17 @@ test.describe('STYL-421 signup checkout gate', () => {
     ).toBe(false)
   })
 
-  test('handle_new_user creates an inactive incomplete tenant for email sign-up', async () => {
+  test('handle_new_user creates an inactive pending_checkout tenant for email sign-up', async () => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
     const email = `styl421-${Date.now()}@test.styleflo.ai`
+    const slug = `gate-test-salon-${Date.now()}`
     const { data: userRes, error: userErr } = await admin.auth.admin.createUser({
       email,
       password: 'Password123!',
       email_confirm: true,
-      user_metadata: { company_name: 'Gate Test Salon', full_name: 'Gate Tester', slug: 'gate-test-salon' },
+      user_metadata: { company_name: 'Gate Test Salon', full_name: 'Gate Tester', slug },
     })
     expect(userErr).toBeFalsy()
     const userId = userRes.user?.id
@@ -89,7 +100,7 @@ test.describe('STYL-421 signup checkout gate', () => {
       .maybeSingle()
 
     expect(tenant?.is_active).toBe(false)
-    expect(tenant?.subscription_status).toBe('incomplete')
+    expect(tenant?.subscription_status).toBe('pending_checkout')
 
     await admin.auth.admin.deleteUser(userId!)
   })

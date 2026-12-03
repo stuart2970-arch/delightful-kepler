@@ -10,8 +10,14 @@ import { publicAppPath } from '@/lib/env/public-app-url';
 import { embeddedReturnUrl } from '@/lib/env/embed-context';
 import { openExternalSecureUrl } from '@/lib/navigation/external-url';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
-import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
+import {
+  buildGoogleSignupCheckoutCallbackPath,
+  buildSignupCheckoutPath,
+} from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+
+const CHECKOUT_ERROR_COPY =
+  'We could not start checkout. Please try again to complete your Foundation subscription.';
 
 function RegisterContent() {
   const router = useRouter();
@@ -86,6 +92,7 @@ function RegisterContent() {
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [checkoutRetryReady, setCheckoutRetryReady] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,6 +100,13 @@ function RegisterContent() {
   const [duplicateEmailDetected, setDuplicateEmailDetected] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('checkout_error')) {
+      setError(CHECKOUT_ERROR_COPY);
+      setCheckoutRetryReady(true);
+    }
+  }, [searchParams]);
 
   const [customSlug, setCustomSlug] = useState('');
   const [nameNotice, setNameNotice] = useState<string | null>(null);
@@ -183,12 +197,62 @@ function RegisterContent() {
     setLegalModal({ isOpen: true, title, url });
   };
 
+  const startFoundationCheckout = async (customerEmail?: string) => {
+    const returnTargetUrl = embeddedReturnUrl('/payment-confirmed');
+    const checkoutRes = await fetch('/api/billing/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plan: planParam || 'foundation',
+        planTier: 'base_tier',
+        customerEmail,
+        addons: addonsList,
+        returnUrl: returnTargetUrl,
+      }),
+    });
+    const checkoutData = await checkoutRes.json().catch(() => ({} as { url?: string; error?: string }));
+    if (checkoutData?.url) {
+      const opened = openExternalSecureUrl(checkoutData.url);
+      if (!opened.ok && typeof window !== 'undefined') {
+        window.location.href = checkoutData.url;
+      }
+      return true;
+    }
+    if (checkoutRes.status === 401 && typeof window !== 'undefined') {
+      window.location.assign(buildSignupCheckoutPath({
+        plan: planParam || 'foundation',
+        addons: addonsList,
+        returnUrl: publicAppPath('/payment-confirmed'),
+      }));
+      return true;
+    }
+    const serverError = typeof checkoutData?.error === 'string' ? checkoutData.error.trim() : '';
+    setError(serverError || CHECKOUT_ERROR_COPY);
+    setCheckoutRetryReady(true);
+    return false;
+  };
+
+  const handleCheckoutRetry = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await startFoundationCheckout(email.trim() || undefined);
+    } catch (err: any) {
+      setError(err?.message || CHECKOUT_ERROR_COPY);
+      setCheckoutRetryReady(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setLoading(true);
     setError(null);
     try {
-      const checkoutNext = `/api/billing/checkout?plan=${planParam || 'foundation'}${addonsParam ? `&addons=${encodeURIComponent(addonsParam)}` : ''}`;
-      const redirectUrl = publicAppPath(`/auth/callback?next=${encodeURIComponent(checkoutNext)}`);
+      const redirectUrl = publicAppPath(buildGoogleSignupCheckoutCallbackPath({
+        plan: planParam || 'foundation',
+        addons: addonsList,
+      }));
 
       trackSignUp('google', planParam);
       const supabase = getSupabaseBrowserClient();
@@ -256,6 +320,7 @@ function RegisterContent() {
     }
     setLoading(true);
     setError(null);
+    setCheckoutRetryReady(false);
     setNameNotice(null);
     setSuccessMessage(null);
     setDuplicateEmailDetected(false);
@@ -333,28 +398,8 @@ function RegisterContent() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       } else {
-        // Trigger Stripe Checkout with plan and bolt-ons in basket
-        const returnTargetUrl = embeddedReturnUrl('/payment-confirmed');
-        const checkoutRes = await fetch('/api/billing/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            plan: planParam || 'foundation',
-            planTier: 'base_tier',
-            customerEmail: email,
-            addons: addonsList,
-            returnUrl: returnTargetUrl,
-          }),
-        });
-        const checkoutData = await checkoutRes.json();
-        if (checkoutData?.url) {
-          const opened = openExternalSecureUrl(checkoutData.url);
-          if (!opened.ok && typeof window !== 'undefined') {
-            window.location.href = checkoutData.url;
-          }
-          return;
-        }
-        router.push(`/dashboard?plan=${planParam}`);
+        const started = await startFoundationCheckout(email);
+        if (started) return;
       }
     } catch (err: any) {
       console.error("Signup error:", err);
@@ -394,8 +439,20 @@ function RegisterContent() {
         </div>
 
         {error && (
-          <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium leading-relaxed">
-            {error}
+          <div role="alert" className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium leading-relaxed space-y-3">
+            <p>{error}</p>
+            {checkoutRetryReady && (
+              <button
+                type="button"
+                onClick={handleCheckoutRetry}
+                disabled={loading}
+                data-testid="checkout-retry"
+                aria-label="Try checkout again"
+                className="bg-[#260475] hover:bg-[#1d0359] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all disabled:opacity-50"
+              >
+                {loading ? 'Opening checkout...' : 'Try checkout again'}
+              </button>
+            )}
           </div>
         )}
 

@@ -364,6 +364,9 @@ export async function proxy(request: NextRequest) {
     if (customerEmail && !checkoutUrl.searchParams.get('customerEmail')) {
       checkoutUrl.searchParams.set('customerEmail', customerEmail);
     }
+    if (profile.tenant_id && !checkoutUrl.searchParams.get('tenant_id')) {
+      checkoutUrl.searchParams.set('tenant_id', profile.tenant_id);
+    }
     return redirectWithCookies(checkoutUrl);
   };
 

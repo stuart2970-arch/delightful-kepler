@@ -29,6 +29,10 @@ import {
   shouldApplyCustomCheckoutPrice,
 } from '@/lib/billing/stripe-addon-checkout';
 import { resolveSlidingCheckoutFromCatalog } from '@/lib/billing/sliding-addon-tiers';
+import {
+  applyFoundationCheckoutTrial,
+  foundationCheckoutTrialPeriodDays,
+} from '@/lib/billing/signup-checkout-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -254,6 +258,10 @@ export async function GET(req: Request) {
       plan_tier: 'base_tier',
       plan: 'foundation',
     };
+    const tenantIdParam = searchParams.get('tenant_id') || searchParams.get('tenantId');
+    if (tenantIdParam && tenantIdParam.trim()) {
+      sessionMetadata.tenant_id = tenantIdParam.trim();
+    }
     if (selectedAddonIds.length > 0) {
       sessionMetadata.selected_addons = selectedAddonIds.join(',');
     }
@@ -261,6 +269,7 @@ export async function GET(req: Request) {
     const defaultConfirmedUrl = publicAppPath('/payment-confirmed');
     const targetSuccessUrl = safePublicReturnUrl(returnUrl, defaultConfirmedUrl);
     const targetCancelUrl = planCheckoutCancelUrl(returnUrl);
+    const checkoutMissingUrlFallback = publicAppPath('/register?checkout_error=1');
 
     const getSessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
@@ -274,14 +283,20 @@ export async function GET(req: Request) {
       success_url: appendQueryParams(targetSuccessUrl, 'checkout_status=success&session_id={CHECKOUT_SESSION_ID}'),
       cancel_url: appendQueryParams(targetCancelUrl, 'checkout_status=cancelled'),
     };
+    applyFoundationCheckoutTrial(getSessionParams);
     withCheckoutInvoicePresentation(getSessionParams);
     await prepareSubscriptionCheckoutCustomer(stripe, apiKey, supabase, getSessionParams, {
+      tenantId: tenantIdParam?.trim() || undefined,
       email: customerEmail || undefined,
     });
 
+    if (isPlaywrightStripeMock(apiKey)) {
+      return NextResponse.redirect('https://checkout.stripe.com/c/pay/cs_test_mock', 303);
+    }
+
     const session = await stripe.checkout.sessions.create(getSessionParams);
 
-    return NextResponse.redirect(session.url || '/dashboard', 303);
+    return NextResponse.redirect(session.url || checkoutMissingUrlFallback, 303);
   } catch (err: any) {
     console.error('Stripe Checkout GET Error:', err);
     return NextResponse.json({ error: err.message || 'Failed to initiate checkout' }, { status: 500, headers: corsHeaders(req) });
@@ -692,6 +707,7 @@ export async function POST(req: Request) {
         success_url: appendQueryParams(targetSuccessUrl, 'checkout_status=success&session_id={CHECKOUT_SESSION_ID}'),
         cancel_url: appendQueryParams(targetCancelUrl, 'checkout_status=cancelled'),
       };
+      applyFoundationCheckoutTrial(sessionParams);
 
       const { data: billingTenant } = await supabase
         .from('tenants')
@@ -721,9 +737,14 @@ export async function POST(req: Request) {
       });
 
       if (isPlaywrightStripeMock(apiKey)) {
+        const trialDays = foundationCheckoutTrialPeriodDays();
         return NextResponse.json({
           url: 'https://checkout.stripe.com/c/pay/cs_test_mock',
           sessionId: 'cs_test_mock',
+          mode: 'subscription',
+          amount_total: trialDays ? 0 : undefined,
+          payment_method_collection: sessionParams.payment_method_collection,
+          payment_method_options: sessionParams.payment_method_options,
           success_url: sessionParams.success_url,
           cancel_url: sessionParams.cancel_url,
           metadata: sessionParams.metadata,
