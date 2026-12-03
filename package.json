@@ -6,9 +6,10 @@
     "node": "22"
   },
   "scripts": {
-    "env:local": "node scripts/write-local-env.mjs",
+    "env:local": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/write-local-env.mjs",
+    "env:local:cli": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/write-local-env.mjs --local",
     "db:reset": "node scripts/db-reset.mjs",
-    "dev": "node scripts/dev.mjs",
+    "dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev.mjs",
     "dev:next": "next dev",
     "build": "node scripts/assert-staging-env.mjs && next build && npm run build:widget",
     "typecheck": "tsc --noEmit",

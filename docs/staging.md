@@ -37,13 +37,15 @@ Do **not** commit anon, service_role, or database passwords. Staging server secr
 
 ## Reset (one command — CLI)
 
-Local CLI stack (default):
+Local CLI stack (opt-in; Playwright / CI):
 
 ```bash
 npx supabase start          # if not already running
 npm run db:reset            # migrations + seed; refuses live ref
-npm run env:local           # refresh .env.local / .env.test from local status
+npm run env:local -- --local   # refresh .env.local / .env.test from local status
 ```
+
+Day-to-day `npm run dev` defaults to this staging project (STYL-436). Copy staging URL, staging JWTs, and Stripe sandbox `sk_test_` keys into gitignored `.env.staging.local`, then `npm run env:local`. Local runs share staging data — test tenants only, no real customer data. The startup guard refuses the live project `tkoasyjvrgaglofpzduq` and live Stripe keys. Production App Hosting is not gated (`NODE_ENV=production`; prod reads only `apphosting.yaml`).
 
 Linked remote (staging project only — after `supabase link` to staging):
 

@@ -142,6 +142,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-203-firebase-app-hosting\.spec\.ts$/,
       /tests\/styl-203-staging-core-secrets\.spec\.ts$/,
       /tests\/styl-210-live-supabase-guard\.spec\.ts$/,
+      /tests\/styl-436-dev-safety-scripts\.spec\.ts$/,
+      /tests\/unit\/styl-436-dev-safety\.spec\.ts$/,
       /tests\/styl-250-addon-audit-rls\.spec\.ts$/,
       /tests\/styl-251-wordpress-publish-rollback\.spec\.ts$/,
       /tests\/styl-252-wp-trigger-superadmin-guard\.spec\.ts$/,

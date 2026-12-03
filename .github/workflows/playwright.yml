@@ -170,7 +170,7 @@ jobs:
 
       - name: Write .env.local / .env.test from local Supabase
         if: steps.gate.outputs.run == 'true'
-        run: npm run env:local
+        run: npm run env:local -- --local
 
       - name: Run Playwright area suite
         if: steps.gate.outputs.run == 'true'
