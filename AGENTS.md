@@ -13,7 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Local Supabase is required before `npm run test:e2e` or the Husky pre-push hook. On Cursor Cloud Agent VMs:
 
 1. Ensure Docker is running (`sudo service docker start` — configured in `.cursor/environment.json` `start`).
-2. Run `bash scripts/agent-supabase-up.sh` (starts local CLI stack, `supabase db reset --yes` **local only**, writes `.env.test` via `npm run env:local`).
+2. Run `bash scripts/agent-supabase-up.sh` (starts local CLI stack, `supabase db reset --yes` **local only**, writes `.env.test` via `npm run env:local -- --local`).
 3. Run `npm run test:e2e:agent` (wraps `sg docker` when needed for specs that `docker exec` into Postgres) or push to trigger `.husky/pre-push`.
 
 Never run `supabase db push`, `supabase db reset --linked`, or point env files at live (`tkoasyjvrgaglofpzduq`) or staging cloud (`lriugykhrfnnouexqqhm`). See `.agents/skills/local-testing-environment/SKILL.md`.
@@ -100,8 +100,8 @@ so the same failure cannot regress silently.
 
 ### Local and CI test data isolation (STYL-210)
 - **Live credentials are never used on a developer machine.** That includes the live Supabase project (`tkoasyjvrgaglofpzduq`) and live Mailgun, Twilio, Stripe, Vapi, Gemini, Meta, or Turnstile keys.
-- Local `npm run dev` defaults to the local Supabase CLI stack (`http://127.0.0.1:54321`) via `npm run env:local` / `scripts/dev.mjs`, or may use a dedicated staging project — never live.
-- Never point Playwright tests, `npm run test:server`, or husky hooks at the live Supabase project or live API keys.
-- `.env.local` and `.env.test` must use the local Supabase CLI stack (or staging) and mock / vendor test keys only.
+- Local `npm run dev` defaults to staging Supabase (`lriugykhrfnnouexqqhm`) plus Stripe sandbox test keys via `npm run env:local` (STYL-436; supersedes the STYL-210 local-CLI default). Opt-in local CLI: `npm run env:local -- --local`. Never live (`tkoasyjvrgaglofpzduq` / `sk_live_`).
+- Never point Playwright tests, `npm run test:server`, or husky hooks at the live Supabase project or live API keys. Playwright / CI keep `.env.test` on the local CLI stack.
+- `.env.local` may be staging or local CLI; `.env.test` must stay on the local CLI stack with mock / vendor test keys only.
 - Never paste live credentials into `.env.local` or `.env.test`. See `.env.example` for variable names (no values) and `.agents/skills/local-testing-environment`.
 
