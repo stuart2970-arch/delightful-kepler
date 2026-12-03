@@ -1,77 +1,95 @@
 #!/usr/bin/env node
 /**
- * STYL-210: Safe local development entrypoint.
- * Ensures .env.local exists and does not point at the live Supabase project,
- * then starts `next dev`.
+ * STYL-436: Safe local development entrypoint.
+ * Ensures `.env.local` exists and is not the live Supabase project, then
+ * runs the shared dev-safety guard and starts `next dev`.
+ *
+ * `next dev` / `npm run test:server` are also covered in-app via
+ * `src/instrumentation.ts`.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  assertDevSafety,
+  isLiveSupabaseUrl,
+  mergeNextDevEnv,
+} from '../src/lib/env/dev-safety.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
-const LIVE_REF = 'tkoasyjvrgaglofpzduq';
-const envLocalPath = path.join(root, '.env.local');
 
-function readEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return {};
-  const out = {};
-  for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq <= 0) continue;
-    out[trimmed.slice(0, eq)] = trimmed.slice(eq + 1);
+export function parseDevArgs(argv) {
+  const nextArgs = [];
+  let checkOnly = false;
+  let envDir = root;
+  const args = [...argv];
+  while (args.length) {
+    const token = args.shift();
+    if (token === '--check-only') checkOnly = true;
+    else if (token === '--env-dir') envDir = path.resolve(args.shift() || envDir);
+    else nextArgs.push(token);
   }
-  return out;
+  return { checkOnly, envDir, nextArgs };
 }
 
-function isLiveUrl(url) {
-  // Only the live StyleFlo project — staging *.supabase.co hosts are allowed.
-  return typeof url === 'string' && new RegExp(LIVE_REF, 'i').test(url);
-}
+function ensureLocalEnv(envDir) {
+  const envLocalPath = path.join(envDir, '.env.local');
+  const existing = fs.existsSync(envLocalPath)
+    ? mergeNextDevEnv(envDir, {})
+    : {};
+  const url = existing.NEXT_PUBLIC_SUPABASE_URL || existing.SUPABASE_URL;
 
-function ensureLocalEnv() {
-  let env = readEnvFile(envLocalPath);
-  const url = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
-
-  if (!fs.existsSync(envLocalPath) || !url || isLiveUrl(url)) {
-    if (isLiveUrl(url)) {
+  if (!fs.existsSync(envLocalPath) || !url || isLiveSupabaseUrl(url)) {
+    if (isLiveSupabaseUrl(url)) {
       console.error(
-        '[dev] .env.local currently points at the LIVE Supabase project. Regenerating from local Supabase…',
+        '[dev] .env.local currently points at the LIVE Supabase project. Regenerating a safe env…',
       );
     } else {
-      console.log('[dev] .env.local missing or incomplete. Generating from local Supabase…');
+      console.log('[dev] .env.local missing or incomplete. Generating a safe env…');
     }
-    const result = spawnSync(process.execPath, [path.join(root, 'scripts/write-local-env.mjs')], {
-      cwd: root,
-      stdio: 'inherit',
-    });
+    const result = spawnSync(
+      process.execPath,
+      [path.join(root, 'scripts/write-local-env.mjs'), '--dir', envDir, '--skip-test'],
+      {
+        cwd: root,
+        stdio: 'inherit',
+      },
+    );
     if (result.status !== 0) {
       console.error(
-        '[dev] Could not create a safe .env.local. Run `npx supabase start` then `npm run env:local`.',
+        '[dev] Could not create a safe .env.local. Add `.env.staging.local` (staging) or run `npx supabase start` then `npm run env:local -- --local`.',
       );
       process.exit(result.status || 1);
     }
-    env = readEnvFile(envLocalPath);
   }
-
-  const finalUrl = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
-  if (isLiveUrl(finalUrl)) {
-    console.error(
-      `[dev] Refusing to start: NEXT_PUBLIC_SUPABASE_URL is still the live project (${finalUrl}).`,
-    );
-    console.error('[dev] Use the local stack (http://127.0.0.1:54321) or a staging project — never live.');
-    process.exit(1);
-  }
-
-  console.log(`[dev] Using Supabase at ${finalUrl || '(unset)'}`);
 }
 
-ensureLocalEnv();
+function runGuard(envDir) {
+  const merged = mergeNextDevEnv(envDir, process.env);
+  const envForGuard = {
+    ...merged,
+    NODE_ENV: merged.NODE_ENV || 'development',
+  };
+  try {
+    assertDevSafety(envForGuard, console);
+  } catch {
+    process.exit(1);
+  }
+  const url = merged.NEXT_PUBLIC_SUPABASE_URL || merged.SUPABASE_URL;
+  console.log(`[dev] Using Supabase at ${url || '(unset)'}`);
+}
 
-const child = spawn('npx', ['next', 'dev', ...process.argv.slice(2)], {
+const { checkOnly, envDir, nextArgs } = parseDevArgs(process.argv.slice(2));
+ensureLocalEnv(envDir);
+runGuard(envDir);
+
+if (checkOnly) {
+  process.exit(0);
+}
+
+const child = spawn('npx', ['next', 'dev', ...nextArgs], {
   cwd: root,
   stdio: 'inherit',
   shell: process.platform === 'win32',
