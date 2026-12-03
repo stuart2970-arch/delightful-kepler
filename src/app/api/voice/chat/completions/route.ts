@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { streamText, generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { getAvailabilityData, bookMeeting } from '@/app/api/chat/stream/calendar';
+import { bookingResultKind, getAvailabilityData, bookMeeting } from '@/app/api/chat/stream/calendar';
+import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
+import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
 import { calendarFallbackMessage, directAvailabilitySpeech } from '@/lib/calendar/fallback-message';
 import { splitAtToolTag } from '@/lib/calendar/tool-tags';
 import { CUSTOMER_UNFINISHED_REPLY, sanitiseForTranscript } from '@/lib/chat/customer-output-guard';
@@ -235,6 +237,7 @@ Opening hours: ${formatOpeningHoursForPrompt(normaliseOpeningHours(tenantRes?.ge
 
 ${bookingMode === 'walk_in_only' ? 'We DO NOT accept appointments. We are walk-ins only. If the caller asks to book, politely inform them they can walk in at any time.' : ''}
 ${bookingMode === 'external_platform' ? `We use an external booking platform. If the caller asks to book, direct them to ${bookingUrl}` : ''}
+${businessLeadNotificationPromptRules(bookingMode, bookingUrl)}
 ${schedulingRules}
 
 BUSINESS KNOWLEDGE:
@@ -323,6 +326,27 @@ ${globalDisclaimer}`;
 
       console.log('[Vapi Custom LLM Legacy] Executing bookMeeting', { tenantId, staffId, serviceId });
       const bookResult = await bookMeeting(tenantId, staffId, serviceId, custName, custEmail, custPhone, startStr, endStr, timezone);
+      if (bookingResultKind(bookResult) === 'booked') {
+        const { data: integrations } = await supabaseAdmin
+          .from('tenant_integrations')
+          .select('provider, refresh_token')
+          .eq('tenant_id', tenantId);
+        const hasConnectedCalendar = (integrations || []).some(
+          (row) =>
+            (row.provider === 'google_calendar' || row.provider === 'microsoft_calendar')
+            && Boolean(row.refresh_token),
+        );
+        if (hasConnectedCalendar && (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar')) {
+          const conv = await ensureVoiceConversation(supabaseAdmin, {
+            tenantId,
+            chatbotId: targetBotUuid,
+            userSessionId: sessionId,
+          });
+          if (conv?.id) {
+            await markDashboardCalendarBooked(supabaseAdmin, conv.id);
+          }
+        }
+      }
 
       const { text: pass2Text } = await generateText({
         model: googleProvider(activeModelName),
@@ -337,7 +361,7 @@ ${globalDisclaimer}`;
     }
 
     // Clean any remaining bracket tags from spoken text
-    finalSpokenText = finalSpokenText.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LOOKUP_APPOINTMENTS):?[^\]]*\]/gi, '').trim();
+    finalSpokenText = finalSpokenText.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LEAD_INTENT|LEAD_HANDOFF|LEAD_CALLBACK|LOOKUP_APPOINTMENTS):?[^\]]*\]/gi, '').trim();
     const unfinished = splitAtToolTag(finalSpokenText);
     if (unfinished.hadTag) {
       finalSpokenText = `${unfinished.before.trim()} ${calendarFallbackMessage('unreachable', bookingUrl)}`.trim();

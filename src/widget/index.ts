@@ -1,4 +1,5 @@
 import Vapi from '@vapi-ai/web';
+import { stripCustomerFacingTags } from '../lib/chat/strip-customer-facing-tags';
 import { buildGreeting, getFirstName, isEchoOfGreeting } from '../lib/greeting';
 import { resolveChatFooter } from '../lib/billing/branding';
 import { TurnstileBridge, TurnstileTokenError } from './turnstile-bridge';
@@ -1562,10 +1563,11 @@ const CONNECTING_TIMEOUT_MS = 20000;
 
             if (isEchoedGreeting) return;
 
+            const displayText = msg.role === 'assistant' ? stripCustomerFacingTags(rawText) : rawText
             if (msg.role === 'user') {
-              appendMessage('user', rawText);
+              appendMessage('user', displayText);
             } else if (msg.role === 'assistant') {
-              appendMessage('bot', rawText);
+              appendMessage('bot', displayText);
             }
           }
         });
@@ -1744,51 +1746,6 @@ const CONNECTING_TIMEOUT_MS = 20000;
       return null;
     }
 
-    function stripCalendarTags(text: string): string {
-      let result = text;
-      const tagList = [
-        'QUICK_SERVICES',
-        'QUICK_DAYS',
-        'QUICK_TIMES',
-        'TIME_SLOTS',
-        'CHECK_AVAILABILITY',
-        'BOOK_MEETING',
-        'LOOKUP_APPOINTMENTS',
-        'LEAD_CAPTURED',
-      ];
-
-      for (const tag of tagList) {
-        while (true) {
-          const marker = '[' + tag + ':';
-          const startIdx = result.indexOf(marker);
-          if (startIdx === -1) break;
-          let depth = 1;
-          let inString = false;
-          let escape = false;
-          let foundEnd = -1;
-          for (let i = startIdx + marker.length; i < result.length; i++) {
-            const ch = result[i];
-            if (escape) { escape = false; continue; }
-            if (ch === '\\') { escape = true; continue; }
-            if (ch === '"') { inString = !inString; continue; }
-            if (!inString) {
-              if (ch === '[' || ch === '{') depth++;
-              else if (ch === ']' || ch === '}') {
-                depth--;
-                if (depth === 0) { foundEnd = i; break; }
-              }
-            }
-          }
-          if (foundEnd !== -1) {
-            result = (result.slice(0, startIdx) + result.slice(foundEnd + 1)).trim();
-          } else {
-            break;
-          }
-        }
-      }
-      return result;
-    }
-
     // Central Chat Stream Executor (supporting plain text messages and structured quick links)
     async function executeChatRequest(messageText: string, extraPayload: Record<string, any> = {}) {
       if (!messageText) return;
@@ -1866,7 +1823,7 @@ const CONNECTING_TIMEOUT_MS = 20000;
             rawText += decoder.decode(value, { stream: true });
           }
 
-          let formattedText = stripCalendarTags(rawText)
+          let formattedText = stripCustomerFacingTags(rawText)
             .replace(/\[REMAINING_TASKS:[\s\S]*?(?:\]|$)/g, '')
             .replace(/\[BOOKING_OPTIONS:[\s\S]*?(?:\]|$)/g, '')
             .replace(/\[BOOKING_OPTIONS\]/g, '')

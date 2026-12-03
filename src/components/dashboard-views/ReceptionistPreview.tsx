@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useDashboardStore } from '@/lib/store';
-import { stripCalendarTags } from '@/lib/calendar/availability';
+import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 
 interface PreviewTurn {
   role: 'user' | 'assistant';
@@ -80,7 +80,7 @@ export default function ReceptionistPreview() {
       }
 
       const raw = await response.text();
-      const reply = stripCalendarTags(raw).replace(/\s+\n/g, '\n').trim();
+      const reply = stripCustomerFacingTags(raw, { trim: true }).replace(/\s+\n/g, '\n').trim();
       setTurns([...history, { role: 'assistant', text: reply || 'No reply.' }]);
     } catch (err) {
       console.error(err);

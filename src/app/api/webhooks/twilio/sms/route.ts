@@ -3,7 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { generateText, embed } from 'ai';
 import { google } from '@ai-sdk/google';
 import twilio from 'twilio';
-import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
+import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
+import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
+import { stripLeadTags } from '@/lib/lead-notification/tags';
 import { getActiveGeminiModel } from '@/lib/gemini-config';
 import { CUSTOMER_UNFINISHED_REPLY, sanitiseForTranscript } from '@/lib/chat/customer-output-guard';
 import { verifyTwilioWebhookRequest } from '@/lib/env/twilio-webhook-auth';
@@ -357,9 +359,12 @@ STRICT SMS FORMATTING RULES:
 4. Strictly answer using ONLY this business context:
 "${contextText}"
 5. If you do not know the answer based on the context, politely state that you cannot locate that information.
+
+${businessLeadNotificationPromptRules(tenant.booking_mode || 'single_calendar', tenant.booking_url || '')}
 `;
 
     let cleanAiResponse = `Hi! Thanks for contacting ${botName}. How can we help you today?`;
+    let aiResponseRaw = '';
 
     try {
       const activeModel = await getActiveGeminiModel().catch(() => 'gemini-3.6-flash');
@@ -370,6 +375,7 @@ STRICT SMS FORMATTING RULES:
       });
 
       if (aiResponse) {
+        aiResponseRaw = aiResponse;
         // The SMS reply is fully generated before send, so the check adds no delay.
         const safe = sanitiseForTranscript(aiResponse).trim() || CUSTOMER_UNFINISHED_REPLY;
         cleanAiResponse = safe.replace(/[*#`_-]/g, '').trim() || CUSTOMER_UNFINISHED_REPLY;
@@ -378,33 +384,32 @@ STRICT SMS FORMATTING RULES:
       console.error('[Twilio SMS Webhook] Gemini generation error:', llmErr?.message || llmErr);
     }
 
+    const assistantForEmail = aiResponseRaw || cleanAiResponse
+    try {
+      await maybeSendBusinessLeadEmail({
+        tenantId,
+        chatbotId,
+        conversationId: conversation.id,
+        channelType: 'chat',
+        assistantText: assistantForEmail,
+        userText: messageBody,
+      });
+    } catch (leadErr) {
+      console.error('[Twilio SMS Webhook] Lead notification error:', leadErr);
+    }
+
+    const smsBody = stripLeadTags(cleanAiResponse)
+
     // Log Assistant Response to Supabase DB
     await insertMessage(supabaseAdmin, {
       conversation_id: conversation.id,
       tenant_id: tenantId,
       role: 'assistant',
-      text: cleanAiResponse,
+      text: smsBody,
     });
 
-    // Send Consolidated Lead Email Notification if customer shared contact details
-    const emailMatch = messageBody.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/i);
-    const phoneMatch = messageBody.match(/(?:(?:\+|00)\d{1,3}[\s-]*)?(?:0|\(\d+\))?[\s-]*\d{3,4}[\s-]*\d{3,4,5}/);
-    if (emailMatch || phoneMatch) {
-      try {
-        await sendConsolidatedLeadEmail({
-          tenantId,
-          chatbotId,
-          conversationId: conversation.id,
-          newContactInfo: messageBody,
-          channelType: 'chat',
-        });
-      } catch (leadErr) {
-        console.error('[Twilio SMS Webhook] Lead notification error:', leadErr);
-      }
-    }
-
     // 6. Return TwiML XML Response directly to Twilio
-    return twimlResponse(cleanAiResponse);
+    return twimlResponse(smsBody);
   } catch (error: any) {
     console.error('Twilio SMS Webhook Error:', error);
     return twimlResponse('Thank you for contacting us. We have received your message and will get back to you shortly.');
