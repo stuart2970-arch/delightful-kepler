@@ -5,6 +5,9 @@ import { buildBrandedEmailHtml } from '@/lib/email/branded-email-layout';
 import { isEnquiryDetailsEmailEnabled } from '@/lib/email/tenant-email-toggles';
 import { resolveServerPublicAppOrigin } from '@/lib/env/public-app-url';
 import { escapeHtml } from '@/lib/email/escape-html';
+import { extractContactsFromText } from '@/lib/lead-notification/contact-details';
+import { buildPrimaryEnquirySnippet } from '@/lib/lead-notification/snippet';
+import type { LeadNotificationKind } from '@/lib/lead-notification/types';
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,6 +30,11 @@ export interface LeadNotificationParams {
   channelType?: 'chat' | 'voice' | 'openclaw';
   voiceTranscript?: string;
   customerName?: string;
+  notificationKind?: LeadNotificationKind;
+  callerNumber?: string | null;
+  /** Internal: reuse an already-built preview from maybeSendBusinessLeadEmail */
+  draftPreview?: ConsolidatedLeadPreview;
+  skipPolicyGate?: boolean;
 }
 
 /** Columns that exist on public.tenants and public.messages (init schema). */
@@ -140,21 +148,11 @@ export async function loadConsolidatedLeadPreview(params: LeadNotificationParams
 
   const combinedAllText = allMessageTexts.join('\n');
 
-  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gi;
-  const phoneRegex = /(?:(?:\+|00)\d{1,3}[\s-]*)?(?:0|\(\d+\))?[\s-]*\d{3,4}[\s-]*\d{3,4,5}/g;
+  const excludePhones = params.callerNumber ? [params.callerNumber] : undefined;
+  const contacts = extractContactsFromText(combinedAllText, { excludePhones });
 
-  const extractedEmails = Array.from(new Set(combinedAllText.match(emailRegex) || []));
-  const rawPhones = combinedAllText.match(phoneRegex) || [];
-  const extractedPhones = Array.from(
-    new Set(
-      rawPhones
-        .map((p) => p.trim())
-        .filter((p) => p.replace(/\D/g, '').length >= 7 && !p.includes('@'))
-    )
-  );
-
-  const emailDisplay = extractedEmails.length > 0 ? extractedEmails.join(', ') : 'Not provided yet';
-  const phoneDisplay = extractedPhones.length > 0 ? extractedPhones.join(', ') : 'Not provided yet';
+  const emailDisplay = contacts.emails.length > 0 ? contacts.emails.join(', ') : 'Not provided yet';
+  const phoneDisplay = contacts.phones.length > 0 ? contacts.phones.join(', ') : 'Not provided yet';
 
   let intentCategory = 'General Enquiry / Customer Assistance';
   const lowerText = combinedAllText.toLowerCase();
@@ -170,9 +168,13 @@ export async function loadConsolidatedLeadPreview(params: LeadNotificationParams
   }
 
   const firstUserMsg = messages?.find((m) => m.sender_type === 'user');
-  const userIntentSnippet = firstUserMsg
-    ? (firstUserMsg.text_content || '').trim()
-    : (voiceTranscript || newContactInfo || 'Customer initiated contact with chatbot');
+  const userIntentSnippet = buildPrimaryEnquirySnippet({
+    firstUserMessage: firstUserMsg?.text_content,
+    voiceTranscript,
+    newContactInfo,
+    channelType,
+    isVoiceCall: Boolean(conversation?.is_voice_call),
+  });
 
   let transcriptBlock = '';
   if (channelType === 'voice' || conversation?.is_voice_call) {
@@ -216,8 +218,8 @@ Log into your StyleFlo Dashboard to view and manage this conversation.
     formattedTranscriptLines,
     transcriptBlock,
     plainText,
-    capturedEmail: extractedEmails[0] || null,
-    capturedPhone: extractedPhones[0] || null,
+    capturedEmail: contacts.realEmail,
+    capturedPhone: contacts.realPhone,
     conversation: conversation as Record<string, any> | null,
     currentContactSig: `${emailDisplay}|${phoneDisplay}`,
   };
@@ -227,6 +229,26 @@ Log into your StyleFlo Dashboard to view and manage this conversation.
  * Consolidates email and mobile phone number into 1 email notification for the chatbot involved,
  * including customer intent summary and full chat or voice conversation transcript.
  */
+function subjectForKind(kind: LeadNotificationKind | undefined, chatbotName: string, intentCategory: string): string {
+  if (kind === 'handoff') {
+    return `[Client handed off] External booking link — ${chatbotName}`;
+  }
+  if (kind === 'callback') {
+    return `[Call-back requested] ${chatbotName}`;
+  }
+  if (kind === 'intent') {
+    return `[Enquiry of intent] ${intentCategory} — ${chatbotName}`;
+  }
+  return `[New Lead] ${intentCategory} captured by ${chatbotName}`;
+}
+
+function emailTitleForKind(kind: LeadNotificationKind | undefined): string {
+  if (kind === 'handoff') return 'Client handed off to external booking';
+  if (kind === 'callback') return 'Call-back requested';
+  if (kind === 'intent') return 'Enquiry of intent';
+  return 'New Lead Captured';
+}
+
 export async function sendConsolidatedLeadEmail(params: LeadNotificationParams): Promise<boolean> {
   const {
     tenantId,
@@ -236,11 +258,12 @@ export async function sendConsolidatedLeadEmail(params: LeadNotificationParams):
     channelType = 'chat',
     voiceTranscript,
     customerName,
+    notificationKind,
+    draftPreview,
   } = params;
 
   try {
-    const supabaseAdmin = getSupabaseAdmin();
-    const draft = await loadConsolidatedLeadPreview(params);
+    const draft = draftPreview || await loadConsolidatedLeadPreview(params);
     const {
       businessName,
       chatbotName,
@@ -255,7 +278,6 @@ export async function sendConsolidatedLeadEmail(params: LeadNotificationParams):
       capturedEmail,
       capturedPhone,
       conversation,
-      currentContactSig,
     } = draft;
 
     if (!adminEmail) {
@@ -263,33 +285,15 @@ export async function sendConsolidatedLeadEmail(params: LeadNotificationParams):
       return false;
     }
 
-    const enquiryEmailOn = await isEnquiryDetailsEmailEnabled(tenantId);
-    if (!enquiryEmailOn) {
-      console.log(`[Lead Notifier] Enquiry details email is turned off for tenant ${tenantId}.`);
-      return false;
+    if (!params.skipPolicyGate) {
+      const enquiryEmailOn = await isEnquiryDetailsEmailEnabled(tenantId);
+      if (!enquiryEmailOn) {
+        console.log(`[Lead Notifier] Enquiry details email is turned off for tenant ${tenantId}.`);
+        return false;
+      }
     }
 
-    // Deduplication & Consolidation Check
-    const prevContactSig = conversation?.configuration_json?.last_email_contact_sig;
-
-    if (prevContactSig === currentContactSig) {
-      console.log(`[Lead Notifier] Lead email already sent for conversation ${conversationId} with exact contacts (${currentContactSig}). Skipping duplicate.`);
-      return true;
-    }
-
-    // Update conversation record with metadata
-    if (conversation) {
-      const updatedConvConfig = {
-        ...(conversation.configuration_json || {}),
-        last_email_contact_sig: currentContactSig,
-        captured_email: capturedEmail,
-        captured_phone: capturedPhone,
-        last_lead_notification_at: new Date().toISOString(),
-      };
-      await supabaseAdmin.from('conversations').update({ configuration_json: updatedConvConfig }).eq('id', conversationId);
-    }
-
-    // 8. Mailgun Sending
+    // Mailgun sending
     if (!process.env.MAILGUN_API_KEY || !process.env.MAILGUN_DOMAIN) {
       console.error('[Lead Notifier] Mailgun API Key or Domain missing. Cannot send lead email.');
       return false;
@@ -302,9 +306,7 @@ export async function sendConsolidatedLeadEmail(params: LeadNotificationParams):
       url: 'https://api.eu.mailgun.net',
     });
 
-    const isUpdateNotice = Boolean(prevContactSig);
-    const subjectPrefix = isUpdateNotice ? '[Lead Update]' : '[New Lead]';
-    const emailSubject = `${subjectPrefix} ${intentCategory} captured by ${chatbotName}`;
+    const emailSubject = subjectForKind(notificationKind, chatbotName, intentCategory);
 
     const dashboardUrl = `${resolveServerPublicAppOrigin().replace(/\/+$/, '')}/dashboard`;
     const channelLabel = channelType === 'voice' ? 'Voice call' : 'Web chat';
@@ -316,12 +318,14 @@ export async function sendConsolidatedLeadEmail(params: LeadNotificationParams):
     const safeIntent = escapeHtml(intentCategory);
     const safeSnippet = escapeHtml(userIntentSnippet);
     const transcriptHtml = escapeHtml(
-      formattedTranscriptLines.length > 0
-        ? formattedTranscriptLines.join('\n\n')
-        : (voiceTranscript || transcriptBlock || 'No transcript text available.'),
+      channelType === 'voice' || conversation?.is_voice_call
+        ? (voiceTranscript || conversation?.transcript || 'Voice call completed.')
+        : (formattedTranscriptLines.length > 0
+          ? formattedTranscriptLines.join('\n\n')
+          : 'No transcript text available.'),
     );
     const htmlBody = buildBrandedEmailHtml({
-      title: 'New Lead Captured',
+      title: emailTitleForKind(notificationKind),
       subtitle: `Chatbot: ${safeChatbot} | Business: ${safeBusiness} | ${channelLabel}`,
       bodyHtml: `
     <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; margin-bottom: 20px;">

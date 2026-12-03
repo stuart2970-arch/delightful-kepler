@@ -38,7 +38,9 @@ import {
   excludeBookedSlot,
   stripCalendarTags,
 } from '@/lib/calendar/availability';
-import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
+import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
+import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
+import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
 import { capturedVisitorEmail, dispatchBatch4ChatEmail } from '@/lib/email/system/triggers/batch4/chat';
 import { formatOpeningHoursForPrompt, normaliseOpeningHours } from '@/lib/opening-hours';
 import {
@@ -1118,7 +1120,7 @@ Guidelines:
 - Use short paragraphs and avoid overwhelming the user with long blocks of text.
 - If presenting multiple items, use clean bullet points.
 - CRITICAL: Use the ${currency} symbol when quoting prices.
-- CRITICAL: If the user explicitly types their email or phone number in this chat, you MUST end your response with exactly: [LEAD_CAPTURED: their_email_or_phone]. DO NOT use this tag to ask them for their info. Only use it when they actually provide it!
+${businessLeadNotificationPromptRules(bookingMode, bookingUrl)}
 ${bookingMode === 'walk_in_only' ? '- We DO NOT accept appointments. We are walk-ins only. If the user asks to book, politely inform them that they can just walk in at any time during our opening hours.' : ''}
 ${bookingMode === 'external_platform' ? `- We use an external booking platform. If the user asks to book, politely redirect them to our booking page: ${bookingUrl}` : ''}
 ${(!hasBookingCapabilities && bookingMode !== 'walk_in_only' && bookingMode !== 'external_platform') ? `- ONLINE BOOKING NOT CONFIGURED: We do not currently have direct automated chat booking configured for this assistant. If the customer asks to book, schedule an appointment, or check availability:
@@ -1256,6 +1258,9 @@ ${staffContext}`;
 
             const cleanBotText = sanitiseForTranscript(event.text
               .slice(0, splitAtToolTag(event.text).before.length)
+              .replace(/\[LEAD_INTENT:.*?\]/g, '')
+              .replace(/\[LEAD_HANDOFF:?\s*.*?\]/g, '')
+              .replace(/\[LEAD_CALLBACK:.*?\]/g, '')
               .replace(/\[LEAD_CAPTURED:.*?\]/g, '')
               .replace(/\[CHECK_AVAILABILITY:[\s\S]*?(?:\]|$)/g, '')
               .replace(/\[BOOK_MEETING:[\s\S]*?(?:\]|$)/g, '')
@@ -1280,20 +1285,16 @@ ${staffContext}`;
             if (userInsertRes.error) console.error(`[Chat Stream][${requestId}] Failed to log user message:`, userInsertRes.error);
             if (assistantInsertRes.error) console.error(`[Chat Stream][${requestId}] Failed to log assistant response:`, assistantInsertRes.error);
 
-            // Handle consolidated lead capture notification (combining email & phone into 1 email with intent & transcript)
-            const leadMatch = event.text.match(/\[LEAD_CAPTURED:\s*(.+?)\]/);
-            if (leadMatch && leadMatch[1] && !previewBlocksCustomerNotifications(isPreview)) {
-              const contactInfo = leadMatch[1];
-              console.log(`[Chat Stream][${requestId}] Extracted Lead Info: ${contactInfo}`);
-              
+            if (!previewBlocksCustomerNotifications(isPreview)) {
               try {
-                 await sendConsolidatedLeadEmail({
+                await maybeSendBusinessLeadEmail({
                   tenantId,
                   chatbotId,
                   conversationId,
-                  newContactInfo: contactInfo,
                   channelType: 'chat',
                   customerName: clientName || undefined,
+                  assistantText: event.text,
+                  userText: message,
                 });
               } catch (err: unknown) {
                 console.error(`[Chat Stream][${requestId}] Background lead notification failed:`, err);
@@ -1560,6 +1561,16 @@ ${staffContext}`;
             const toolResult = await loadBooking(staffId, serviceId, custName, custEmail, custPhone, startStr, endStr);
             const bookingKind = bookingResultKind(toolResult);
             console.log(`[Chat Stream][${requestId}] Booking result: ${bookingKind}`);
+
+            if (
+              bookingKind === 'booked'
+              && hasConnectedCalendar
+              && (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar')
+              && conversationId
+              && conversationId !== '00000000-0000-0000-0000-000000000000'
+            ) {
+              await markDashboardCalendarBooked(supabaseAdmin, conversationId);
+            }
 
             const bookingReply = await replyAfterBooking({
               result: toolResult,

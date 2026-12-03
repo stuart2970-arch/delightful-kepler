@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
+import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
 import { logMeteredUsage, VOICE_USAGE_FEATURE_ID } from '@/lib/entitlements';
 import { endOfCallReportContainsRecordingArtifact } from '@/lib/voice/vapi-recording-policy';
 import { voiceCallBillableMinutes } from '@/lib/voice/voice-call-billable-minutes';
@@ -334,14 +334,15 @@ export async function handleEndOfCallReport(body: unknown): Promise<NextResponse
 
     if (targetConvId && targetChatbotId) {
       try {
-        await sendConsolidatedLeadEmail({
+        await maybeSendBusinessLeadEmail({
           tenantId,
           chatbotId: targetChatbotId,
           conversationId: targetConvId,
-          newContactInfo: caller || '',
           channelType: 'voice',
           voiceTranscript: transcript,
+          fullTranscript: transcript,
           customerName: text(call.customer?.name) || text(message.customer?.name) || undefined,
+          callerNumber: caller,
         });
       } catch (emailErr) {
         console.error('[Vapi Webhook] Failed to send consolidated voice lead email', {
