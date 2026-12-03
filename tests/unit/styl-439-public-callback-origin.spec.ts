@@ -52,6 +52,19 @@ test.describe('STYL-439 public origin for email confirm and auth callback', () =
         NODE_ENV: 'production',
       }),
     ).toBe('http://localhost:3001')
+    expect(
+      isUsablePublicAppOrigin('http://localhost:3001', {
+        PLAYWRIGHT_TEST: 'true',
+        NODE_ENV: 'production',
+      }),
+    ).toBe(true)
+  })
+
+  test('server production rejects localhost env URLs while 0.0.0.0 is never usable', () => {
+    expect(isUsablePublicAppOrigin('http://0.0.0.0:8080', { NODE_ENV: 'development' })).toBe(false)
+    expect(
+      isUsablePublicAppOrigin('http://localhost:3001', { NODE_ENV: 'production' }),
+    ).toBe(false)
   })
 
   test('callback, register, proxy, and magic-link do not derive origin from the request host', () => {

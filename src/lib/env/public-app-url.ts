@@ -84,16 +84,18 @@ export function resolveServerPublicAppOrigin(
 }
 
 /**
- * Browser: the page origin when it is a real public host.
+ * Browser: the page origin unless it is the container bind address (0.0.0.0).
+ * Localhost in the browser is kept so Playwright / next dev stay on the test host.
  * Server: NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL / APP_URL.
- * Never 0.0.0.0. Never localhost in production.
+ * Never 0.0.0.0. Never localhost in production server redirects or emailed links.
  */
 export function getPublicAppOrigin(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     const fromWindow = stripTrailingSlash(window.location.origin);
-    if (isUsablePublicAppOrigin(fromWindow, env)) return fromWindow;
+    const hostname = hostnameOf(fromWindow);
+    if (hostname && hostname !== '0.0.0.0' && hostname !== '::') return fromWindow;
   }
   return resolveServerPublicAppOrigin(env);
 }
