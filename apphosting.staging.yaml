@@ -41,6 +41,15 @@ env:
       - BUILD
       - RUNTIME
 
+  # Re-assert the WordPress shell for emailed links. The parent host stays in
+  # the base file so this override does not replace it with the invalid
+  # WordPress stand-in. Do not point NEXT_PUBLIC_APP_URL at /app.
+  - variable: NEXT_PUBLIC_EMBED_EMAIL_VIA_PARENT
+    value: "true"
+    availability:
+      - BUILD
+      - RUNTIME
+
   - variable: NEXT_PUBLIC_SITE_URL
     value: https://staging.styleflo.ai
     availability:

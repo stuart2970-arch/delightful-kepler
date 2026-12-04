@@ -110,6 +110,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/unit\/styl-439-signup-checkout-trial\.spec\.ts$/,
       /tests\/unit\/styl-439-public-callback-origin\.spec\.ts$/,
       /tests\/unit\/styl-420-421-signup-auth\.spec\.ts$/,
+      /tests\/security-hardening-checkout\.spec\.ts$/,
     ],
   },
   {
@@ -125,6 +126,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-265-batch4a-toggles\.spec\.ts$/,
       /tests\/styl-228-turnstile-site-key\.spec\.ts$/,
       /tests\/styl-231-google-sign-in-scopes\.spec\.ts$/,
+      /tests\/embed-iframe-return\.spec\.ts$/,
+      /tests\/unit\/embed-sf-path-next\.spec\.ts$/,
       /tests\/styl-239-tenant-created-auth\.spec\.ts$/,
       /tests\/styl-287-tenant-settings-auth\.spec\.ts$/,
       /tests\/styl-288-conversations-auth\.spec\.ts$/,

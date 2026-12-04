@@ -12,6 +12,12 @@ import { verifyTwilioWebhookRequest } from '@/lib/env/twilio-webhook-auth';
 
 export const dynamic = 'force-dynamic';
 
+function phoneLast4(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  const tail = digits.slice(-4);
+  return tail ? `***${tail}` : '****';
+}
+
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -112,7 +118,7 @@ export async function POST(request: NextRequest) {
       return twimlResponse('Thank you for reaching out. Please send a valid text message.');
     }
 
-    console.log(`[Twilio SMS Webhook] Inbound SMS from ${fromNumber} to ${toNumber}: "${messageBody}"`);
+    console.log(`[Twilio SMS Webhook] Inbound SMS from ${phoneLast4(fromNumber)} to ${phoneLast4(toNumber)}`);
 
     const supabaseAdmin = getSupabaseAdmin();
 
@@ -394,8 +400,8 @@ ${businessLeadNotificationPromptRules(tenant.booking_mode || 'single_calendar', 
         assistantText: assistantForEmail,
         userText: messageBody,
       });
-    } catch (leadErr) {
-      console.error('[Twilio SMS Webhook] Lead notification error:', leadErr);
+    } catch {
+      console.error('[Twilio SMS Webhook] Lead notification error');
     }
 
     const smsBody = stripLeadTags(cleanAiResponse)
@@ -410,8 +416,8 @@ ${businessLeadNotificationPromptRules(tenant.booking_mode || 'single_calendar', 
 
     // 6. Return TwiML XML Response directly to Twilio
     return twimlResponse(smsBody);
-  } catch (error: any) {
-    console.error('Twilio SMS Webhook Error:', error);
+  } catch {
+    console.error('[Twilio SMS Webhook] Error');
     return twimlResponse('Thank you for contacting us. We have received your message and will get back to you shortly.');
   }
 }

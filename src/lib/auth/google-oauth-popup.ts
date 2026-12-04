@@ -11,11 +11,13 @@ export async function startGoogleOAuthPopup(options?: {
   redirectPath?: string;
   extraQuery?: Record<string, string>;
   userMetadata?: Record<string, string>;
+  data?: Record<string, unknown>;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = getSupabaseBrowserClient();
   const redirectTo = publicAppPath(
     options?.redirectPath || '/auth/popup-complete',
   );
+  const oauthData = options?.data ?? options?.userMetadata;
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -23,8 +25,8 @@ export async function startGoogleOAuthPopup(options?: {
       redirectTo,
       skipBrowserRedirect: true,
       ...(options?.extraQuery ? { queryParams: options.extraQuery } : {}),
-      ...(options?.userMetadata ? { data: options.userMetadata } : {}),
-    },
+      ...(oauthData ? { data: oauthData } : {}),
+    } as { redirectTo: string; skipBrowserRedirect: boolean; queryParams?: Record<string, string>; data?: Record<string, unknown> },
   });
 
   if (error) {

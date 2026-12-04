@@ -172,6 +172,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
   test('GET /api/billing/checkout?plan=basic redirects to Stripe checkout', async ({ request }) => {
     const res = await request.get('/api/billing/checkout?plan=basic', {
       maxRedirects: 0,
+      headers: { Authorization: `Bearer ${ownerSession.token}` },
     });
     // Either 303 (redirect) or 500 (if Stripe key missing)
     expect([303, 307, 308, 500]).toContain(res.status());
@@ -201,6 +202,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
   test('GET /api/billing/checkout with addons query string redirects with bundled items', async ({ request }) => {
     const res = await request.get('/api/billing/checkout?plan=basic&addons=google_calendar_addon,landline_addon', {
       maxRedirects: 0,
+      headers: { Authorization: `Bearer ${ownerSession.token}` },
     });
     expect([303, 307, 308, 500]).toContain(res.status());
     if (res.status() === 303) {

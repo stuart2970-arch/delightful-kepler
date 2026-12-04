@@ -52,7 +52,7 @@ const PUBLIC_EXACT = new Set([
   'GET /api/billing/prices',
   'GET /api/billing/addons',
   'GET /api/billing/session-details',
-  // Plan signup starts before a salon session exists. POST stays authenticated.
+  // Signed-out GET redirects to /login (see security-hardening-checkout). POST stays authenticated.
   'GET /api/billing/checkout',
   'POST /api/v3/CreateBooking',
   'POST /api/moderation/check-name',

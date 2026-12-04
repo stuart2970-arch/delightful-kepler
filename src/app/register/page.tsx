@@ -6,8 +6,12 @@ import LegalModal from '@/components/LegalModal';
 import { trackSignUp, trackVisitorNotSignedUp, trackLeadIntent } from '@/lib/analytics';
 import { getSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { getBrowserTurnstileToken } from '@/lib/turnstile-client';
-import { publicAppPath } from '@/lib/env/public-app-url';
 import { embeddedReturnUrl } from '@/lib/env/embed-context';
+import { publicAppPath } from '@/lib/env/public-app-url';
+import {
+  shouldUseGoogleOAuthPopup,
+  startGoogleOAuthPopup,
+} from '@/lib/auth/google-oauth-popup';
 import { openExternalSecureUrl } from '@/lib/navigation/external-url';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import {
@@ -226,7 +230,7 @@ function RegisterContent() {
       window.location.assign(buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
-        returnUrl: publicAppPath('/payment-confirmed'),
+        returnUrl: '/payment-confirmed',
       }));
       return true;
     }
@@ -257,23 +261,30 @@ function RegisterContent() {
     setLoading(true);
     setError(null);
     try {
+      const signupMeta = {
+        terms_accepted: true,
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: 'v1.0',
+        business_category_id: businessCategoryId,
+      };
+      trackSignUp('google', planParam);
+      if (shouldUseGoogleOAuthPopup()) {
+        const result = await startGoogleOAuthPopup({ data: signupMeta });
+        if (!result.ok) throw new Error(result.error);
+        setLoading(false);
+        return;
+      }
       const redirectUrl = publicAppPath(buildGoogleSignupCheckoutCallbackPath({
         plan: planParam || 'foundation',
         addons: addonsList,
       }));
 
-      trackSignUp('google', planParam);
       const supabase = getSupabaseBrowserClient();
       const { error } = await (supabase.auth.signInWithOAuth as any)({
         provider: 'google',
         options: {
           redirectTo: redirectUrl,
-          data: {
-            terms_accepted: true,
-            terms_accepted_at: new Date().toISOString(),
-            terms_version: 'v1.0',
-            business_category_id: businessCategoryId,
-          },
+          data: signupMeta,
         },
       });
       if (error) throw error;
@@ -363,7 +374,7 @@ function RegisterContent() {
       const checkoutNext = buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
-        returnUrl: publicAppPath('/payment-confirmed'),
+        returnUrl: '/payment-confirmed',
       });
       const redirectUrl = buildEmailSignupRedirectUrl(checkoutNext);
 
