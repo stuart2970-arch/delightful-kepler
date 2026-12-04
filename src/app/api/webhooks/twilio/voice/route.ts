@@ -54,13 +54,12 @@ export async function POST(req: NextRequest) {
       '';
 
     const toNumber = getParam('To');
-    const callSid = getParam('CallSid');
     const recordingSid = getParam('RecordingSid');
     const speechResult = getParam('SpeechResult') || '';
 
     // Step 2: Speech transcription callback
     if (step === 'transcribe' || speechResult) {
-      console.log(`[Twilio Voice] Received speech transcription for call ${callSid}`);
+      console.log('[Twilio Voice] Received speech transcription', { to: toNumber.replace(/\D/g, '').slice(-4) || '****' });
 
       // Extract 6-digit verification code
       const codeMatch = speechResult.match(/\b(\d{3})-?(\d{3})\b/) || speechResult.match(/\b(\d)\s*(\d)\s*(\d)\s*(\d)\s*(\d)\s*(\d)\b/);
@@ -125,8 +124,8 @@ export async function POST(req: NextRequest) {
     gather.say({ voice: 'Polly.Amy' }, 'Please speak the verification code clearly.');
 
     return voiceXmlResponse(twiml.toString());
-  } catch (err: any) {
-    console.error('[Twilio Voice Webhook] Error:', err);
+  } catch {
+    console.error('[Twilio Voice Webhook] Error');
     const VoiceResponse = twilio.twiml.VoiceResponse;
     const twiml = new VoiceResponse();
     twiml.hangup();

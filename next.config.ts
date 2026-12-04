@@ -5,6 +5,16 @@ const isStaging =
     .trim()
     .toLowerCase() === "staging";
 
+const appEnvName = (process.env.APP_ENV || process.env.NEXT_PUBLIC_ENV || "")
+  .trim()
+  .toLowerCase();
+
+const isProductionSecurityHeaders =
+  !isStaging &&
+  appEnvName !== "development" &&
+  appEnvName !== "test" &&
+  (appEnvName === "production" || (process.env.NODE_ENV || "").toLowerCase() === "production");
+
 // STYL-203: set BUILD-only in apphosting.yaml. Unset for local, CI, and Cloud Run
 // Docker builds so those paths still typecheck (CI/deploy.yml already gate PRs).
 const isAppHostingBuild = process.env.STYL_APPHOSTING_BUILD === "1";
@@ -87,6 +97,15 @@ const nextConfig: any = {
               isStaging ? " https://styleflo-final.staging.tempurl.host" : "",
             ].join("")
           },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(self), geolocation=()',
+          },
+          ...(isProductionSecurityHeaders
+            ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+            : []),
           ...stagingNoIndex,
         ],
       },
