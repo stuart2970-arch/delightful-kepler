@@ -24,6 +24,39 @@ function originFromUrl(raw: string | undefined | null): string | null {
   }
 }
 
+function hostnameOf(origin: string): string | null {
+  try {
+    return new URL(origin).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isProductionLikeEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  if ((env.PLAYWRIGHT_TEST || '').toString().toLowerCase() === 'true') return false;
+  const appEnv = (env.APP_ENV || env.NEXT_PUBLIC_ENV || '').trim().toLowerCase();
+  if (appEnv === 'staging' || appEnv === 'development' || appEnv === 'test') return false;
+  return (env.NODE_ENV || '').toLowerCase() === 'production' || appEnv === 'production';
+}
+
+/** Bind addresses and loopbacks must never be emailed or used as a production redirect origin. */
+export function isUsablePublicAppOrigin(
+  origin: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!origin) return false;
+  const hostname = hostnameOf(origin);
+  if (!hostname) return false;
+  if (hostname === '0.0.0.0' || hostname === '::' || hostname === '') return false;
+  if (
+    isProductionLikeEnv(env) &&
+    (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function isStagingAppEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
@@ -38,20 +71,31 @@ export function isStagingAppEnv(
 export function resolveServerPublicAppOrigin(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const fromEnv = originFromUrl(env.NEXT_PUBLIC_APP_URL) || originFromUrl(env.NEXT_PUBLIC_SITE_URL);
-  if (fromEnv) return fromEnv;
+  const candidates = [
+    originFromUrl(env.NEXT_PUBLIC_APP_URL),
+    originFromUrl(env.NEXT_PUBLIC_SITE_URL),
+    originFromUrl(env.APP_URL),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && isUsablePublicAppOrigin(candidate, env)) return candidate;
+  }
   if (isStagingAppEnv(env)) return STAGING_APP_ORIGIN;
   return PRODUCTION_APP_ORIGIN;
 }
 
 /**
- * Browser: the page origin. Server: NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL.
+ * Browser: the page origin unless it is the container bind address (0.0.0.0).
+ * Localhost in the browser is kept so Playwright / next dev stay on the test host.
+ * Server: NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL / APP_URL.
+ * Never 0.0.0.0. Never localhost in production server redirects or emailed links.
  */
 export function getPublicAppOrigin(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
-    return stripTrailingSlash(window.location.origin);
+    const fromWindow = stripTrailingSlash(window.location.origin);
+    const hostname = hostnameOf(fromWindow);
+    if (hostname && hostname !== '0.0.0.0' && hostname !== '::') return fromWindow;
   }
   return resolveServerPublicAppOrigin(env);
 }
