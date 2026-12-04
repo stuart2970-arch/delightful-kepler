@@ -10,6 +10,7 @@ const POPUP_FEATURES = 'popup,width=520,height=680';
 export async function startGoogleOAuthPopup(options?: {
   redirectPath?: string;
   extraQuery?: Record<string, string>;
+  userMetadata?: Record<string, string>;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = getSupabaseBrowserClient();
   const redirectTo = publicAppPath(
@@ -22,6 +23,7 @@ export async function startGoogleOAuthPopup(options?: {
       redirectTo,
       skipBrowserRedirect: true,
       ...(options?.extraQuery ? { queryParams: options.extraQuery } : {}),
+      ...(options?.userMetadata ? { data: options.userMetadata } : {}),
     },
   });
 

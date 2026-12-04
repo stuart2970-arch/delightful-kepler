@@ -23,6 +23,8 @@ import {
   type AvailabilityResult,
 } from './calendar';
 import { calendarFallbackMessage, directAvailabilitySpeech } from '@/lib/calendar/fallback-message';
+import { businessCategoryPromptLine } from '@/lib/business-category';
+import { isPostgresMissingColumnError, missingPostgresColumnName } from '@/lib/postgres/missing-column-error';
 import {
   parseTruncatedAvailabilityTag,
   resolveByIdPrefix,
@@ -733,12 +735,24 @@ Help them specify:
       : 'No context available.';
     
     // Fetch Services, Staff, Tenant, and Integrations for Calendar capabilities
-    const [servicesRes, staffRes, tenantRes, integrationsRes] = await Promise.all([
+    const [servicesRes, staffRes, tenantFirst, integrationsRes] = await Promise.all([
       supabaseAdmin.from('services').select('id, name, duration_minutes, buffer_minutes, price, staff_services(staff_id, custom_price, custom_duration)').eq('tenant_id', tenantId).or(`chatbot_id.eq.${targetBotUuid},chatbot_id.is.null`),
       supabaseAdmin.from('staff').select('id, name, google_calendar_id, working_days').eq('tenant_id', tenantId).or(`chatbot_id.eq.${targetBotUuid},chatbot_id.is.null`),
-      supabaseAdmin.from('tenants').select('company_name, rwg_business_name, domain, booking_mode, booking_url, max_advance_weeks, general_operating_hours, is_24_7').eq('id', tenantId).maybeSingle(),
+      supabaseAdmin.from('tenants').select('company_name, rwg_business_name, domain, booking_mode, booking_url, max_advance_weeks, general_operating_hours, is_24_7, business_category_id, business_category_name').eq('id', tenantId).maybeSingle(),
       supabaseAdmin.from('tenant_integrations').select('provider, refresh_token').eq('tenant_id', tenantId),
     ]);
+
+    let tenantRes = tenantFirst;
+    if (tenantRes.error && isPostgresMissingColumnError(tenantRes.error)) {
+      const missingColumn = missingPostgresColumnName(tenantRes.error);
+      if (missingColumn === 'business_category_id' || missingColumn === 'business_category_name') {
+        tenantRes = await supabaseAdmin
+          .from('tenants')
+          .select('company_name, rwg_business_name, domain, booking_mode, booking_url, max_advance_weeks, general_operating_hours, is_24_7')
+          .eq('id', tenantId)
+          .maybeSingle();
+      }
+    }
 
     const configuredServices = servicesRes.data || [];
     const configuredStaff = staffRes.data || [];
@@ -1049,6 +1063,7 @@ Help them specify:
     const previewRules = isPreview
       ? `\nOWNER PREVIEW: This is a test conversation for the salon owner, not a customer. It is labelled as a preview. Booking is turned off. Never emit [BOOK_MEETING], [LEAD_CAPTURED], or any instruction that would email, text, or WhatsApp the visitor. If they ask to book, say that booking is turned off in this preview and no appointment will be created. You may still answer from the knowledge base and describe opening hours.\n`
       : '';
+    const categoryLine = businessCategoryPromptLine(tenantRes.data?.business_category_name);
     const systemPrompt = chatbotId === 'styleflo-onboarding-flobot'
       ? `You are Flo, the official AI receptionist setup assistant for StyleFlo.ai.
 Your goal is to guide new business owners through setting up their AI Receptionist in 60 seconds.
@@ -1093,7 +1108,7 @@ CRITICAL CONVERSATIONAL LAWS:
 1. MANDATORY WEBSITE RESPONSE TEMPLATE: When a website URL is submitted, you MUST include * **Address / Location**: in your list, conclude with "This is fantastic! Your receptionist details are ready. Open the sign-in page to finish creating your account.", and end your turn with "[ACCOUNT_CREATED_DASHBOARD]".
 2. ABSOLUTE BAN ON RE-ASKING FOR EMAIL: The user already supplied an email in this chat. Do not ask for it again, and do not claim an account already exists. Direct them to the sign-in page.
 3. NO REPEAT GREETINGS: Do not say "Welcome to StyleFlo" or re-introduce yourself.`
-      : `You are ${agentName}, a friendly, knowledgeable, and helpful ${agentRole} representing "${businessName}".
+      : `You are ${agentName}, a friendly, knowledgeable, and helpful ${agentRole} representing "${businessName}".${categoryLine ? ` ${categoryLine}` : ''}
 When asked who you are, what this business is, or who you represent, warmly state that you are ${agentName} representing "${businessName}".
 
 CRITICAL GREETING RULES:

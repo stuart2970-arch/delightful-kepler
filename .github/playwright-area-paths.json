@@ -76,7 +76,13 @@
       "src/app/auth/**",
       "src/app/login/**",
       "src/app/register/**",
-      "src/app/onboard/**"
+      "src/app/onboard/**",
+      "src/app/api/business-categories/**",
+      "src/lib/business-category.ts",
+      "src/lib/business-category-featured.ts",
+      "src/components/BusinessCategoryPicker.tsx",
+      "src/data/google-business-categories/**",
+      "scripts/build-gbp-category-seed.mjs"
     ],
     "admin-superadmin": [
       "src/app/superadmin/**",

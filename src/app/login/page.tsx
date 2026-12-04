@@ -22,6 +22,8 @@ import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import BusinessCategoryPicker from '@/components/BusinessCategoryPicker';
+import { BUSINESS_CATEGORY_REQUIRED_MESSAGE } from '@/lib/business-category-featured';
 import {
   LOGIN_REAUTH_QUERY,
   clearSupabaseAuthCookiesInBrowser,
@@ -73,6 +75,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [businessCategoryId, setBusinessCategoryId] = useState('');
+  const [businessCategoryName, setBusinessCategoryName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
@@ -343,6 +347,13 @@ export default function LoginPage() {
         const reviewNotice = reviewNameMessage(nameResults);
         if (reviewNotice) setNameNotice(reviewNotice);
 
+        if (!businessCategoryId) {
+          setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+          authAttemptInFlightRef.current = false;
+          setLoading(false);
+          return;
+        }
+
         const checkoutNext = buildSignupCheckoutPath({
           plan: selectedPlan || 'foundation',
           returnUrl: publicAppPath('/payment-confirmed'),
@@ -359,6 +370,7 @@ export default function LoginPage() {
               company_name: companyName,
               slug: finalSlug,
               selected_plan: selectedPlan,
+              business_category_id: businessCategoryId,
             },
           },
         });
@@ -423,6 +435,10 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!isLogin && !businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     if (loading || authAttemptInFlightRef.current) return;
     authAttemptInFlightRef.current = true;
     setLoading(true);
@@ -442,7 +458,11 @@ export default function LoginPage() {
         await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
       }
       if (shouldUseGoogleOAuthPopup()) {
-        const result = await startGoogleOAuthPopup();
+        const result = await startGoogleOAuthPopup(
+          !isLogin && businessCategoryId
+            ? { userMetadata: { business_category_id: businessCategoryId } }
+            : undefined,
+        );
         if (!result.ok) throw new Error(result.error);
         markRecentSignIn();
         authAttemptInFlightRef.current = false;
@@ -454,6 +474,9 @@ export default function LoginPage() {
         provider: 'google',
         options: {
           redirectTo: redirectUrl,
+          ...(!isLogin && businessCategoryId
+            ? { data: { business_category_id: businessCategoryId } }
+            : {}),
         },
       });
       if (error) throw error;
@@ -581,6 +604,19 @@ export default function LoginPage() {
           </div>
         ) : (
           <>
+            {!isLogin && (
+              <div className="mb-5">
+                <p className="block text-xs font-bold text-[#1E293B] mb-2 uppercase tracking-wider">Business category</p>
+                <BusinessCategoryPicker
+                  categoryId={businessCategoryId}
+                  categoryName={businessCategoryName}
+                  onChange={(category) => {
+                    setBusinessCategoryId(category?.id || '');
+                    setBusinessCategoryName(category?.name || '');
+                  }}
+                />
+              </div>
+            )}
             {/* PROMINENT FEATURED 1-CLICK GOOGLE SIGN IN */}
             <div className="bg-gradient-to-b from-[#F4EFFC] via-purple-50/50 to-white border-2 border-[#7E5FBB]/30 rounded-2xl p-4.5 mb-5 shadow-[0_6px_20px_rgba(126,95,187,0.12)] text-center transition-all hover:border-[#7E5FBB]/50">
               <div className="flex items-center justify-center gap-1.5 mb-2.5">

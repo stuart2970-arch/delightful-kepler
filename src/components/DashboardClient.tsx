@@ -32,6 +32,7 @@ import {
 } from '@/lib/navigation/billing-checkout';
 import { isEmbeddedInStyleflo } from '@/lib/env/embed-context';
 import EmailDeliveryToggles from './dashboard/EmailDeliveryToggles';
+import BusinessCategoryPicker from './BusinessCategoryPicker';
 
 const BILLING_CATEGORIES: AddOnCategory[] = [
   'landline', 'mobile', 'whatsapp', 'voice_pack', 'sms_pack', 'data_pack', 'google_calendar', 'microsoft_calendar', 'remove_branding',
@@ -170,6 +171,8 @@ interface DashboardClientProps {
   initialIsRegisteredCompany?: boolean;
   initialRegisteredAddressSameAsTrading?: boolean;
   initialRwgAddressSameAsTrading?: boolean;
+  initialBusinessCategoryId?: string;
+  initialBusinessCategoryName?: string;
   initialAppointments?: Record<string, unknown>[];
   initialTab?: string;
 }
@@ -224,8 +227,13 @@ export default function DashboardClient({
   initialIsRegisteredCompany,
   initialRegisteredAddressSameAsTrading,
   initialRwgAddressSameAsTrading,
+  initialBusinessCategoryId = '',
+  initialBusinessCategoryName = '',
   initialTab,
 }: DashboardClientProps) {
+  const [businessCategoryId, setBusinessCategoryId] = useState(initialBusinessCategoryId);
+  const [businessCategoryName, setBusinessCategoryName] = useState(initialBusinessCategoryName);
+  const [categoryPromptDismissed, setCategoryPromptDismissed] = useState(true);
   // Synchronize state with store whenever props or tenantId change
   useEffect(() => {
     useDashboardStore.setState({
@@ -281,6 +289,8 @@ export default function DashboardClient({
       registeredAddressSameAsTrading: initialRegisteredAddressSameAsTrading !== false,
       rwgAddressSameAsTrading: initialRwgAddressSameAsTrading !== false,
     });
+    setBusinessCategoryId(initialBusinessCategoryId || '');
+    setBusinessCategoryName(initialBusinessCategoryName || '');
   }, [
     tenantId,
     tenantName,
@@ -322,7 +332,25 @@ export default function DashboardClient({
     initialIsRegisteredCompany,
     initialRegisteredAddressSameAsTrading,
     initialRwgAddressSameAsTrading,
+    initialBusinessCategoryId,
+    initialBusinessCategoryName,
   ]);
+
+  useEffect(() => {
+    if (!tenantId || businessCategoryId || (role === 'member' && !isSuperAdmin)) {
+      setCategoryPromptDismissed(true);
+      return;
+    }
+    const key = `styleflo.business-category-prompt.${tenantId}`;
+    setCategoryPromptDismissed(window.localStorage.getItem(key) === 'dismissed');
+  }, [tenantId, businessCategoryId, role, isSuperAdmin]);
+
+  const handleDismissCategoryPrompt = () => {
+    if (tenantId) {
+      window.localStorage.setItem(`styleflo.business-category-prompt.${tenantId}`, 'dismissed');
+    }
+    setCategoryPromptDismissed(true);
+  };
 
   const { 
     chatbots, setChatbots,
@@ -494,6 +522,7 @@ export default function DashboardClient({
           registeredAddressPostcode: finalRegisteredAddressPostcode,
           isRegisteredCompany,
           registeredAddressSameAsTrading,
+          businessCategoryId,
         }),
       });
 
@@ -946,6 +975,30 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
 
   return (
     <div className="flex flex-col min-h-0 bg-[var(--awb-color1)] text-[var(--awb-color7)] font-sans rounded-2xl border border-[var(--awb-color3)] shadow-sm overflow-hidden">
+      {!categoryPromptDismissed && !businessCategoryId && (
+        <div role="status" data-testid="business-category-prompt" className="bg-[#F4EFFC] text-[#260475] px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#EBE7F2]">
+          <p className="text-sm font-medium">Add your business category so your receptionist knows what you do. You can dismiss this reminder.</p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              className="bg-[#260475] text-white text-xs font-bold rounded-lg px-3 py-2"
+              onClick={() => {
+                setActiveTab('account');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              Choose category
+            </button>
+            <button
+              type="button"
+              className="text-xs font-bold underline px-2 py-2"
+              onClick={handleDismissCategoryPrompt}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {isImpersonating && (
         <div className="bg-amber-600 text-white font-bold py-3 px-6 text-center w-full shadow-lg border-b border-amber-700 flex justify-between items-center z-[200]">
           <span>⚠️ SUPER ADMIN IMPERSONATION MODE: You are viewing data as {tenantName}</span>
@@ -1577,6 +1630,19 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
                         className="w-full h-[50px] bg-white border border-[#f2f3f5] rounded-[6px] px-3.5 py-2 text-sm text-[#212326] font-semibold"
                       />
                       <p className="text-[10px] text-[#434549] mt-1">This is the salon name from sign-up. It is stored on your account.</p>
+                    </div>
+                    <div>
+                      <p className="block text-xs font-semibold text-[#212326] mb-1.5">Business category</p>
+                      <BusinessCategoryPicker
+                        variant="settings"
+                        testIdPrefix="account-business-category"
+                        categoryId={businessCategoryId}
+                        categoryName={businessCategoryName}
+                        onChange={(category) => {
+                          setBusinessCategoryId(category?.id || '');
+                          setBusinessCategoryName(category?.name || '');
+                        }}
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#212326] mb-1.5">Custom Domain</label>

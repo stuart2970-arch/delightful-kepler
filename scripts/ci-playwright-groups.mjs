@@ -117,6 +117,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
     label: 'Auth & session',
     matchers: [
       /tests\/auth\.spec\.ts$/,
+      /tests\/business-category-registration\.spec\.ts$/,
+      /tests\/unit\/business-category\.spec\.ts$/,
       /tests\/styl-225-banned-names\.spec\.ts$/,
       /tests\/crypto\.spec\.ts$/,
       /tests\/styl-228-magic-link-auth\.spec\.ts$/,

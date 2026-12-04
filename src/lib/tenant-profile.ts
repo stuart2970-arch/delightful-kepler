@@ -1,3 +1,5 @@
+import { isPostgresMissingColumnError, missingPostgresColumnName } from '@/lib/postgres/missing-column-error';
+
 /**
  * Columns the dashboard may read from public.tenants.
  * business_address and postcode were dropped in 20260721220000_drop_duplicate_addresses.sql.
@@ -34,7 +36,40 @@ export const TENANT_PROFILE_SELECT = [
   'rwg_address_same_as_trading',
   'has_google_calendar',
   'has_microsoft_calendar',
+  'business_category_id',
+  'business_category_name',
 ].join(', ');
+
+const TENANT_PROFILE_SELECT_WITHOUT_BUSINESS_CATEGORY = TENANT_PROFILE_SELECT
+  .split(', ')
+  .filter((column) => column !== 'business_category_id' && column !== 'business_category_name')
+  .join(', ');
+
+type TenantProfileResult = {
+  data: unknown;
+  error: { code?: string | null; message?: string | null } | null;
+};
+
+/**
+ * Reads the dashboard tenant row. Retries without the category columns if that
+ * migration is not applied yet. The client is untyped on purpose: matching
+ * supabase-js's Postgrest builder here makes tsc report an infinitely deep type.
+ */
+export async function fetchTenantProfile(
+  client: any,
+  tenantId: string,
+): Promise<TenantProfileResult> {
+  const first = await client.from('tenants').select(TENANT_PROFILE_SELECT).eq('id', tenantId).maybeSingle();
+  const missing = missingPostgresColumnName(first.error);
+  if (
+    first.error
+    && isPostgresMissingColumnError(first.error)
+    && (missing === 'business_category_id' || missing === 'business_category_name')
+  ) {
+    return client.from('tenants').select(TENANT_PROFILE_SELECT_WITHOUT_BUSINESS_CATEGORY).eq('id', tenantId).maybeSingle();
+  }
+  return first;
+}
 
 /** Salon name shown in the dashboard. Blank when the tenant row has no company name. */
 export function salonNameFromTenant(companyName: string | null | undefined): string {
