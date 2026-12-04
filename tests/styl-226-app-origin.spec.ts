@@ -34,7 +34,10 @@ test.describe('STYL-226: public app origin helper', () => {
 
   test('login always navigates the iframe via location.assign', () => {
     const src = codeWithoutComments(readFileSync(join(root, 'src/app/login/page.tsx'), 'utf8'));
-    expect(src).toContain("window.location.assign('/dashboard')");
+    expect(src).toContain(
+      "const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard'",
+    );
+    expect(src).toContain('window.location.assign(destination)');
     expect(src).not.toMatch(/window\.top\.location/);
   });
 
