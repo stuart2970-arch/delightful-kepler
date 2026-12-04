@@ -299,7 +299,7 @@ test.describe('STYL-413 Subscribe to Foundation', () => {
     await page.getByTestId('subscribe-foundation').click();
     const request = await checkoutRequest;
     expect(request.postDataJSON()).toEqual({ plan: 'foundation' });
-    await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 20000 });
+    await expect(page).toHaveURL(/\/billing\/checkout/, { timeout: 20000 });
   });
 
   test('an active Foundation subscription hides the button and checkout returns 409', async ({ page, request }) => {
@@ -374,7 +374,8 @@ test.describe('STYL-413 Subscribe to Foundation', () => {
     });
     expect(checkout.status()).toBe(200);
     const checkoutBody = await checkout.json();
-    expect(checkoutBody.url).toContain('checkout.stripe.com');
+    expect(checkoutBody.clientSecret).toContain('cs_test_mock');
+    expect(checkoutBody.embedded).toBe(true);
     expect(checkoutBody.metadata?.tenant_id).toBe(GLOBEX);
     expect(checkoutBody.metadata?.plan).toBe('foundation');
     expect(checkoutBody.subscription_data?.metadata?.plan).toBe('foundation');

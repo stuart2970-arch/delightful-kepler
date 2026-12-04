@@ -8,7 +8,6 @@ import { buildBoltOnCheckoutMetadata } from '@/lib/billing/bolt-on';
 import { billingCorsHeaders } from '@/lib/billing/app-origin-cors';
 import { portalEnvFromRequest, resolvePortalConfigurationId } from '@/lib/billing/portal-config';
 import { publicAppPath, safePublicReturnUrl } from '@/lib/env/public-app-url';
-import { resolvePlanCheckoutUrls } from '@/lib/billing/checkout-return-url';
 import { checkoutContinuePath } from '@/lib/auth/safe-redirect';
 import {
   clientStripePriceIds,
@@ -39,6 +38,12 @@ import {
   applyFoundationCheckoutTrial,
   foundationCheckoutTrialPeriodDays,
 } from '@/lib/billing/signup-checkout-gate';
+import {
+  applyEmbeddedCheckoutMode,
+  buildEmbeddedCheckoutApiResponse,
+  checkoutAfterSuccessPath,
+  mockEmbeddedCheckoutApiResponse,
+} from '@/lib/billing/embedded-checkout';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,11 +58,6 @@ function getSupabase() {
     throw new Error('Supabase environment variables are missing');
   }
   return createClient(supabaseUrl, supabaseKey);
-}
-
-function appendQueryParams(baseUrl: string, queryParams: string): string {
-  const separator = baseUrl.includes('?') ? '&' : '?';
-  return `${baseUrl}${separator}${queryParams}`;
 }
 
 function parseAddonIds(input: any): string[] {
@@ -90,13 +90,6 @@ function dashboardPathForAddon(addonCatalogId: string): string {
   return '/dashboard?tab=billing';
 }
 
-function planCheckoutUrls(returnUrl: string | undefined | null): { successUrl: string; cancelUrl: string } {
-  return resolvePlanCheckoutUrls(returnUrl, process.env, {
-    confirmedUrl: publicAppPath('/payment-confirmed'),
-    registerUrl: publicAppPath('/register'),
-  });
-}
-
 function isPlaywrightStripeMock(apiKey: string): boolean {
   return process.env.PLAYWRIGHT_TEST === 'true' && apiKey === 'sk_test_mock';
 }
@@ -115,11 +108,27 @@ function signedOutCheckoutLogin(req: Request): NextResponse {
   return NextResponse.redirect(publicAppPath(`/login?next=${encodeURIComponent(next)}`), 303);
 }
 
-function mockStripeCheckoutRedirect(tenantId: string, email?: string | null): NextResponse {
-  const response = NextResponse.redirect('https://checkout.stripe.com/c/pay/cs_test_mock', 303);
-  response.headers.set('x-checkout-tenant-id', tenantId);
+function embeddedCheckoutPageRedirect(req: Request, tenantId?: string, email?: string | null): NextResponse {
+  const path = checkoutContinuePath(req.url);
+  const response = NextResponse.redirect(publicAppPath(path), 303);
+  if (tenantId) response.headers.set('x-checkout-tenant-id', tenantId);
   if (email) response.headers.set('x-checkout-customer-email', email);
   return response;
+}
+
+function embeddedCheckoutJson(
+  req: Request,
+  session: Pick<Stripe.Checkout.Session, 'id' | 'client_secret'>,
+  afterSuccessPath: string,
+  extra?: Record<string, unknown>,
+): NextResponse {
+  return NextResponse.json(
+    {
+      ...buildEmbeddedCheckoutApiResponse(session, afterSuccessPath),
+      ...extra,
+    },
+    { headers: corsHeaders(req) },
+  );
 }
 
 function withCheckoutInvoicePresentation(
@@ -204,141 +213,10 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Stripe API key not configured on server' }, { status: 500, headers: corsHeaders(req) });
     }
 
-    const { searchParams } = new URL(req.url);
-    const returnUrl = searchParams.get('return_url') || searchParams.get('returnUrl');
-    const rawAddons = searchParams.get('addons') || searchParams.get('addonCatalogIds');
-    const customerEmail = auth.email || undefined;
     const tenantId = auth.tenantId;
-    const selectedAddonIds = parseAddonIds(rawAddons);
+    const customerEmail = auth.email || undefined;
 
-    const stripe = new Stripe(apiKey, {
-      apiVersion: '2023-10-16' as any,
-    });
-
-    const supabase = getSupabase();
-
-    // Fetch Foundation plan pricing from subscription_tiers
-    const { data: tiers, error: tierError } = await supabase
-      .from('subscription_tiers')
-      .select('id, name, monthly_price')
-      .in('id', ['foundation', 'base_tier'])
-      .eq('is_active', true);
-
-    const foundationTier = tiers?.find(t => t.id === 'foundation') || tiers?.find(t => t.id === 'base_tier');
-    if (tierError || !foundationTier || foundationTier.monthly_price == null) {
-      return NextResponse.json({ error: 'Pricing unavailable' }, { status: 503, headers: corsHeaders(req) });
-    }
-
-    const foundationUnitAmount = Math.round(Number(foundationTier.monthly_price) * 100);
-    const foundationName = `StyleFlo ${foundationTier.name || 'Foundation Plan'}`;
-
-    const priceData: Stripe.Checkout.SessionCreateParams.LineItem.PriceData = {
-      currency: 'gbp',
-      product_data: {
-        name: foundationName,
-        description: '24/7 AI Receptionist Automation with Web Chatbot, Knowledge Base & Modular Bolt-ons',
-        metadata: {
-          plan_tier: 'base_tier',
-          tier: 'base_tier',
-          type: 'subscription',
-        },
-      },
-      unit_amount: foundationUnitAmount,
-      recurring: {
-        interval: 'month',
-      },
-    };
-
-    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
-      {
-        price_data: priceData,
-        quantity: 1,
-      },
-    ];
-
-    // Query addon_catalog in Supabase to ensure prices are driven from /superadmin values
-    if (selectedAddonIds.length > 0) {
-      const { data: dbAddons, error: addonError } = await supabase
-        .from('addon_catalog')
-        .select('id, name, description, monthly_price_pence, category, is_active, is_sliding, stripe_price_id, stripe_product_id')
-        .in('id', selectedAddonIds);
-
-      if (addonError || !dbAddons) {
-        return NextResponse.json({ error: 'Pricing unavailable' }, { status: 503, headers: corsHeaders(req) });
-      }
-
-      const dbAddonMap = new Map(dbAddons.map(a => [a.id, a]));
-
-      for (const addonId of selectedAddonIds) {
-        const addon = dbAddonMap.get(addonId);
-        if (!addon) {
-          return NextResponse.json({ error: `Add-on not found in catalog: ${addonId}` }, { status: 400, headers: corsHeaders(req) });
-        }
-
-        if (!isAddonSellable(addon)) {
-          return NextResponse.json({ error: 'This add-on is not available' }, { status: 400, headers: corsHeaders(req) });
-        }
-
-        if (addon.category === 'voice_pack' || addon.category === 'sms_pack' || addon.id.startsWith('voice_pack') || addon.id.startsWith('sms_pack')) {
-          return NextResponse.json({ error: 'This pack can be bought from your dashboard after you sign up' }, { status: 400, headers: corsHeaders(req) });
-        }
-
-        const built = buildAddonCheckoutLineItem({
-          addon,
-          unitAmountPence: addon.monthly_price_pence,
-          description: buildCheckoutLineDescription(addon),
-          recurring: true,
-          metadata: {
-            addon_catalog_id: addon.id,
-            category: addon.category || '',
-            type: 'addon',
-          },
-        });
-        if (!built.ok) {
-          return NextResponse.json({ error: built.error }, { status: built.status, headers: corsHeaders(req) });
-        }
-        lineItems.push(built.lineItem);
-      }
-    }
-
-    const sessionMetadata: Record<string, string> = {
-      tenant_id: tenantId,
-      plan_tier: 'base_tier',
-      plan: 'foundation',
-    };
-    if (selectedAddonIds.length > 0) {
-      sessionMetadata.selected_addons = selectedAddonIds.join(',');
-    }
-
-    const { successUrl: targetSuccessUrl, cancelUrl: targetCancelUrl } = planCheckoutUrls(returnUrl);
-    const checkoutMissingUrlFallback = publicAppPath('/register?checkout_error=1');
-
-    const getSessionParams: Stripe.Checkout.SessionCreateParams = {
-      mode: 'subscription',
-      payment_method_types: ['card'],
-      customer_email: customerEmail || undefined,
-      line_items: lineItems,
-      subscription_data: {
-        metadata: sessionMetadata,
-      },
-      metadata: sessionMetadata,
-      success_url: appendQueryParams(targetSuccessUrl, 'checkout_status=success&session_id={CHECKOUT_SESSION_ID}'),
-      cancel_url: appendQueryParams(targetCancelUrl, 'checkout_status=cancelled'),
-    };
-    applyFoundationCheckoutTrial(getSessionParams);
-    withCheckoutInvoicePresentation(getSessionParams);
-    await prepareSubscriptionCheckoutCustomer(stripe, apiKey, supabase, getSessionParams, {
-      tenantId,
-      email: customerEmail,
-    });
-
-    if (isPlaywrightStripeMock(apiKey)) {
-      return mockStripeCheckoutRedirect(tenantId, customerEmail);
-    }
-
-    const session = await stripe.checkout.sessions.create(getSessionParams);
-
-    return NextResponse.redirect(session.url || checkoutMissingUrlFallback, 303);
+    return embeddedCheckoutPageRedirect(req, tenantId, customerEmail);
   } catch {
     console.error('[billing checkout] get failed');
     return NextResponse.json({ error: 'Failed to initiate checkout' }, { status: 500, headers: corsHeaders(req) });
@@ -526,8 +404,9 @@ export async function POST(req: Request) {
       const lineItem = lineBuild.lineItem;
 
       const defaultAppUrl = publicAppPath(dashboardPathForAddon(addonCatalogId));
-      const targetSuccessUrl = safePublicReturnUrl(returnUrl, defaultAppUrl);
-      const targetCancelUrl = safePublicReturnUrl(returnUrl, defaultAppUrl);
+      const afterSuccessPath = checkoutAfterSuccessPath(
+        safePublicReturnUrl(returnUrl, defaultAppUrl),
+      );
 
       const sessionMetadata = buildBoltOnCheckoutMetadata({
         tenantId,
@@ -549,9 +428,8 @@ export async function POST(req: Request) {
         customer_email: (!tenant?.stripe_customer_id && customerEmail) ? customerEmail : undefined,
         line_items: [lineItem],
         metadata: sessionMetadata,
-        success_url: appendQueryParams(targetSuccessUrl, `checkout_status=success&addon_id=${addonCatalogId}&session_id={CHECKOUT_SESSION_ID}`),
-        cancel_url: appendQueryParams(targetCancelUrl, `checkout_status=cancelled&addon_id=${addonCatalogId}`),
       };
+      applyEmbeddedCheckoutMode(sessionConfig, afterSuccessPath);
 
       if (!isOneOff) {
         sessionConfig.subscription_data = {
@@ -591,11 +469,8 @@ export async function POST(req: Request) {
 
       if (isPlaywrightStripeMock(apiKey)) {
         return NextResponse.json({
-          url: 'https://checkout.stripe.com/c/pay/cs_test_mock',
-          sessionId: 'cs_test_mock',
+          ...mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath),
           cataloguePricePence: finalPricePence,
-          success_url: sessionConfig.success_url,
-          cancel_url: sessionConfig.cancel_url,
           metadata: sessionConfig.metadata,
           subscription_data: sessionConfig.subscription_data,
           invoice_creation: sessionConfig.invoice_creation,
@@ -604,7 +479,7 @@ export async function POST(req: Request) {
       }
 
       const session = await stripe.checkout.sessions.create(sessionConfig);
-      return NextResponse.json({ url: session.url, sessionId: session.id }, { headers: corsHeaders(req) });
+      return embeddedCheckoutJson(req, session, afterSuccessPath);
     }
 
     // Mode 1: New subscription checkout
@@ -746,7 +621,7 @@ export async function POST(req: Request) {
         sessionMetadata.selected_addons = selectedAddonIds.join(',');
       }
 
-      const { successUrl: targetSuccessUrl, cancelUrl: targetCancelUrl } = planCheckoutUrls(returnUrl);
+      const afterSuccessPath = checkoutAfterSuccessPath(returnUrl);
 
       const sessionParams: Stripe.Checkout.SessionCreateParams = {
         mode: 'subscription',
@@ -757,10 +632,9 @@ export async function POST(req: Request) {
           metadata: sessionMetadata,
         },
         metadata: sessionMetadata,
-        success_url: appendQueryParams(targetSuccessUrl, 'checkout_status=success&session_id={CHECKOUT_SESSION_ID}'),
-        cancel_url: appendQueryParams(targetCancelUrl, 'checkout_status=cancelled'),
       };
       applyFoundationCheckoutTrial(sessionParams);
+      applyEmbeddedCheckoutMode(sessionParams, afterSuccessPath);
 
       const { data: billingTenant } = await supabase
         .from('tenants')
@@ -792,14 +666,11 @@ export async function POST(req: Request) {
       if (isPlaywrightStripeMock(apiKey)) {
         const trialDays = foundationCheckoutTrialPeriodDays();
         return NextResponse.json({
-          url: 'https://checkout.stripe.com/c/pay/cs_test_mock',
-          sessionId: 'cs_test_mock',
+          ...mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath),
           mode: 'subscription',
           amount_total: trialDays ? 0 : undefined,
           payment_method_collection: sessionParams.payment_method_collection,
           payment_method_options: sessionParams.payment_method_options,
-          success_url: sessionParams.success_url,
-          cancel_url: sessionParams.cancel_url,
           metadata: sessionParams.metadata,
           subscription_data: sessionParams.subscription_data,
           customer_email: sessionParams.customer_email ?? null,
@@ -809,7 +680,7 @@ export async function POST(req: Request) {
       }
 
       const session = await stripe.checkout.sessions.create(sessionParams);
-      return NextResponse.json({ url: session.url, sessionId: session.id }, { headers: corsHeaders(req) });
+      return embeddedCheckoutJson(req, session, afterSuccessPath);
     }
 
     return NextResponse.json({ error: 'Invalid request parameters' }, { status: 400, headers: corsHeaders(req) });

@@ -80,14 +80,16 @@ test.describe('STYL-177: Bolt-on and pack wording, legacy pack retirement, and s
 
   test('Signup checkout path rejects one-off packs and retired packs with HTTP 400', async ({ request }) => {
     // 1. Retired pack
-    const resRetired = await request.get('/api/billing/checkout?addons=sms_pack_500', {
+    const resRetired = await request.post('/api/billing/checkout', {
       headers: { Authorization: `Bearer ${normalUserSession.token}` },
+      data: { plan: 'foundation', addons: ['sms_pack_500'] },
     });
     expect(resRetired.status()).toBe(400);
 
     // 2. Active one-off voice pack on signup path
-    const resVoiceOneOff = await request.get('/api/billing/checkout?addons=voice_pack_20', {
+    const resVoiceOneOff = await request.post('/api/billing/checkout', {
       headers: { Authorization: `Bearer ${normalUserSession.token}` },
+      data: { plan: 'foundation', addons: ['voice_pack_20'] },
     });
     expect(resVoiceOneOff.status()).toBe(400);
     const jsonVoice = await resVoiceOneOff.json();
@@ -116,7 +118,8 @@ test.describe('STYL-177: Bolt-on and pack wording, legacy pack retirement, and s
     });
     expect(res.status()).toBe(200);
     const json = await res.json();
-    expect(json.url).toContain('https://checkout.stripe.com');
+    expect(json.clientSecret).toContain('cs_test_mock');
+    expect(json.embedded).toBe(true);
   });
 
   test('/api/superadmin/addon-catalog authorization: unauthenticated 401, normal user 403, superadmin 200', async ({ request }) => {

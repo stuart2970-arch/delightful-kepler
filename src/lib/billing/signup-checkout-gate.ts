@@ -3,6 +3,8 @@
  * (14-day card-up-front trial) before using the dashboard.
  */
 
+import { BILLING_CHECKOUT_PAGE_PATH } from '@/lib/auth/safe-redirect'
+
 export const PENDING_FOUNDATION_CHECKOUT_STATUSES = new Set([
   'incomplete',
   'pending_checkout',
@@ -120,7 +122,7 @@ export function buildSignupCheckoutPath(options?: {
   if (typeof returnUrl === 'string' && returnUrl.trim()) {
     params.set('return_url', returnUrl.trim())
   }
-  return `/api/billing/checkout?${params.toString()}`
+  return `${BILLING_CHECKOUT_PAGE_PATH}?${params.toString()}`
 }
 
 export function resolvePostSignupCheckoutNext(metadata: Record<string, unknown> | null | undefined): string {

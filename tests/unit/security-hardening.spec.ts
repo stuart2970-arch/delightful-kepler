@@ -33,7 +33,7 @@ test.describe('checkout redirect and price allow-list', () => {
     const path = checkoutContinuePath(
       'http://localhost:3001/api/billing/checkout?plan=foundation&tenant_id=other-tenant&customerEmail=person@example.com&return_url=/payment-confirmed',
     );
-    expect(path.startsWith('/api/billing/checkout?')).toBe(true);
+    expect(path.startsWith('/billing/checkout?')).toBe(true);
     expect(path).toContain('plan=foundation');
     expect(path).toContain('return_url=%2Fpayment-confirmed');
     expect(path).not.toContain('tenant_id');

@@ -50,7 +50,7 @@ test.describe('sf_path and login next', () => {
   })
 
   test('login code continuation keeps a safe checkout next and drops an off-site next', () => {
-    const checkout = '/api/billing/checkout?plan=foundation'
+    const checkout = '/billing/checkout?plan=foundation'
     const kept = loginAuthContinuationPath(`?code=abc&next=${encodeURIComponent(checkout)}`)
     expect(kept?.startsWith('/auth/callback?')).toBe(true)
     expect(kept).toContain('code=abc')
@@ -80,9 +80,9 @@ test.describe('sf_path and login next', () => {
       requestedNext: '/\\evil.example',
       type: 'signup',
       userMetadata: { selected_plan: 'foundation' },
-    })).toContain('/api/billing/checkout')
+    })).toContain('/billing/checkout')
 
-    const checkout = '/api/billing/checkout?plan=foundation&return_url=%2Fpayment-confirmed'
+    const checkout = '/billing/checkout?plan=foundation&return_url=%2Fpayment-confirmed'
     expect(resolveAuthCallbackNext({
       requestedNext: checkout,
       type: 'signup',
@@ -98,7 +98,7 @@ test.describe('embed email links stay on the WordPress shell', () => {
       'https://styleflo.ai/app/?sf_path=%2Flogin',
     )
     const confirm = buildEmailSignupRedirectUrl(
-      '/api/billing/checkout?plan=foundation&return_url=%2Fpayment-confirmed',
+      '/billing/checkout?plan=foundation&return_url=%2Fpayment-confirmed',
       parentEnv,
     )
     expect(confirm.startsWith('https://styleflo.ai/app/?')).toBe(true)
@@ -107,7 +107,7 @@ test.describe('embed email links stay on the WordPress shell', () => {
 
     const tokenHash = buildTokenHashConfirmUrl(
       'signup',
-      '/api/billing/checkout?plan=foundation',
+      '/billing/checkout?plan=foundation',
       parentEnv,
     )
     expect(tokenHash.startsWith('https://styleflo.ai/app/?')).toBe(true)

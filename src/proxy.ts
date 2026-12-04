@@ -316,6 +316,7 @@ export async function proxy(request: NextRequest) {
 
   const foundationCheckoutBypass =
     pathname.startsWith('/api/billing') ||
+    pathname.startsWith('/billing/') ||
     pathname.startsWith('/auth/') ||
     pathname === '/payment-confirmed' ||
     pathname === '/register';

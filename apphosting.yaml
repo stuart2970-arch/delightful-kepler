@@ -266,6 +266,12 @@ env:
   # console entries for STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET (pointing at
   # the *_PREPROD secrets) must be removed in the same go-live, or these two
   # bindings are ignored.
+  - variable: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+    secret: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY_LIVE
+    availability:
+      - BUILD
+      - RUNTIME
+
   - variable: STRIPE_SECRET_KEY
     secret: STRIPE_SECRET_KEY_LIVE
     availability:
