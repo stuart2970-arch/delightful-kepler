@@ -110,8 +110,14 @@ test.describe('STYL-226: public app origin helper', () => {
     );
     expect(publicAppPath('/register', { NODE_ENV: 'production' })).toBe('https://app.styleflo.ai/register');
     const checkoutSrc = codeWithoutComments(readFileSync(join(root, 'src/app/api/billing/checkout/route.ts'), 'utf8'));
+    const embeddedSrc = codeWithoutComments(
+      readFileSync(join(root, 'src/lib/billing/embedded-checkout.ts'), 'utf8'),
+    );
     expect(checkoutSrc).toContain("publicAppPath('/dashboard");
-    expect(checkoutSrc).toContain("publicAppPath('/register')");
+    expect(checkoutSrc).toContain('applyEmbeddedCheckoutMode');
+    expect(embeddedSrc).toContain("publicAppPath('/billing/return'");
+    expect(embeddedSrc).toContain("publicAppPath('/payment-confirmed'");
+    expect(embeddedSrc).toContain("publicAppPath('/register'");
     expect(checkoutSrc).not.toContain("publicAppPath('/app')");
     expect(checkoutSrc).not.toContain("publicAppPath('/#pricing')");
   });
