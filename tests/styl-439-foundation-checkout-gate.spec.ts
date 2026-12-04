@@ -77,9 +77,10 @@ test.describe('STYL-439 Foundation checkout gate and 14-day trial', () => {
       email,
     })
     await page.getByRole('button', { name: /Continue to Checkout/i }).click()
-    await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 20000 })
+    await expect(page).toHaveURL(/\/billing\/checkout/, { timeout: 20000 })
     await expect.poll(() => checkoutBody).not.toBeNull()
-    expect(checkoutBody?.url).toContain('checkout.stripe.com')
+    expect(checkoutBody?.clientSecret).toContain('cs_test_mock')
+    expect(checkoutBody?.embedded).toBe(true)
     expect(checkoutBody?.mode).toBe('subscription')
     expect(checkoutBody?.subscription_data?.trial_period_days).toBe(14)
     expect(checkoutBody?.amount_total).toBe(0)
@@ -114,11 +115,11 @@ test.describe('STYL-439 Foundation checkout gate and 14-day trial', () => {
       await page.locator('input[type="email"]').fill(owner.email)
       await page.locator('input[type="password"]').fill(PASSWORD)
       await page.locator('form button[type="submit"]').click()
-      await expect(page).toHaveURL(/checkout\.stripe\.com|\/api\/billing\/checkout/, { timeout: 20000 })
+      await expect(page).toHaveURL(/\/billing\/checkout/, { timeout: 20000 })
       expect(page.url()).not.toMatch(/\/dashboard(\?|$)/)
 
       await page.goto('/dashboard')
-      await expect(page).toHaveURL(/checkout\.stripe\.com|\/api\/billing\/checkout/, { timeout: 20000 })
+      await expect(page).toHaveURL(/\/billing\/checkout/, { timeout: 20000 })
       expect(page.url()).not.toMatch(/\/dashboard(\?|$)/)
     } finally {
       await owner.cleanup()
@@ -258,10 +259,10 @@ test.describe('STYL-439 Foundation checkout gate and 14-day trial', () => {
     await page.getByRole('button', { name: /1-Click with Google/i }).click({ force: true })
     await expect.poll(() => captured, { timeout: 15000 }).not.toBe('')
     let decoded = captured
-    for (let i = 0; i < 5 && !decoded.includes('/api/billing/checkout'); i += 1) {
+    for (let i = 0; i < 5 && !decoded.includes('/billing/checkout'); i += 1) {
       decoded = decodeURIComponent(decoded)
     }
-    expect(decoded).toContain('/api/billing/checkout')
+    expect(decoded).toContain('/billing/checkout')
     await page.unroute('**/*')
   })
 })

@@ -374,7 +374,8 @@ test.describe('STYL-413 Subscribe to Foundation', () => {
     });
     expect(checkout.status()).toBe(200);
     const checkoutBody = await checkout.json();
-    expect(checkoutBody.url).toContain('checkout.stripe.com');
+    expect(checkoutBody.clientSecret).toContain('cs_test_mock');
+    expect(checkoutBody.embedded).toBe(true);
     expect(checkoutBody.metadata?.tenant_id).toBe(GLOBEX);
     expect(checkoutBody.metadata?.plan).toBe('foundation');
     expect(checkoutBody.subscription_data?.metadata?.plan).toBe('foundation');

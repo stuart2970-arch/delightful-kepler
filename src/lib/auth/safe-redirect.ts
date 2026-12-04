@@ -18,6 +18,8 @@ export function isSafeRelativeAppPath(value: string | null | undefined): value i
   return true
 }
 
+export const BILLING_CHECKOUT_PAGE_PATH = '/billing/checkout'
+
 const CHECKOUT_CONTINUE_DROPPED = new Set([
   'tenant_id',
   'tenantId',
@@ -38,7 +40,7 @@ export function checkoutContinuePath(requestUrl: string): string {
   try {
     url = new URL(requestUrl)
   } catch {
-    return '/api/billing/checkout'
+    return BILLING_CHECKOUT_PAGE_PATH
   }
   const params = new URLSearchParams()
   url.searchParams.forEach((value, key) => {
@@ -49,6 +51,6 @@ export function checkoutContinuePath(requestUrl: string): string {
     params.append(key, value)
   })
   const qs = params.toString()
-  const path = `/api/billing/checkout${qs ? `?${qs}` : ''}`
-  return isSafeRelativeAppPath(path) ? path : '/api/billing/checkout'
+  const path = `${BILLING_CHECKOUT_PAGE_PATH}${qs ? `?${qs}` : ''}`
+  return isSafeRelativeAppPath(path) ? path : BILLING_CHECKOUT_PAGE_PATH
 }

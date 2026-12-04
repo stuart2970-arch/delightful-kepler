@@ -25,7 +25,7 @@ test.describe('Checkout GET session binding, price allow-list, and security head
     expect(location).toContain('/login?next=');
     expect(location).not.toContain('stripe.com');
     const next = decodeURIComponent(new URL(location).searchParams.get('next') || '');
-    expect(next.startsWith('/api/billing/checkout')).toBe(true);
+    expect(next.startsWith('/billing/checkout')).toBe(true);
     expect(next).toContain('plan=foundation');
     expect(next).not.toContain('tenant_id');
     expect(next).not.toContain('customerEmail');
@@ -42,15 +42,17 @@ test.describe('Checkout GET session binding, price allow-list, and security head
     );
     expect(res.status()).toBe(303);
     const location = res.headers().location || '';
-    expect(location).toContain('checkout.stripe.com');
+    expect(location).toContain('/billing/checkout');
+    expect(location).not.toContain('checkout.stripe.com');
     expect(res.headers()['x-checkout-tenant-id']).toBe(ACME);
     expect(res.headers()['x-checkout-customer-email']).toBe(owner.user.email);
     expect(res.headers()['x-checkout-customer-email']).not.toBe('other-person@example.com');
   });
 
-  test('signed-in GET rejects an unknown add-on', async ({ request }) => {
-    const res = await request.get('/api/billing/checkout?plan=foundation&addons=not_a_real_addon', {
+  test('signed-in POST rejects an unknown add-on on foundation checkout', async ({ request }) => {
+    const res = await request.post('/api/billing/checkout', {
       headers: { Authorization: `Bearer ${owner.token}` },
+      data: { plan: 'foundation', addons: ['not_a_real_addon'] },
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
@@ -116,7 +118,8 @@ test.describe('Checkout GET session binding, price allow-list, and security head
     expect(body.metadata?.tenant_id).toBe(ACME);
     expect(body.customer_email).toBe(owner.user.email);
     expect(body.customer_email).not.toBe('other-person@example.com');
-    expect(body.url).toContain('stripe.com');
+    expect(body.clientSecret).toContain('cs_test_mock');
+    expect(body.embedded).toBe(true);
   });
 
   test('security headers are on the app and turnstile framing is unchanged', async ({ request }) => {
