@@ -10,6 +10,7 @@ import {
   STYLEFLO_OAUTH_DONE,
   isAllowedEmbedParentOrigin,
 } from '@/lib/env/embed-context';
+import { hasLoginAuthContinuation } from '@/lib/auth/login-continuation';
 
 export default function EmbedBootstrap() {
   useEffect(() => {
@@ -20,16 +21,20 @@ export default function EmbedBootstrap() {
 
     const teardownHello = installEmbedHelloListener();
 
-    const sfTarget = resolveSfPathRedirect(params);
-    if (sfTarget) {
-      const target = new URL(sfTarget, window.location.origin);
-      const desired = normalizedAppPathSearch(target.pathname, target.search);
-      const current = normalizedAppPathSearch(
-        window.location.pathname,
-        window.location.search,
-      );
-      if (desired !== current) {
-        window.location.replace(desired);
+    // Email `code` / `token_hash` links navigate once from the login page.
+    // Applying sf_path here as well races that navigation.
+    if (!hasLoginAuthContinuation(params)) {
+      const sfTarget = resolveSfPathRedirect(params);
+      if (sfTarget) {
+        const target = new URL(sfTarget, window.location.origin);
+        const desired = normalizedAppPathSearch(target.pathname, target.search);
+        const current = normalizedAppPathSearch(
+          window.location.pathname,
+          window.location.search,
+        );
+        if (desired !== current) {
+          window.location.replace(desired);
+        }
       }
     }
 

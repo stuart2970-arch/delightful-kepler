@@ -9,6 +9,7 @@ import {
   resolveSupabaseAuthCookieOptions,
 } from '@/lib/auth/supabase-ssr-cookies';
 import { publicAppPath } from '@/lib/env/public-app-url';
+import { resolveSafeSfPathRedirect } from '@/lib/env/sf-path';
 import {
   resolvePostSignupCheckoutNext,
   tenantRequiresFoundationCheckout,
@@ -364,6 +365,14 @@ export async function proxy(request: NextRequest) {
   };
 
   if (request.nextUrl.pathname === '/') {
+    const sfTarget = resolveSafeSfPathRedirect(request.nextUrl.searchParams);
+    if (sfTarget) {
+      const destination = request.nextUrl.clone();
+      const target = new URL(sfTarget, request.nextUrl.origin);
+      destination.pathname = target.pathname;
+      destination.search = target.search;
+      return redirectWithCookies(destination);
+    }
     if (request.nextUrl.searchParams.get('mode') === 'register') {
       const registerUrl = request.nextUrl.clone();
       registerUrl.pathname = '/register';

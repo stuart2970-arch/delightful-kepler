@@ -5,6 +5,7 @@ import {
   isEmailConfirmOtpType,
   resolveAuthCallbackNext,
 } from '@/lib/auth/email-confirmation-redirect'
+import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect'
 import { publicAppPath } from '@/lib/env/public-app-url'
 
 const EXPIRED_LINK_COPY =
@@ -89,7 +90,7 @@ export async function GET(request: Request) {
     })
 
     console.log(`[Auth Callback] Verified token_hash (${type}). Redirecting to ${next}...`)
-    const destination = next.startsWith('/') ? publicAppPath(next) : publicAppPath('/dashboard')
+    const destination = isSafeRelativeAppPath(next) ? publicAppPath(next) : publicAppPath('/dashboard')
     return NextResponse.redirect(destination)
   }
 
@@ -105,7 +106,7 @@ export async function GET(request: Request) {
         userMetadata: user?.user_metadata as Record<string, unknown> | undefined,
       })
       console.log(`[Auth Callback] Exchanged code for session. Redirecting to ${next}...`)
-      const destination = next.startsWith('/') ? publicAppPath(next) : publicAppPath('/dashboard')
+      const destination = isSafeRelativeAppPath(next) ? publicAppPath(next) : publicAppPath('/dashboard')
       return NextResponse.redirect(destination)
     }
     console.error('[Auth Callback] Code exchange error:', error.message)

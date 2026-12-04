@@ -74,6 +74,20 @@ env:
       - BUILD
       - RUNTIME
 
+  # Email and Stripe returns use the WordPress /app shell (?sf_path=), not a
+  # path on NEXT_PUBLIC_APP_URL. Production App Hosting reads this file only.
+  - variable: NEXT_PUBLIC_EMBED_EMAIL_VIA_PARENT
+    value: "true"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  - variable: NEXT_PUBLIC_EMBED_PARENT_URL
+    value: "https://styleflo.ai"
+    availability:
+      - BUILD
+      - RUNTIME
+
   - variable: NEXT_PUBLIC_SITE_URL
     value: https://staging.styleflo.ai
     availability:

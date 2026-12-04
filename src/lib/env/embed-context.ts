@@ -2,6 +2,7 @@
 
 import { getPublicAppOrigin, publicAppPath } from './public-app-url';
 import { resolveEmbedParentOrigins, embedParentAppEntryUrl } from './embed-parent';
+import { resolveSafeSfPathRedirect } from './sf-path';
 
 export const STYLEFLO_EMBED_STORAGE_KEY = 'styleflo_embed_mode';
 export const STYLEFLO_EMBED_VALUE = 'styleflo';
@@ -125,16 +126,7 @@ export function appOriginForPostMessage(): string {
 }
 
 export function resolveSfPathRedirect(searchParams: URLSearchParams): string | null {
-  const sfPath = searchParams.get('sf_path');
-  if (!sfPath || !sfPath.startsWith('/') || sfPath.startsWith('//')) return null;
-  const parsed = new URL(sfPath, 'http://embed.local');
-  const merged = new URLSearchParams(parsed.search);
-  searchParams.forEach((value, key) => {
-    if (key === 'sf_path' || key === 'embed') return;
-    if (!merged.has(key)) merged.set(key, value);
-  });
-  const query = merged.toString();
-  return query ? `${parsed.pathname}?${query}` : parsed.pathname;
+  return resolveSafeSfPathRedirect(searchParams);
 }
 
 /** Normalised in-app path + search for sf_path redirect comparisons (no origin). */
