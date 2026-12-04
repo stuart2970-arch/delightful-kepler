@@ -4,31 +4,35 @@ This is a Next.js web application built with Supabase and Gemini, offering an em
 
 ## Getting Started
 
-Local development uses the **local Supabase CLI stack** and mock third-party keys by default (STYL-210). Live database credentials and live Mailgun / Twilio / Stripe / Vapi / Gemini keys must never be used on a developer machine.
+Local development defaults to the **staging Supabase** project (`lriugykhrfnnouexqqhm`) and **Stripe sandbox** test keys (STYL-436; this supersedes the STYL-210 local-CLI default). Live database credentials and live Mailgun / Twilio / Stripe / Vapi / Gemini keys must never be used on a developer machine. Local runs share staging data: use test tenants only, never real customer data.
 
 1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+    ```bash
+    npm install
+    ```
 
-2. **Start local Supabase and write safe env files**:
-   ```bash
-   npx supabase start
-   npm run env:local
-   ```
-   This writes `.env.local` and `.env.test` pointing at `http://127.0.0.1:54321` with mock API keys. See `.env.example` for every variable name (no values).
+2. **Write a staging `.env.local`** (values from `.env.staging.local`, never committed):
+    ```bash
+    npm run env:local
+    ```
+    See `.env.example` for every variable name (no values). Playwright and CI stay on the local CLI stack:
+    ```bash
+    npx supabase start
+    npm run env:local -- --local
+    ```
+    That opt-in profile writes `.env.local` and `.env.test` pointing at `http://127.0.0.1:54321` with mock API keys.
 
-3. **Reset / reseed the database** (local or staging — never live):
-   ```bash
-   npm run db:reset
-   ```
-   Refuses the live project ref. Seed data is synthetic only (no real customer data). Staging project details, auth/SMTP checklist, keep-alive, and migration repair notes: **[docs/staging.md](docs/staging.md)**.
+3. **Reset / reseed the database** (local CLI or staging — never live):
+    ```bash
+    npm run db:reset
+    ```
+    Refuses the live project ref. Seed data is synthetic only (no real customer data). Staging project details, auth/SMTP checklist, keep-alive, and migration repair notes: **[docs/staging.md](docs/staging.md)**.
 
 4. **Run the development server**:
-   ```bash
-   npm run dev
-   ```
-   `npm run dev` refuses to start if `.env.local` still points at the live Supabase project.
+    ```bash
+    npm run dev
+    ```
+    `npm run dev`, `npm run dev:next`, and `npm run test:server` refuse to start in development if they see live Stripe keys (`sk_live_` / `rk_live_`) or the production Supabase project (`tkoasyjvrgaglofpzduq`). Production App Hosting (`NODE_ENV=production`, `apphosting.yaml` only) is not gated. The Drive note `testing_environment_investigation_and_skill.md` is superseded by this README, `docs/staging.md`, and `.agents/skills/local-testing-environment/SKILL.md`.
 
 5. **Build the production application and widget script**:
    ```bash
@@ -64,7 +68,7 @@ Committed environment config lives under `.cursor/`:
 | `.cursor/environment.json` | Docker-in-Docker base image, `install` warms npm + Playwright + Supabase images, `start` runs `sudo service docker start` |
 | `.cursor/Dockerfile` | Docker CE (fuse-overlayfs), Node 22, `ubuntu` user in `docker` group |
 | `.cursor/agent-install.sh` | Idempotent install: `npm ci`, Playwright Chromium, `supabase@3.2.0 start` then `stop` to pre-pull images |
-| `scripts/agent-supabase-up.sh` | Per-agent boot: retry `supabase start`, local-only `db reset`, `npm run env:local` |
+| `scripts/agent-supabase-up.sh` | Per-agent boot: retry `supabase start`, local-only `db reset`, `npm run env:local -- --local` |
 
 **Agent workflow**
 
@@ -4974,3 +4978,20 @@ Highlighted adjustments in the modal:
 * **User**: PR into `staging` only: bind `VAPI_CALL_DELETE_SWEEP_SECRET` and `VAPI_WEBHOOK_HEALTH_SECRET` at RUNTIME in production `apphosting.yaml` for delightful-kepler-1 / styleflo-ai (staging already has them in `apphosting.staging.yaml`).
 * **Changes**: Two name-only Secret Manager env entries in `apphosting.yaml` beside other Vapi RUNTIME secrets; no secret values in repo.
 * **Verify**: `npm run check:apphosting-yaml`.
+
+### Session (STYL-436 — local-dev guard vs live Stripe / prod Supabase — 3 Dec 2026)
+* **User / Jira**: STYL-436 — staging + Stripe sandbox by default for local runs; hard guard against live Stripe keys and prod Supabase `tkoasyjvrgaglofpzduq`. Must not affect production App Hosting (`apphosting.yaml` only). PR into `staging`.
+* **Changes**: Shared `src/lib/env/dev-safety.ts` used by `scripts/dev.mjs` (`--check-only`) and `src/instrumentation.ts`. `npm run env:local` writes staging `.env.local` from `.env.staging.local`; `--local` keeps CLI + mocks. Playwright/CI use `--local`. Drive note `testing_environment_investigation_and_skill.md` marked superseded in-repo (Drive write not granted).
+* **Verify**: Playwright `tests/unit/styl-436-dev-safety.spec.ts` and `tests/styl-436-dev-safety-scripts.spec.ts`.
+
+### Session (STYL-438 — business lead emails gated — 3 Dec 2026)
+* **User**: Jira STYL-438 — stop sending company transcript emails on every call/chat; only intent (refusal + contact), external booking handoff, or call-back (phone required); suppress on successful Google/Microsoft dashboard booking; walk-in-only gets call-back only; one email per conversation; fix transcript showing twice in voice emails.
+* **Changes**: `src/lib/lead-notification/*` policy + `maybeSendBusinessLeadEmail`; `conversations.configuration_json` migration; callers in chat, voice end-of-call, SMS, OpenClaw; prompt tags `[LEAD_INTENT]`, `[LEAD_HANDOFF]`, `[LEAD_CALLBACK]`; subject variants; `dashboard_calendar_booked` flag on successful `bookMeeting`.
+* **Follow-up (same PR #176)**: `stripCustomerFacingTags` shared in widget stream + web voice transcripts, chat stream persistence, dashboard preview; `tests/unit/strip-customer-facing-tags.spec.ts`; rebuilt `public/widget.js` / `embed.js`.
+* **Verify**: Playwright `tests/styl-438-lead-notification-gates.spec.ts` (14 passed) on local Supabase. PR targets `staging`.
+
+### Session (STYL-439 pending_checkout + 14-day Foundation trial — 3 Dec 2026)
+* **User / Stuart**: Implement STYL-439 (regression of STYL-421). New owner tenants were created as `subscription_status='active'` / `is_active=true` on production, so the checkout gate never fired. Include a basic 14-day card-up-front Foundation trial. Branch from staging, PR into staging. Stripe test mode / mocks only. No live DB, no `--no-verify`.
+* **Changes**: Migration `20261203221500_styl439_pending_checkout_tenant_defaults.sql` creates owner tenants as `pending_checkout` with `is_active=false` (no backfill). Stripe Checkout Foundation sessions use `subscription_data.trial_period_days` (default 14) and `payment_method_collection=always`. Webhook `checkout.session.completed` and `customer.subscription.created` move the tenant to `trialing`/`active` and store `trial_ends_at`. Register shows an error and retry instead of falling back to `/dashboard`. Proxy gates email-confirm sign-in and Google sign-in.
+* **Verify**: Playwright `tests/styl-439-foundation-checkout-gate.spec.ts`, `tests/unit/styl-439-signup-checkout-trial.spec.ts`, `tests/unit/styl-420-421-signup-auth.spec.ts` (32 passed) plus related webhook specs (121 passed) on local Supabase. Stripe mocked (`sk_test_mock`). PR targets `staging`.
+* **Follow-up (same PR)**: Auth callback, proxy checkout redirect, and `getPublicAppOrigin` never emit `0.0.0.0` / production localhost. Confirm-email links use `NEXT_PUBLIC_APP_URL` / `SITE_URL` / `APP_URL`. `tests/unit/styl-439-public-callback-origin.spec.ts`.

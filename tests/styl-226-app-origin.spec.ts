@@ -20,6 +20,7 @@ test.describe('STYL-226: public app origin helper', () => {
   const sourceFiles = [
     'src/app/login/page.tsx',
     'src/app/register/page.tsx',
+    'src/app/auth/callback/route.ts',
     'src/app/api/auth/magic-link/route.ts',
     'src/app/api/billing/checkout/route.ts',
     'src/components/AddOnUpsellModal.tsx',

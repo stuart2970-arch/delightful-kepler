@@ -87,7 +87,7 @@ if ! npx "supabase@${SUPABASE_CLI_VERSION}" db reset --yes; then
   exit 1
 fi
 
-npm run env:local
+npm run env:local -- --local
 refuse_remote_env .env.test
 
 log "Supabase ready in ${SECONDS}s; env written to .env.local and .env.test (keys not printed)"

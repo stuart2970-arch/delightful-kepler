@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { streamText, generateText } from 'ai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { getAvailabilityData, bookMeeting } from '@/app/api/chat/stream/calendar';
+import { bookingResultKind, getAvailabilityData, bookMeeting } from '@/app/api/chat/stream/calendar';
+import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
+import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
 import { calendarFallbackMessage, directAvailabilitySpeech } from '@/lib/calendar/fallback-message';
 import { splitAtToolTag } from '@/lib/calendar/tool-tags';
 import { containsInternalText, CUSTOMER_UNFINISHED_REPLY, sanitiseForTranscript } from '@/lib/chat/customer-output-guard';
@@ -395,6 +397,7 @@ Opening hours: ${formatOpeningHoursForPrompt(normaliseOpeningHours(tenantRes?.ge
 
 ${bookingMode === 'walk_in_only' ? 'We DO NOT accept appointments. We are walk-ins only. If the caller asks to book, politely inform them they can walk in at any time.' : ''}
 ${bookingMode === 'external_platform' ? `We use an external booking platform. If the caller asks to book, direct them to ${bookingUrl}` : ''}
+${businessLeadNotificationPromptRules(bookingMode, bookingUrl)}
 ${schedulingRules}
 
 BUSINESS KNOWLEDGE:
@@ -653,7 +656,24 @@ ${globalDisclaimer}`;
               toolResult = `Failed to process calendar request: ${toolErr?.message || 'Tool error'}`;
             }
 
-            const isBookingSuccess = bookMatch && (toolResult.toLowerCase().includes('confirmed') || toolResult.toLowerCase().includes('success'));
+            const isBookingSuccess = bookMatch && bookingResultKind(toolResult) === 'booked';
+            if (isBookingSuccess && voiceConversation?.id) {
+              const { data: integrations } = await supabaseAdmin
+                .from('tenant_integrations')
+                .select('provider, refresh_token')
+                .eq('tenant_id', tenantId);
+              const hasConnectedCalendar = (integrations || []).some(
+                (row) =>
+                  (row.provider === 'google_calendar' || row.provider === 'microsoft_calendar')
+                  && Boolean(row.refresh_token),
+              );
+              if (
+                hasConnectedCalendar
+                && (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar')
+              ) {
+                await markDashboardCalendarBooked(supabaseAdmin, voiceConversation.id);
+              }
+            }
             const directSpeech = toolFailed
               ? calendarFallbackMessage('unreachable', bookingUrl)
               : directAvailabilitySpeech(availabilityOutcome, toolResult);
@@ -692,7 +712,7 @@ ${globalDisclaimer}`;
                 let pass2Leak = false;
                 for await (const textDelta of pass2Result.textStream) {
                   if (pass2Leak) continue;
-                  const cleanDelta = textDelta.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LOOKUP_APPOINTMENTS):?[^\]]*\]/gi, '');
+                  const cleanDelta = textDelta.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LEAD_INTENT|LEAD_HANDOFF|LEAD_CALLBACK|LOOKUP_APPOINTMENTS):?[^\]]*\]/gi, '');
                   if (!cleanDelta) continue;
                   if (containsInternalText(pass2SpokenText + cleanDelta)) {
                     pass2Leak = true;

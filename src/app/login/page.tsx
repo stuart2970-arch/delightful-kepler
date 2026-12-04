@@ -163,9 +163,19 @@ export default function LoginPage() {
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
     const errorParam = urlParams.get('error_description') || urlParams.get('error');
+    const expiredLinkCopy =
+      'This confirmation link is invalid or has expired. Please request a new email.';
+    const humaniseAuthError = (raw: string) => {
+      const decoded = decodeURIComponent(raw);
+      const expired =
+        /otp_expired/i.test(decoded) ||
+        /email link is invalid/i.test(decoded) ||
+        (/invalid/i.test(decoded) && /expired/i.test(decoded));
+      return expired ? expiredLinkCopy : decoded;
+    };
 
     if (errorParam) {
-      setError(decodeURIComponent(errorParam));
+      setError(humaniseAuthError(errorParam));
       const cleanUrl = window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
     } else if (code) {
@@ -203,9 +213,12 @@ export default function LoginPage() {
     const arrivedFromEmail = Boolean(accessToken) || hashParams.get('type') === 'magiclink' || hashParams.get('type') === 'signup';
 
     if (window.location.hash) {
-      const hashError = hashParams.get('error_description') || hashParams.get('error');
+      const hashError =
+        hashParams.get('error_description') ||
+        hashParams.get('error_code') ||
+        hashParams.get('error');
       if (hashError) {
-        setError(decodeURIComponent(hashError));
+        setError(humaniseAuthError(hashError));
       } else if (arrivedFromEmail) {
         setSuccessMessage("Email verified! Redirecting to your dashboard...");
       }

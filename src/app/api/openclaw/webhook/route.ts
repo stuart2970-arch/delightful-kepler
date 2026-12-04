@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { generateText, embed } from 'ai';
 import { google } from '@ai-sdk/google';
-import { sendConsolidatedLeadEmail } from '@/lib/lead-notifier';
+import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
+import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
+import { stripLeadTags } from '@/lib/lead-notification/tags';
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -139,6 +141,9 @@ export async function POST(request: NextRequest) {
       : '';
 
     // 5. Invoke Gemini LLM with strict compliance rules
+    const tenantBookingMode = (chatbot.tenant as { booking_mode?: string } | null)?.booking_mode || 'single_calendar'
+    const tenantBookingUrl = (chatbot.tenant as { booking_url?: string } | null)?.booking_url || ''
+
     const systemInstruction = `
 You are the official AI Assistant for ${chatbot.name || 'our business'}.
 You are speaking on a chat client (${channelType}). You assist clients with scheduling appointments, checking staff and service availability, answering service questions, and managing bookings.
@@ -151,6 +156,7 @@ CRITICAL INSTRUCTIONS:
 2. Keep formatting plain. DO NOT use markdown, bold text (no asterisks), bullet points, or special formatting. It will crash the messaging client WebSockets.
 3. If you do not know the answer, state that you cannot locate that information.
 4. If the user wants to book, direct them politely to their scheduling options.
+${businessLeadNotificationPromptRules(tenantBookingMode, tenantBookingUrl)}
 `;
 
     const { text: aiResponse } = await generateText({
@@ -159,8 +165,21 @@ CRITICAL INSTRUCTIONS:
       prompt: `Conversation History:\n${historyPrompt}\n\nCustomer Message: ${messageText}`
     });
 
+    try {
+      await maybeSendBusinessLeadEmail({
+        tenantId,
+        chatbotId,
+        conversationId: conversation.id,
+        channelType: 'openclaw',
+        assistantText: aiResponse,
+        userText: messageText,
+      });
+    } catch (leadErr) {
+      console.error('[OpenClaw Webhook] Lead notification error:', leadErr);
+    }
+
     // Strip markdown characters (*, #, `, _, -) to preserve raw text messaging client compatibility
-    const cleanAiResponse = aiResponse.replace(/[*#`_-]/g, '').trim();
+    const cleanAiResponse = stripLeadTags(aiResponse.replace(/[*#`_-]/g, '').trim());
 
     // Log the Assistant's Outbound Message to DB
     await supabaseAdmin.from('messages').insert({
@@ -169,23 +188,6 @@ CRITICAL INSTRUCTIONS:
       sender_type: 'bot',
       text_content: cleanAiResponse
     });
-
-    // Check if customer provided email/phone contact details and send consolidated notification
-    const emailMatch = messageText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/i);
-    const phoneMatch = messageText.match(/(?:(?:\+|00)\d{1,3}[\s-]*)?(?:0|\(\d+\))?[\s-]*\d{3,4}[\s-]*\d{3,4,5}/);
-    if (emailMatch || phoneMatch) {
-      try {
-        await sendConsolidatedLeadEmail({
-          tenantId,
-          chatbotId,
-          conversationId: conversation.id,
-          newContactInfo: messageText,
-          channelType: 'openclaw',
-        });
-      } catch (leadErr) {
-        console.error('[OpenClaw Webhook] Lead notification error:', leadErr);
-      }
-    }
 
     // 6. Return response to OpenClaw Gateway as simple plain text JSON
     return NextResponse.json({ reply: cleanAiResponse }, { status: 200 });

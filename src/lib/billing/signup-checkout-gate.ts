@@ -1,5 +1,6 @@
 /**
- * STYL-421: Unpaid email sign-ups must complete Foundation checkout before using the dashboard.
+ * STYL-421 / STYL-439: Unpaid email sign-ups must complete Foundation checkout
+ * (14-day card-up-front trial) before using the dashboard.
  */
 
 export const PENDING_FOUNDATION_CHECKOUT_STATUSES = new Set([
@@ -18,6 +19,61 @@ export function foundationSignupTrialDays(): number {
 
 export function signupAllowsBoltOnsAtCheckout(): boolean {
   return foundationSignupTrialDays() === 0
+}
+
+/** Stripe Checkout trial length, or undefined when the tenant is charged today. */
+export function foundationCheckoutTrialPeriodDays(): number | undefined {
+  const days = foundationSignupTrialDays()
+  if (days <= 0) return undefined
+  return days
+}
+
+type MutableCheckoutTrialParams = {
+  payment_method_collection?: string
+  payment_method_options?: {
+    card?: { request_three_d_secure?: string }
+  }
+  subscription_data?: {
+    trial_period_days?: number
+    metadata?: Record<string, string>
+  }
+}
+
+/**
+ * Collect a card up front (3D Secure when Stripe requires it) and attach a
+ * Foundation trial so Checkout does not charge at sign-up.
+ */
+export function applyFoundationCheckoutTrial<T>(params: T): T {
+  const checkout = params as T & MutableCheckoutTrialParams
+  checkout.payment_method_collection = 'always'
+  checkout.payment_method_options = {
+    ...(checkout.payment_method_options || {}),
+    card: {
+      ...(checkout.payment_method_options?.card || {}),
+      request_three_d_secure: 'automatic',
+    },
+  }
+  const trialDays = foundationCheckoutTrialPeriodDays()
+  if (trialDays) {
+    checkout.subscription_data = {
+      ...(checkout.subscription_data || {}),
+      trial_period_days: trialDays,
+    }
+  }
+  return params
+}
+
+export function buildGoogleSignupCheckoutCallbackPath(options?: {
+  plan?: string | null
+  addons?: string | string[] | null
+}): string {
+  const addons = signupAllowsBoltOnsAtCheckout() ? options?.addons : undefined
+  const checkoutNext = buildSignupCheckoutPath({
+    plan: options?.plan || 'foundation',
+    addons,
+    returnUrl: '/payment-confirmed',
+  })
+  return `/auth/callback?next=${encodeURIComponent(checkoutNext)}`
 }
 
 export type SignupCheckoutGateInput = {
