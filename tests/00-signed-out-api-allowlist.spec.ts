@@ -62,6 +62,9 @@ const PUBLIC_EXACT = new Set([
   'GET /api/rwg/feeds/merchants',
   'GET /api/rwg/feeds/cron',
   'GET /api/tenants/check-slug',
+  // Registration type-ahead. A query shorter than 3 characters is 400 and
+  // does not return the catalogue. The list is public Google category names.
+  'GET /api/business-categories',
   'GET /api/tenants/00000000-0000-0000-0000-000000000099/metadata',
   'GET /api/products/metadata',
   'POST /api/telephony/sms',
