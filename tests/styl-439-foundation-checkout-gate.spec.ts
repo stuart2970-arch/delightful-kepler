@@ -16,6 +16,7 @@ function adminClient() {
 
 async function fillRegisterForm(page: Page, input: { company: string; name: string; email: string }) {
   await page.goto('/register')
+  await page.getByTestId('business-category-common').selectOption('gcid:hair_salon')
   await page.getByPlaceholder('e.g. StyleFlo Beauty Lounge').fill(input.company)
   await expect(page.getByText('Available')).toBeVisible({ timeout: 15000 })
   await page.getByPlaceholder('e.g. Sarah Jenkins').fill(input.name)
@@ -253,6 +254,7 @@ test.describe('STYL-439 Foundation checkout gate and 14-day trial', () => {
       await route.continue()
     })
     await page.goto('/register')
+    await page.getByTestId('business-category-common').selectOption('gcid:hair_salon')
     await page.getByRole('button', { name: /1-Click with Google/i }).click({ force: true })
     await expect.poll(() => captured, { timeout: 15000 }).not.toBe('')
     let decoded = captured

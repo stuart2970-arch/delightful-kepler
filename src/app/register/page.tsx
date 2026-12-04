@@ -19,6 +19,8 @@ import {
   buildSignupCheckoutPath,
 } from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import BusinessCategoryPicker from '@/components/BusinessCategoryPicker';
+import { BUSINESS_CATEGORY_REQUIRED_MESSAGE } from '@/lib/business-category-featured';
 
 const CHECKOUT_ERROR_COPY =
   'We could not start checkout. Please try again to complete your Foundation subscription.';
@@ -95,6 +97,8 @@ function RegisterContent() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [businessCategoryId, setBusinessCategoryId] = useState('');
+  const [businessCategoryName, setBusinessCategoryName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [checkoutRetryReady, setCheckoutRetryReady] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -250,6 +254,10 @@ function RegisterContent() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -257,6 +265,7 @@ function RegisterContent() {
         terms_accepted: true,
         terms_accepted_at: new Date().toISOString(),
         terms_version: 'v1.0',
+        business_category_id: businessCategoryId,
       };
       trackSignUp('google', planParam);
       if (shouldUseGoogleOAuthPopup()) {
@@ -329,6 +338,10 @@ function RegisterContent() {
       setError("You must agree to StyleFlo's Terms of Service and Privacy Policy to continue.");
       return;
     }
+    if (!businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError(null);
     setCheckoutRetryReady(false);
@@ -381,6 +394,7 @@ function RegisterContent() {
             terms_accepted: true,
             terms_accepted_at: new Date().toISOString(),
             terms_version: 'v1.0',
+            business_category_id: businessCategoryId,
           },
         },
       });
@@ -402,6 +416,8 @@ function RegisterContent() {
         setPassword('');
         setFullName('');
         setCompanyName('');
+        setBusinessCategoryId('');
+        setBusinessCategoryName('');
         setCustomSlug('');
         setSlugStatus(null);
         setTermsAccepted(false);
@@ -447,6 +463,18 @@ function RegisterContent() {
           ) : (
             <p className="text-xs text-slate-600 font-medium">24/7 AI Receptionist & Web Chatbot • Cancel anytime</p>
           )}
+        </div>
+
+        <div className="mb-5">
+          <p className="block text-xs font-bold text-[#1E293B] mb-2 uppercase tracking-wider">Business category</p>
+          <BusinessCategoryPicker
+            categoryId={businessCategoryId}
+            categoryName={businessCategoryName}
+            onChange={(category) => {
+              setBusinessCategoryId(category?.id || '');
+              setBusinessCategoryName(category?.name || '');
+            }}
+          />
         </div>
 
         {error && (
