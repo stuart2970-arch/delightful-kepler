@@ -22,6 +22,7 @@ import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
 import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect';
+import { loginAuthContinuationPath } from '@/lib/auth/login-continuation';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
 import {
   LOGIN_REAUTH_QUERY,
@@ -158,11 +159,9 @@ export default function LoginPage() {
   // STYL-203: never create the Supabase client during prerender/useState —
   // missing NEXT_PUBLIC_* must not fail `next build` static generation.
   useEffect(() => {
-    if (typeof window === 'undefined' || !hasSupabaseBrowserEnv()) return;
+    if (typeof window === 'undefined') return;
 
-    const supabase = getSupabaseBrowserClient();
     const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
     const errorParam = urlParams.get('error_description') || urlParams.get('error');
     const expiredLinkCopy =
       'This confirmation link is invalid or has expired. Please request a new email.';
@@ -179,24 +178,21 @@ export default function LoginPage() {
       setError(humaniseAuthError(errorParam));
       const cleanUrl = window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
-    } else if (code) {
-      const callbackUrl = publicAppPath(`/auth/callback?code=${encodeURIComponent(code)}`);
-      window.location.assign(callbackUrl);
-      return;
+    } else {
+      const continuation = loginAuthContinuationPath(window.location.search);
+      if (continuation) {
+        // One navigation. A deferred assign is cancelled if this effect is
+        // cleaned up before it runs, so the email code is exchanged once.
+        const continuationTimer = window.setTimeout(() => {
+          window.location.assign(publicAppPath(continuation));
+        }, 0);
+        return () => window.clearTimeout(continuationTimer);
+      }
     }
 
-    const tokenHash = urlParams.get('token_hash');
-    const confirmType = urlParams.get('type');
-    if (tokenHash && confirmType) {
-      const next = urlParams.get('next');
-      const confirmParams = new URLSearchParams({
-        token_hash: tokenHash,
-        type: confirmType,
-      });
-      if (next) confirmParams.set('next', next);
-      window.location.assign(publicAppPath(`/auth/confirm?${confirmParams.toString()}`));
-      return;
-    }
+    if (!hasSupabaseBrowserEnv()) return;
+
+    const supabase = getSupabaseBrowserClient();
 
     let leftLogin = false;
     initEmbedFromQuery(urlParams);
@@ -348,7 +344,7 @@ export default function LoginPage() {
 
         const checkoutNext = buildSignupCheckoutPath({
           plan: selectedPlan || 'foundation',
-          returnUrl: publicAppPath('/payment-confirmed'),
+          returnUrl: '/payment-confirmed',
         });
         const redirectUrl = buildEmailSignupRedirectUrl(checkoutNext);
 

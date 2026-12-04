@@ -8,6 +8,7 @@ import { buildBoltOnCheckoutMetadata } from '@/lib/billing/bolt-on';
 import { billingCorsHeaders } from '@/lib/billing/app-origin-cors';
 import { portalEnvFromRequest, resolvePortalConfigurationId } from '@/lib/billing/portal-config';
 import { publicAppPath, safePublicReturnUrl } from '@/lib/env/public-app-url';
+import { resolvePlanCheckoutUrls } from '@/lib/billing/checkout-return-url';
 import { checkoutContinuePath } from '@/lib/auth/safe-redirect';
 import {
   clientStripePriceIds,
@@ -89,16 +90,11 @@ function dashboardPathForAddon(addonCatalogId: string): string {
   return '/dashboard?tab=billing';
 }
 
-function planCheckoutCancelUrl(returnUrl: string | undefined | null): string {
-  const registerUrl = publicAppPath('/register');
-  const safe = safePublicReturnUrl(returnUrl, registerUrl);
-  try {
-    const path = new URL(safe).pathname;
-    if (path === '/payment-confirmed' || path === '/app') return registerUrl;
-    return safe;
-  } catch {
-    return registerUrl;
-  }
+function planCheckoutUrls(returnUrl: string | undefined | null): { successUrl: string; cancelUrl: string } {
+  return resolvePlanCheckoutUrls(returnUrl, process.env, {
+    confirmedUrl: publicAppPath('/payment-confirmed'),
+    registerUrl: publicAppPath('/register'),
+  });
 }
 
 function isPlaywrightStripeMock(apiKey: string): boolean {
@@ -314,9 +310,7 @@ export async function GET(req: Request) {
       sessionMetadata.selected_addons = selectedAddonIds.join(',');
     }
 
-    const defaultConfirmedUrl = publicAppPath('/payment-confirmed');
-    const targetSuccessUrl = safePublicReturnUrl(returnUrl, defaultConfirmedUrl);
-    const targetCancelUrl = planCheckoutCancelUrl(returnUrl);
+    const { successUrl: targetSuccessUrl, cancelUrl: targetCancelUrl } = planCheckoutUrls(returnUrl);
     const checkoutMissingUrlFallback = publicAppPath('/register?checkout_error=1');
 
     const getSessionParams: Stripe.Checkout.SessionCreateParams = {
@@ -752,9 +746,7 @@ export async function POST(req: Request) {
         sessionMetadata.selected_addons = selectedAddonIds.join(',');
       }
 
-      const defaultConfirmedUrl = publicAppPath('/payment-confirmed');
-      const targetSuccessUrl = safePublicReturnUrl(returnUrl, defaultConfirmedUrl);
-      const targetCancelUrl = planCheckoutCancelUrl(returnUrl);
+      const { successUrl: targetSuccessUrl, cancelUrl: targetCancelUrl } = planCheckoutUrls(returnUrl);
 
       const sessionParams: Stripe.Checkout.SessionCreateParams = {
         mode: 'subscription',

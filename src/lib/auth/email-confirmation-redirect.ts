@@ -2,8 +2,9 @@
  * STYL-420: Cross-device email confirmation via token_hash + verifyOtp (no PKCE code verifier).
  */
 
+import { embedAwarePublicPath, embedParentAppEntryUrl } from '@/lib/env/embed-parent'
 import { publicAppPath } from '@/lib/env/public-app-url'
-import { embedAwarePublicPath } from '@/lib/env/embed-parent'
+import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect'
 import {
   buildSignupCheckoutPath,
   resolvePostSignupCheckoutNext,
@@ -31,11 +32,30 @@ export function buildEmailSignupRedirectUrl(
   return embedAwarePublicPath(`/auth/callback?next=${encodeURIComponent(next)}`, env)
 }
 
-export function buildTokenHashConfirmUrl(type: 'signup' | 'email' = 'signup', nextPath?: string): string {
-  const base = embedAwarePublicPath('/auth/confirm')
-  const params = new URLSearchParams({ type })
-  if (nextPath) params.set('next', nextPath)
-  return `${base}?${params.toString()}`
+function embedEmailViaParent(env: NodeJS.ProcessEnv): boolean {
+  return (env.NEXT_PUBLIC_EMBED_EMAIL_VIA_PARENT || '').trim().toLowerCase() === 'true'
+}
+
+/** Password-reset emails. Parent shell when NEXT_PUBLIC_EMBED_EMAIL_VIA_PARENT is on. */
+export function buildPasswordRecoveryRedirectUrl(env: NodeJS.ProcessEnv = process.env): string {
+  if (embedEmailViaParent(env)) {
+    return embedParentAppEntryUrl('/login', { type: 'recovery' }, env)
+  }
+  return embedAwarePublicPath('/login?type=recovery', env)
+}
+
+export function buildTokenHashConfirmUrl(
+  type: 'signup' | 'email' = 'signup',
+  nextPath?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const params: Record<string, string> = { type }
+  if (nextPath && isSafeRelativeAppPath(nextPath)) params.next = nextPath
+  if (embedEmailViaParent(env)) {
+    return embedParentAppEntryUrl('/auth/confirm', params, env)
+  }
+  const base = publicAppPath('/auth/confirm', env)
+  return `${base}?${new URLSearchParams(params).toString()}`
 }
 
 export function resolveAuthCallbackNext(options: {
@@ -44,7 +64,7 @@ export function resolveAuthCallbackNext(options: {
   userMetadata: Record<string, unknown> | null | undefined
 }): string {
   const raw = (options.requestedNext || '').trim()
-  if (raw.startsWith('/') && !raw.startsWith('//')) {
+  if (isSafeRelativeAppPath(raw)) {
     return raw
   }
   if (options.type === 'signup' || options.type === 'email') {
