@@ -8,6 +8,11 @@ import { buildBoltOnCheckoutMetadata } from '@/lib/billing/bolt-on';
 import { billingCorsHeaders } from '@/lib/billing/app-origin-cors';
 import { portalEnvFromRequest, resolvePortalConfigurationId } from '@/lib/billing/portal-config';
 import { publicAppPath, safePublicReturnUrl } from '@/lib/env/public-app-url';
+import { checkoutContinuePath } from '@/lib/auth/safe-redirect';
+import {
+  clientStripePriceIds,
+  loadAllowlistedStripePriceIds,
+} from '@/lib/billing/checkout-price-allowlist';
 import {
   applyStripeCheckoutInvoicePresentation,
   buildStripeCustomerInvoiceSettings,
@@ -100,6 +105,27 @@ function isPlaywrightStripeMock(apiKey: string): boolean {
   return process.env.PLAYWRIGHT_TEST === 'true' && apiKey === 'sk_test_mock';
 }
 
+function checkoutRateNonce(req: Request): string {
+  if (process.env.PLAYWRIGHT_TEST !== 'true') return '';
+  return (req.headers.get('x-test-billing-rate-key') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+
+function checkoutRateKey(req: Request, suffix: string): string {
+  return `billing:checkout:${suffix}:${billingClientIp(req)}:${checkoutRateNonce(req)}`;
+}
+
+function signedOutCheckoutLogin(req: Request): NextResponse {
+  const next = checkoutContinuePath(req.url);
+  return NextResponse.redirect(publicAppPath(`/login?next=${encodeURIComponent(next)}`), 303);
+}
+
+function mockStripeCheckoutRedirect(tenantId: string, email?: string | null): NextResponse {
+  const response = NextResponse.redirect('https://checkout.stripe.com/c/pay/cs_test_mock', 303);
+  response.headers.set('x-checkout-tenant-id', tenantId);
+  if (email) response.headers.set('x-checkout-customer-email', email);
+  return response;
+}
+
 function withCheckoutInvoicePresentation(
   sessionParams: Stripe.Checkout.SessionCreateParams,
 ): Stripe.Checkout.SessionCreateParams {
@@ -153,6 +179,30 @@ export async function OPTIONS(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    const ipAllowed = consumeMemoryRateLimit(
+      checkoutRateKey(req, 'get:ip'),
+      billingCheckoutRateLimit(req),
+    );
+    if (!ipAllowed) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders(req) });
+    }
+
+    const auth = await requireTenantRole(req, ['owner', 'admin']);
+    if (!auth.ok) {
+      if (auth.response.status === 401) {
+        return signedOutCheckoutLogin(req);
+      }
+      return withCors(req, auth.response);
+    }
+
+    const userAllowed = consumeMemoryRateLimit(
+      checkoutRateKey(req, `get:user:${auth.userId}`),
+      billingCheckoutRateLimit(req),
+    );
+    if (!userAllowed) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders(req) });
+    }
+
     const apiKey = process.env.STRIPE_SECRET_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'Stripe API key not configured on server' }, { status: 500, headers: corsHeaders(req) });
@@ -161,7 +211,8 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const returnUrl = searchParams.get('return_url') || searchParams.get('returnUrl');
     const rawAddons = searchParams.get('addons') || searchParams.get('addonCatalogIds');
-    const customerEmail = searchParams.get('customerEmail') || searchParams.get('email');
+    const customerEmail = auth.email || undefined;
+    const tenantId = auth.tenantId;
     const selectedAddonIds = parseAddonIds(rawAddons);
 
     const stripe = new Stripe(apiKey, {
@@ -255,13 +306,10 @@ export async function GET(req: Request) {
     }
 
     const sessionMetadata: Record<string, string> = {
+      tenant_id: tenantId,
       plan_tier: 'base_tier',
       plan: 'foundation',
     };
-    const tenantIdParam = searchParams.get('tenant_id') || searchParams.get('tenantId');
-    if (tenantIdParam && tenantIdParam.trim()) {
-      sessionMetadata.tenant_id = tenantIdParam.trim();
-    }
     if (selectedAddonIds.length > 0) {
       sessionMetadata.selected_addons = selectedAddonIds.join(',');
     }
@@ -286,20 +334,20 @@ export async function GET(req: Request) {
     applyFoundationCheckoutTrial(getSessionParams);
     withCheckoutInvoicePresentation(getSessionParams);
     await prepareSubscriptionCheckoutCustomer(stripe, apiKey, supabase, getSessionParams, {
-      tenantId: tenantIdParam?.trim() || undefined,
-      email: customerEmail || undefined,
+      tenantId,
+      email: customerEmail,
     });
 
     if (isPlaywrightStripeMock(apiKey)) {
-      return NextResponse.redirect('https://checkout.stripe.com/c/pay/cs_test_mock', 303);
+      return mockStripeCheckoutRedirect(tenantId, customerEmail);
     }
 
     const session = await stripe.checkout.sessions.create(getSessionParams);
 
     return NextResponse.redirect(session.url || checkoutMissingUrlFallback, 303);
-  } catch (err: any) {
-    console.error('Stripe Checkout GET Error:', err);
-    return NextResponse.json({ error: err.message || 'Failed to initiate checkout' }, { status: 500, headers: corsHeaders(req) });
+  } catch {
+    console.error('[billing checkout] get failed');
+    return NextResponse.json({ error: 'Failed to initiate checkout' }, { status: 500, headers: corsHeaders(req) });
   }
 }
 
@@ -338,7 +386,6 @@ export async function POST(req: Request) {
       priceId,
       addonPriceIds,
       addonCatalogId,
-      customerEmail,
       returnUrl,
       action,
       customPricePence,
@@ -348,10 +395,11 @@ export async function POST(req: Request) {
       autoTopupThreshold,
     } = body;
     const tenantId = auth.tenantId;
+    const customerEmail = auth.email || undefined;
 
     const isPortal = action === 'portal';
     const rateKeyKind = isPortal ? 'portal' : 'checkout';
-    const rateLimit = isPortal ? billingPortalRateLimit(req) : billingCheckoutRateLimit();
+    const rateLimit = isPortal ? billingPortalRateLimit(req) : billingCheckoutRateLimit(req);
     const userAllowed = consumeMemoryRateLimit(`billing:${rateKeyKind}:user:${auth.userId}`, rateLimit);
     const tenantAllowed = consumeMemoryRateLimit(`billing:${rateKeyKind}:tenant:${tenantId}`, rateLimit);
     if (!userAllowed || !tenantAllowed) {
@@ -580,6 +628,19 @@ export async function POST(req: Request) {
       priceId === 'base_tier';
 
     if (isBaseTierRequest || priceId) {
+      const suppliedPriceIds = clientStripePriceIds({ priceId, addonPriceIds });
+      if (suppliedPriceIds.length > 0) {
+        let allowedPrices: Set<string>;
+        try {
+          allowedPrices = await loadAllowlistedStripePriceIds(supabase);
+        } catch {
+          return NextResponse.json({ error: 'Pricing unavailable' }, { status: 503, headers: corsHeaders(req) });
+        }
+        if (suppliedPriceIds.some((id) => !allowedPrices.has(id))) {
+          return NextResponse.json({ error: 'Unknown price' }, { status: 400, headers: corsHeaders(req) });
+        }
+      }
+
       let lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
 
       if (priceId && priceId !== 'foundation' && priceId !== 'basic' && priceId !== 'base_tier') {
@@ -749,6 +810,7 @@ export async function POST(req: Request) {
           cancel_url: sessionParams.cancel_url,
           metadata: sessionParams.metadata,
           subscription_data: sessionParams.subscription_data,
+          customer_email: sessionParams.customer_email ?? null,
           invoice_creation: sessionParams.invoice_creation,
           customer_invoice_settings: buildStripeCustomerInvoiceSettings(),
         }, { headers: corsHeaders(req) });
@@ -760,8 +822,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: 'Invalid request parameters' }, { status: 400, headers: corsHeaders(req) });
 
-  } catch (err: any) {
-    console.error('Stripe Checkout Error:', err);
-    return NextResponse.json({ error: err.message || 'Failed to process request' }, { status: 500, headers: corsHeaders(req) });
+  } catch {
+    console.error('[billing checkout] post failed');
+    return NextResponse.json({ error: 'Failed to process request' }, { status: 500, headers: corsHeaders(req) });
   }
 }

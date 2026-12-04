@@ -21,6 +21,7 @@ import {
 import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
+import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
 import {
   LOGIN_REAUTH_QUERY,
@@ -204,7 +205,9 @@ export default function LoginPage() {
       if (leftLogin) return;
       leftLogin = true;
       markRecentSignIn();
-      window.location.assign('/dashboard');
+      const requestedNext = new URLSearchParams(window.location.search).get('next');
+      const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard';
+      window.location.assign(destination);
     };
 
     const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '');
