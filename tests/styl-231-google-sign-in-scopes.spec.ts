@@ -40,6 +40,9 @@ async function captureGoogleSignInUrl(page: import('@playwright/test').Page, pat
   });
 
   await page.goto(path);
+  if (path === '/register') {
+    await page.getByTestId('business-category-common').selectOption('gcid:hair_salon');
+  }
   if (path === '/onboard') {
     await page.waitForFunction(() => {
       return typeof (window as Window & { stylefloGoogleSignIn?: () => void }).stylefloGoogleSignIn === 'function';

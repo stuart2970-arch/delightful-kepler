@@ -52,7 +52,7 @@ const PUBLIC_EXACT = new Set([
   'GET /api/billing/prices',
   'GET /api/billing/addons',
   'GET /api/billing/session-details',
-  // Plan signup starts before a salon session exists. POST stays authenticated.
+  // Signed-out GET redirects to /login (see security-hardening-checkout). POST stays authenticated.
   'GET /api/billing/checkout',
   'POST /api/v3/CreateBooking',
   'POST /api/moderation/check-name',
@@ -62,6 +62,9 @@ const PUBLIC_EXACT = new Set([
   'GET /api/rwg/feeds/merchants',
   'GET /api/rwg/feeds/cron',
   'GET /api/tenants/check-slug',
+  // Registration type-ahead. A query shorter than 3 characters is 400 and
+  // does not return the catalogue. The list is public Google category names.
+  'GET /api/business-categories',
   'GET /api/tenants/00000000-0000-0000-0000-000000000099/metadata',
   'GET /api/products/metadata',
   'POST /api/telephony/sms',

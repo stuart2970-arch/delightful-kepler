@@ -6,8 +6,12 @@ import LegalModal from '@/components/LegalModal';
 import { trackSignUp, trackVisitorNotSignedUp, trackLeadIntent } from '@/lib/analytics';
 import { getSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { getBrowserTurnstileToken } from '@/lib/turnstile-client';
-import { publicAppPath } from '@/lib/env/public-app-url';
 import { embeddedReturnUrl } from '@/lib/env/embed-context';
+import { publicAppPath } from '@/lib/env/public-app-url';
+import {
+  shouldUseGoogleOAuthPopup,
+  startGoogleOAuthPopup,
+} from '@/lib/auth/google-oauth-popup';
 import { openExternalSecureUrl } from '@/lib/navigation/external-url';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import {
@@ -15,6 +19,8 @@ import {
   buildSignupCheckoutPath,
 } from '@/lib/billing/signup-checkout-gate';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import BusinessCategoryPicker from '@/components/BusinessCategoryPicker';
+import { BUSINESS_CATEGORY_REQUIRED_MESSAGE } from '@/lib/business-category-featured';
 
 const CHECKOUT_ERROR_COPY =
   'We could not start checkout. Please try again to complete your Foundation subscription.';
@@ -91,6 +97,8 @@ function RegisterContent() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [businessCategoryId, setBusinessCategoryId] = useState('');
+  const [businessCategoryName, setBusinessCategoryName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [checkoutRetryReady, setCheckoutRetryReady] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -222,7 +230,7 @@ function RegisterContent() {
       window.location.assign(buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
-        returnUrl: publicAppPath('/payment-confirmed'),
+        returnUrl: '/payment-confirmed',
       }));
       return true;
     }
@@ -246,25 +254,37 @@ function RegisterContent() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
+      const signupMeta = {
+        terms_accepted: true,
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: 'v1.0',
+        business_category_id: businessCategoryId,
+      };
+      trackSignUp('google', planParam);
+      if (shouldUseGoogleOAuthPopup()) {
+        const result = await startGoogleOAuthPopup({ data: signupMeta });
+        if (!result.ok) throw new Error(result.error);
+        setLoading(false);
+        return;
+      }
       const redirectUrl = publicAppPath(buildGoogleSignupCheckoutCallbackPath({
         plan: planParam || 'foundation',
         addons: addonsList,
       }));
 
-      trackSignUp('google', planParam);
       const supabase = getSupabaseBrowserClient();
       const { error } = await (supabase.auth.signInWithOAuth as any)({
         provider: 'google',
         options: {
           redirectTo: redirectUrl,
-          data: {
-            terms_accepted: true,
-            terms_accepted_at: new Date().toISOString(),
-            terms_version: 'v1.0',
-          },
+          data: signupMeta,
         },
       });
       if (error) throw error;
@@ -318,6 +338,10 @@ function RegisterContent() {
       setError("You must agree to StyleFlo's Terms of Service and Privacy Policy to continue.");
       return;
     }
+    if (!businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError(null);
     setCheckoutRetryReady(false);
@@ -350,7 +374,7 @@ function RegisterContent() {
       const checkoutNext = buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
-        returnUrl: publicAppPath('/payment-confirmed'),
+        returnUrl: '/payment-confirmed',
       });
       const redirectUrl = buildEmailSignupRedirectUrl(checkoutNext);
 
@@ -370,6 +394,7 @@ function RegisterContent() {
             terms_accepted: true,
             terms_accepted_at: new Date().toISOString(),
             terms_version: 'v1.0',
+            business_category_id: businessCategoryId,
           },
         },
       });
@@ -391,6 +416,8 @@ function RegisterContent() {
         setPassword('');
         setFullName('');
         setCompanyName('');
+        setBusinessCategoryId('');
+        setBusinessCategoryName('');
         setCustomSlug('');
         setSlugStatus(null);
         setTermsAccepted(false);
@@ -436,6 +463,18 @@ function RegisterContent() {
           ) : (
             <p className="text-xs text-slate-600 font-medium">24/7 AI Receptionist & Web Chatbot • Cancel anytime</p>
           )}
+        </div>
+
+        <div className="mb-5">
+          <p className="block text-xs font-bold text-[#1E293B] mb-2 uppercase tracking-wider">Business category</p>
+          <BusinessCategoryPicker
+            categoryId={businessCategoryId}
+            categoryName={businessCategoryName}
+            onChange={(category) => {
+              setBusinessCategoryId(category?.id || '');
+              setBusinessCategoryName(category?.name || '');
+            }}
+          />
         </div>
 
         {error && (

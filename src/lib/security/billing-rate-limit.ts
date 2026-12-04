@@ -29,8 +29,12 @@ export function billingPortalRateLimit(req?: Request): number {
   return 10;
 }
 
-/** Production: 20 Checkout sessions / hour. */
-export function billingCheckoutRateLimit(): number {
+/** Production: 20 Checkout sessions / hour. Playwright may lower this per request. */
+export function billingCheckoutRateLimit(req?: Request): number {
+  if (req && process.env.PLAYWRIGHT_TEST === 'true') {
+    const raw = req.headers.get('x-test-billing-rate-limit');
+    if (raw != null && raw.trim() !== '') return parseLimit(raw, 20);
+  }
   const explicit = process.env.BILLING_CHECKOUT_RATE_LIMIT;
   if (explicit != null && explicit.trim() !== '') return parseLimit(explicit, 20);
   if (process.env.PLAYWRIGHT_TEST === 'true') return 10_000;

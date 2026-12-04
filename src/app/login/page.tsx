@@ -21,7 +21,11 @@ import {
 import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
 import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
+import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect';
+import { loginAuthContinuationPath } from '@/lib/auth/login-continuation';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
+import BusinessCategoryPicker from '@/components/BusinessCategoryPicker';
+import { BUSINESS_CATEGORY_REQUIRED_MESSAGE } from '@/lib/business-category-featured';
 import {
   LOGIN_REAUTH_QUERY,
   clearSupabaseAuthCookiesInBrowser,
@@ -73,6 +77,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [businessCategoryId, setBusinessCategoryId] = useState('');
+  const [businessCategoryName, setBusinessCategoryName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
@@ -157,11 +163,9 @@ export default function LoginPage() {
   // STYL-203: never create the Supabase client during prerender/useState —
   // missing NEXT_PUBLIC_* must not fail `next build` static generation.
   useEffect(() => {
-    if (typeof window === 'undefined' || !hasSupabaseBrowserEnv()) return;
+    if (typeof window === 'undefined') return;
 
-    const supabase = getSupabaseBrowserClient();
     const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
     const errorParam = urlParams.get('error_description') || urlParams.get('error');
     const expiredLinkCopy =
       'This confirmation link is invalid or has expired. Please request a new email.';
@@ -178,24 +182,21 @@ export default function LoginPage() {
       setError(humaniseAuthError(errorParam));
       const cleanUrl = window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
-    } else if (code) {
-      const callbackUrl = publicAppPath(`/auth/callback?code=${encodeURIComponent(code)}`);
-      window.location.assign(callbackUrl);
-      return;
+    } else {
+      const continuation = loginAuthContinuationPath(window.location.search);
+      if (continuation) {
+        // One navigation. A deferred assign is cancelled if this effect is
+        // cleaned up before it runs, so the email code is exchanged once.
+        const continuationTimer = window.setTimeout(() => {
+          window.location.assign(publicAppPath(continuation));
+        }, 0);
+        return () => window.clearTimeout(continuationTimer);
+      }
     }
 
-    const tokenHash = urlParams.get('token_hash');
-    const confirmType = urlParams.get('type');
-    if (tokenHash && confirmType) {
-      const next = urlParams.get('next');
-      const confirmParams = new URLSearchParams({
-        token_hash: tokenHash,
-        type: confirmType,
-      });
-      if (next) confirmParams.set('next', next);
-      window.location.assign(publicAppPath(`/auth/confirm?${confirmParams.toString()}`));
-      return;
-    }
+    if (!hasSupabaseBrowserEnv()) return;
+
+    const supabase = getSupabaseBrowserClient();
 
     let leftLogin = false;
     initEmbedFromQuery(urlParams);
@@ -204,7 +205,9 @@ export default function LoginPage() {
       if (leftLogin) return;
       leftLogin = true;
       markRecentSignIn();
-      window.location.assign('/dashboard');
+      const requestedNext = new URLSearchParams(window.location.search).get('next');
+      const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard';
+      window.location.assign(destination);
     };
 
     const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '');
@@ -343,9 +346,16 @@ export default function LoginPage() {
         const reviewNotice = reviewNameMessage(nameResults);
         if (reviewNotice) setNameNotice(reviewNotice);
 
+        if (!businessCategoryId) {
+          setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+          authAttemptInFlightRef.current = false;
+          setLoading(false);
+          return;
+        }
+
         const checkoutNext = buildSignupCheckoutPath({
           plan: selectedPlan || 'foundation',
-          returnUrl: publicAppPath('/payment-confirmed'),
+          returnUrl: '/payment-confirmed',
         });
         const redirectUrl = buildEmailSignupRedirectUrl(checkoutNext);
 
@@ -359,6 +369,7 @@ export default function LoginPage() {
               company_name: companyName,
               slug: finalSlug,
               selected_plan: selectedPlan,
+              business_category_id: businessCategoryId,
             },
           },
         });
@@ -423,6 +434,10 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!isLogin && !businessCategoryId) {
+      setError(BUSINESS_CATEGORY_REQUIRED_MESSAGE);
+      return;
+    }
     if (loading || authAttemptInFlightRef.current) return;
     authAttemptInFlightRef.current = true;
     setLoading(true);
@@ -442,7 +457,11 @@ export default function LoginPage() {
         await clearSupabaseAuthCookiesInBrowser(supabaseUrl, window.location.hostname);
       }
       if (shouldUseGoogleOAuthPopup()) {
-        const result = await startGoogleOAuthPopup();
+        const result = await startGoogleOAuthPopup(
+          !isLogin && businessCategoryId
+            ? { userMetadata: { business_category_id: businessCategoryId } }
+            : undefined,
+        );
         if (!result.ok) throw new Error(result.error);
         markRecentSignIn();
         authAttemptInFlightRef.current = false;
@@ -454,6 +473,9 @@ export default function LoginPage() {
         provider: 'google',
         options: {
           redirectTo: redirectUrl,
+          ...(!isLogin && businessCategoryId
+            ? { data: { business_category_id: businessCategoryId } }
+            : {}),
         },
       });
       if (error) throw error;
@@ -581,6 +603,19 @@ export default function LoginPage() {
           </div>
         ) : (
           <>
+            {!isLogin && (
+              <div className="mb-5">
+                <p className="block text-xs font-bold text-[#1E293B] mb-2 uppercase tracking-wider">Business category</p>
+                <BusinessCategoryPicker
+                  categoryId={businessCategoryId}
+                  categoryName={businessCategoryName}
+                  onChange={(category) => {
+                    setBusinessCategoryId(category?.id || '');
+                    setBusinessCategoryName(category?.name || '');
+                  }}
+                />
+              </div>
+            )}
             {/* PROMINENT FEATURED 1-CLICK GOOGLE SIGN IN */}
             <div className="bg-gradient-to-b from-[#F4EFFC] via-purple-50/50 to-white border-2 border-[#7E5FBB]/30 rounded-2xl p-4.5 mb-5 shadow-[0_6px_20px_rgba(126,95,187,0.12)] text-center transition-all hover:border-[#7E5FBB]/50">
               <div className="flex items-center justify-center gap-1.5 mb-2.5">

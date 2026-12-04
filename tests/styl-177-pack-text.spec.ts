@@ -80,11 +80,15 @@ test.describe('STYL-177: Bolt-on and pack wording, legacy pack retirement, and s
 
   test('Signup checkout path rejects one-off packs and retired packs with HTTP 400', async ({ request }) => {
     // 1. Retired pack
-    const resRetired = await request.get('/api/billing/checkout?addons=sms_pack_500');
+    const resRetired = await request.get('/api/billing/checkout?addons=sms_pack_500', {
+      headers: { Authorization: `Bearer ${normalUserSession.token}` },
+    });
     expect(resRetired.status()).toBe(400);
 
     // 2. Active one-off voice pack on signup path
-    const resVoiceOneOff = await request.get('/api/billing/checkout?addons=voice_pack_20');
+    const resVoiceOneOff = await request.get('/api/billing/checkout?addons=voice_pack_20', {
+      headers: { Authorization: `Bearer ${normalUserSession.token}` },
+    });
     expect(resVoiceOneOff.status()).toBe(400);
     const jsonVoice = await resVoiceOneOff.json();
     expect(jsonVoice.error).toContain('This pack can be bought from your dashboard after you sign up');

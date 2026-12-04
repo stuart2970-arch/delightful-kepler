@@ -244,6 +244,11 @@ test.describe('STYL-265 batch 4a email toggles and auth templates', () => {
       if (file === 'confirmation.html') {
         expect(html).toContain('token_hash={{ .TokenHash }}')
         expect(html).toContain('type=signup')
+        expect(html).toContain('sf_path=%2Fauth%2Fconfirm')
+      } else if (file === 'recovery.html') {
+        expect(html).toContain('token_hash={{ .TokenHash }}')
+        expect(html).toContain('type=recovery')
+        expect(html).toContain('sf_path=%2Flogin')
       } else {
         expect(html).toContain('{{ .ConfirmationURL }}')
       }

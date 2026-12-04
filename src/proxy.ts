@@ -9,6 +9,7 @@ import {
   resolveSupabaseAuthCookieOptions,
 } from '@/lib/auth/supabase-ssr-cookies';
 import { publicAppPath } from '@/lib/env/public-app-url';
+import { resolveSafeSfPathRedirect } from '@/lib/env/sf-path';
 import {
   resolvePostSignupCheckoutNext,
   tenantRequiresFoundationCheckout,
@@ -360,17 +361,18 @@ export async function proxy(request: NextRequest) {
       effectiveUser.user_metadata as Record<string, unknown> | undefined,
     );
     const checkoutUrl = new URL(publicAppPath(checkoutPath));
-    const customerEmail = (effectiveUser.email || '').trim();
-    if (customerEmail && !checkoutUrl.searchParams.get('customerEmail')) {
-      checkoutUrl.searchParams.set('customerEmail', customerEmail);
-    }
-    if (profile.tenant_id && !checkoutUrl.searchParams.get('tenant_id')) {
-      checkoutUrl.searchParams.set('tenant_id', profile.tenant_id);
-    }
     return redirectWithCookies(checkoutUrl);
   };
 
   if (request.nextUrl.pathname === '/') {
+    const sfTarget = resolveSafeSfPathRedirect(request.nextUrl.searchParams);
+    if (sfTarget) {
+      const destination = request.nextUrl.clone();
+      const target = new URL(sfTarget, request.nextUrl.origin);
+      destination.pathname = target.pathname;
+      destination.search = target.search;
+      return redirectWithCookies(destination);
+    }
     if (request.nextUrl.searchParams.get('mode') === 'register') {
       const registerUrl = request.nextUrl.clone();
       registerUrl.pathname = '/register';

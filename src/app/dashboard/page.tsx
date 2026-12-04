@@ -12,7 +12,7 @@ import { buildAccountOwnership } from '@/lib/billing/account-ownership';
 import { computeKnowledgeItemsLimit } from '@/lib/billing/bolt-on';
 import { isPurchasedPackSectorTag } from '@/lib/billing/credit-allocation-policy';
 import type { CatalogAddon, InclusionRecord, PurchaseRecord } from '@/lib/billing/account-ownership';
-import { TENANT_PROFILE_SELECT, salonNameFromTenant } from '@/lib/tenant-profile';
+import { fetchTenantProfile, salonNameFromTenant } from '@/lib/tenant-profile';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
 import { STAFF_PUBLIC_COLUMNS } from '@/lib/staff/public-columns';
 import {
@@ -124,6 +124,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
   let isRegisteredCompany = false;
   let registeredAddressSameAsTrading = true;
   let rwgAddressSameAsTrading = true;
+  let businessCategoryId = '';
+  let businessCategoryName = '';
   let userRole: 'owner' | 'admin' | 'member' = 'owner';
   let billingData: any = {
     planTier: 'base_tier',
@@ -153,11 +155,7 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       isSuperAdmin = await checkIsSuperAdmin(user.id);
       userRole = (profile.role as 'owner' | 'admin' | 'member') || 'owner';
       
-      const tenantQuery = await supabase
-        .from('tenants')
-        .select(TENANT_PROFILE_SELECT)
-        .eq('id', tenantId)
-        .maybeSingle();
+      const tenantQuery = await fetchTenantProfile(supabase, tenantId);
       // A non-literal select string is typed as GenericStringError by supabase-js.
       const tenant = tenantQuery.data as Record<string, any> | null;
       const tenantError = tenantQuery.error;
@@ -199,6 +197,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         isRegisteredCompany = tenant.is_registered_company || false;
         registeredAddressSameAsTrading = tenant.registered_address_same_as_trading !== false;
         rwgAddressSameAsTrading = tenant.rwg_address_same_as_trading !== false;
+        businessCategoryId = typeof tenant.business_category_id === 'string' ? tenant.business_category_id : '';
+        businessCategoryName = typeof tenant.business_category_name === 'string' ? tenant.business_category_name : '';
         generalOperatingHours = tenant.general_operating_hours || {};
         operatingHoursOverrides = tenant.operating_hours_overrides || [];
         holidaySettings = tenant.holiday_settings || {};
@@ -260,11 +260,7 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       queryClient = createClient(supabaseUrl, serviceRoleKey);
       
       // Override tenant mapping to fetch impersonated tenant data
-      const impTenantQuery = await queryClient
-        .from('tenants')
-        .select(TENANT_PROFILE_SELECT)
-        .eq('id', tenantId)
-        .maybeSingle();
+      const impTenantQuery = await fetchTenantProfile(queryClient, tenantId);
       const impTenant = impTenantQuery.data as Record<string, any> | null;
       const impTenantError = impTenantQuery.error;
 
@@ -299,6 +295,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         isRegisteredCompany = impTenant.is_registered_company || false;
         registeredAddressSameAsTrading = impTenant.registered_address_same_as_trading !== false;
         rwgAddressSameAsTrading = impTenant.rwg_address_same_as_trading !== false;
+        businessCategoryId = typeof impTenant.business_category_id === 'string' ? impTenant.business_category_id : '';
+        businessCategoryName = typeof impTenant.business_category_name === 'string' ? impTenant.business_category_name : '';
         generalOperatingHours = impTenant.general_operating_hours || {};
         operatingHoursOverrides = impTenant.operating_hours_overrides || [];
         holidaySettings = impTenant.holiday_settings || {};
@@ -837,6 +835,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         initialIsRegisteredCompany={isRegisteredCompany}
         initialRegisteredAddressSameAsTrading={registeredAddressSameAsTrading}
         initialRwgAddressSameAsTrading={rwgAddressSameAsTrading}
+        initialBusinessCategoryId={businessCategoryId}
+        initialBusinessCategoryName={businessCategoryName}
         initialTwilioShadowNumber={initialTwilioShadowNumber}
         initialTwilioMobileNumber={initialTwilioMobileNumber}
         initialRwgConfig={rwgConfig}

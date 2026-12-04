@@ -10,7 +10,7 @@
         <p>Hello,</p>
         <p>Use the link below to choose a new password for {{ .Email }}.</p>
         <p style="text-align:center;margin:28px 0;">
-          <a href="{{ .ConfirmationURL }}" style="background:#4f46e5;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;">Reset password</a>
+          <a href="{{ .SiteURL }}/?sf_path=%2Flogin&amp;token_hash={{ .TokenHash }}&amp;type=recovery" style="background:#4f46e5;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;">Reset password</a>
         </p>
         <p>If you did not ask to reset your password, you can ignore this email.</p>
         <p>Reply to this email and it will reach StyleFlo support.</p>

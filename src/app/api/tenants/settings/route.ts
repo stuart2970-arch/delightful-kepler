@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { requireTenantRole } from '@/lib/auth/require-tenant-role';
 import { openingHoursForSave, mergeHolidaySettings } from '@/lib/opening-hours';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
+import { resolveBusinessCategoryId } from '@/lib/business-category';
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -56,6 +57,38 @@ export async function PATCH(req: NextRequest) {
     if (!tenantId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const hasBusinessCategory = Object.prototype.hasOwnProperty.call(body, 'businessCategoryId')
+      || Object.prototype.hasOwnProperty.call(body, 'business_category_id');
+    let categoryUpdate: { business_category_id: string | null; business_category_name: string | null } | null = null;
+    if (hasBusinessCategory) {
+      const rawCategory = body.business_category_id ?? body.businessCategoryId;
+      if (rawCategory === null || rawCategory === undefined || String(rawCategory).trim() === '') {
+        categoryUpdate = { business_category_id: null, business_category_name: null };
+      } else {
+        const resolved = resolveBusinessCategoryId(rawCategory);
+        if (!resolved.ok) {
+          return NextResponse.json({ error: resolved.message }, { status: 400 });
+        }
+        categoryUpdate = {
+          business_category_id: resolved.category.id,
+          business_category_name: resolved.category.name,
+        };
+      }
+    }
+
+    const persistBusinessCategory = async () => {
+      if (!categoryUpdate) return null;
+      const { error: categoryError } = await supabase
+        .from('tenants')
+        .update(categoryUpdate)
+        .eq('id', tenantId);
+      if (categoryError) {
+        console.error('[Tenant Settings] Could not save business category:', categoryError.message);
+        return NextResponse.json({ error: 'Could not save the business category.' }, { status: 500 });
+      }
+      return null;
+    };
 
     if (general_operating_hours !== undefined) {
       general_operating_hours = openingHoursForSave(general_operating_hours);
@@ -203,6 +236,8 @@ export async function PATCH(req: NextRequest) {
       }
 
       if (!error) {
+        const categoryFailure = await persistBusinessCategory();
+        if (categoryFailure) return categoryFailure;
         return NextResponse.json({ success: true, tenant: data });
       }
     }
@@ -272,6 +307,8 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: error.message || 'Failed to save settings' }, { status: 500 });
     }
 
+    const categoryFailure = await persistBusinessCategory();
+    if (categoryFailure) return categoryFailure;
     return NextResponse.json({ success: true, tenant: data });
   } catch (error: any) {
     console.error('[Tenant Settings] Unexpected error:', error);
