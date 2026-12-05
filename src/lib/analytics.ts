@@ -188,6 +188,49 @@ export const trackCompleteRegistrationMeta = (userId?: string) => {
  * Track Meta Pixel Purchase event on payment-confirmed page.
  * Inside iframe (styleflo.ai/app/), sends postMessage to parent frame regardless of consent state.
  */
+/**
+ * Track Meta Pixel StartTrial on payment-confirmed when checkout begins a free trial.
+ * Inside iframe (styleflo.ai/app/), sends postMessage to parent frame regardless of consent state.
+ */
+export const trackStartTrialMeta = (orderOrSubscriptionId: string) => {
+  if (typeof window === 'undefined') return;
+
+  const eventPayload = {
+    type: 'STYLEFLO_START_TRIAL',
+    event: 'StartTrial',
+    value: 0,
+    currency: 'GBP',
+    eventID: 'trial_' + orderOrSubscriptionId,
+  };
+
+  postEventToParent(eventPayload);
+
+  const isTopWindow = window.self === window.top;
+  if (isTopWindow) {
+    if (!hasAdvertisingConsent()) {
+      console.log('[Analytics] Direct StartTrial Meta event skipped (no CookieYes ad_storage consent)');
+      return;
+    }
+
+    ensureFbqLoaded();
+    if (window.fbq) {
+      window.fbq('init', '1072502378701795');
+      window.fbq(
+        'track',
+        'StartTrial',
+        {
+          value: 0,
+          currency: 'GBP',
+        },
+        {
+          eventID: 'trial_' + orderOrSubscriptionId,
+        },
+      );
+      console.log(`[Analytics] Direct StartTrial Meta event fired (eventID: trial_${orderOrSubscriptionId})`);
+    }
+  }
+};
+
 export const trackPurchaseMeta = (amountPaid: number, orderOrSubscriptionId: string) => {
   if (typeof window === 'undefined') return;
 

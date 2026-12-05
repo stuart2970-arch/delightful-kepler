@@ -66,6 +66,8 @@
       "src/lib/addons/**",
       "src/app/api/billing/**",
       "src/app/api/webhooks/stripe/**",
+      "src/app/payment-confirmed/**",
+      "src/lib/analytics.ts",
       "src/app/dashboard/billing/**",
       "src/components/**/BillingView.tsx",
       "src/components/**/Subscription*.tsx"
