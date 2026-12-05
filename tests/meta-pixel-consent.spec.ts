@@ -28,7 +28,7 @@ test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
     });
 
     await page.goto('/payment-confirmed?session_id=cs_test_mock_123');
-    await page.waitForSelector('text=Payment Confirmed');
+    await page.waitForSelector('text=Payment confirmed');
 
     const fbqCalls = await page.evaluate(() => (window as any).__fbqCalls);
     const purchaseCalls = fbqCalls.filter((c: any[]) => c[0] === 'track' && c[1] === 'Purchase');
@@ -49,7 +49,7 @@ test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
     });
 
     await page.goto('/payment-confirmed?session_id=cs_test_mock_456&amount=14.98&order_id=sub_test_789');
-    await page.waitForSelector('text=Payment Confirmed');
+    await page.waitForSelector('text=Payment confirmed');
 
     const fbqCalls = await page.evaluate(() => (window as any).__fbqCalls);
     const initCalls = fbqCalls.filter((c: any[]) => c[0] === 'init');
@@ -87,7 +87,7 @@ test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
 
     // Wait for the iframe content to load
     const iframeElement = page.frameLocator('#test-iframe');
-    await expect(iframeElement.locator('text=Payment Confirmed')).toBeVisible({ timeout: 15000 });
+    await expect(iframeElement.locator('text=Payment confirmed')).toBeVisible({ timeout: 15000 });
 
     // 1. Verify inside the iframe, the #cookieyes banner script was NOT inserted
     const iframeCookieyes = await iframeElement.locator('#cookieyes').count();
