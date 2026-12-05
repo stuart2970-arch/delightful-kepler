@@ -231,6 +231,21 @@ env:
     availability:
       - RUNTIME
 
+  # Google Calendar OAuth (server routes only — RUNTIME; not used at BUILD).
+  # Production App Hosting (styleflo-ai / delightful-kepler-1) reads this base
+  # file only. apphosting.staging.yaml re-declares the same secret names for
+  # styleflo-staging. Firebase console env overrides win over the file until
+  # removed.
+  - variable: GOOGLE_CLIENT_ID
+    secret: GOOGLE_CLIENT_ID
+    availability:
+      - RUNTIME
+
+  - variable: GOOGLE_CLIENT_SECRET
+    secret: GOOGLE_CLIENT_SECRET
+    availability:
+      - RUNTIME
+
   # R5 production opt-ins. Staging overrides these in apphosting.staging.yaml.
   - variable: SYSTEM_EMAILS_BATCH2_ENABLED
     value: "true"
