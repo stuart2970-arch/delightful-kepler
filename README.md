@@ -5032,3 +5032,8 @@ Highlighted adjustments in the modal:
 ### Session (merge staging into the business-category branch — 4 Dec 2026)
 * **User / Stuart**: PRs 180 (`649a070`) and 182 (`b7d8ea1`) are on `staging`. Merge `origin/staging` into `cursor/business-category-registration-349e` with a merge commit. Keep both sides. Do not rebase, force-push, or merge the PR.
 * **Conflicts**: `README.md` keeps the category session notes and the security and iframe notes. `src/app/register/page.tsx` keeps the iframe checkout return and popup `data` payload, and adds `business_category_id` to that payload. `src/lib/auth/google-oauth-popup.ts` accepts staging's `data` and the category branch's `userMetadata`. Login, Playwright groups, and the signed-out allow-list merged cleanly and still contain both features. Migration `20261204160000` does not clash with a migration on staging.
+
+### Session (STYL-441 trial payment-confirmed and webhook status — 5 Dec 2026)
+* **User / Stuart**: Production trial checkout showed paid copy (£9.99), fired Meta `Purchase`, and `invoice.payment_succeeded` on the £0 signup invoice set `subscription_status='active'` over `trialing`.
+* **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
+* **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
