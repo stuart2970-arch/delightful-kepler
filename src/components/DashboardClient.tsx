@@ -33,6 +33,10 @@ import {
 import { isEmbeddedInStyleflo } from '@/lib/env/embed-context';
 import EmailDeliveryToggles from './dashboard/EmailDeliveryToggles';
 import BusinessCategoryPicker from './BusinessCategoryPicker';
+import {
+  dashboardMobileDrawerDomId,
+  useMobileDrawerScrollLock,
+} from '@/lib/ui/use-mobile-drawer-scroll-lock';
 
 const BILLING_CATEGORIES: AddOnCategory[] = [
   'landline', 'mobile', 'whatsapp', 'voice_pack', 'sms_pack', 'data_pack', 'google_calendar', 'microsoft_calendar', 'remove_branding',
@@ -376,6 +380,8 @@ export default function DashboardClient({
     registeredAddressSameAsTrading, setRegisteredAddressSameAsTrading,
     rwgAddressSameAsTrading, setRwgAddressSameAsTrading,
   } = useDashboardStore();
+
+  useMobileDrawerScrollLock(isMobileMenuOpen);
 
   const [isSavingAccountSettings, setIsSavingAccountSettings] = useState(false);
   const [isSavingGlobal, setIsSavingGlobal] = useState(false);
@@ -1015,14 +1021,19 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
       )}
 
       {/* Sidebar Navigation */}
-      <aside className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative z-50 transition-transform duration-300 w-64 h-full flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col justify-between`}>
-         <div className="p-6">
-             <div className="flex items-center justify-end mb-6 pl-2">
-               <button className="md:hidden p-2 -mr-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={() => setIsMobileMenuOpen(false)}>
+      <aside
+        id={dashboardMobileDrawerDomId}
+        className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform duration-300 w-64 h-[100dvh] max-h-[100dvh] md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden overscroll-y-contain`}
+      >
+         <div className="flex-shrink-0 p-6 pb-3">
+             <div className="flex items-center justify-end mb-4 pl-2 md:mb-6">
+               <button type="button" className="md:hidden p-2 -mr-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={() => setIsMobileMenuOpen(false)} aria-label="Close menu">
                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                </button>
              </div>
-            <nav className="space-y-1.5">
+         </div>
+         <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain styleflo-scrollbar px-6 pb-4 md:px-6 md:pb-6">
+            <nav className="space-y-1.5" aria-label="Dashboard">
               {(role === 'member' 
                  ? [
                     { id: 'scheduling', label: 'Master Calendar & Rota', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /> },
@@ -1055,27 +1066,34 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
               ))}
             </nav>
          </div>
-         <div className="p-4 border-t border-[var(--awb-color3)]">
-            <div className="flex items-center justify-between p-3 rounded-xl hover:bg-[var(--awb-color1)] transition-colors group cursor-pointer border border-transparent hover:border-[var(--awb-color3)]" onClick={handleSignOut} title="Sign Out">
-               <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[var(--awb-color8)] text-white flex items-center justify-center font-bold text-sm shadow">
+         <div className="flex-shrink-0 p-4 border-t border-[var(--awb-color3)] bg-[var(--awb-color2)]">
+            <button
+              type="button"
+              data-testid="dashboard-sign-out"
+              className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-[var(--awb-color1)] transition-colors group cursor-pointer border border-transparent hover:border-[var(--awb-color3)] text-left"
+              onClick={handleSignOut}
+              aria-label="Log out"
+            >
+               <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-[var(--awb-color8)] text-white flex items-center justify-center font-bold text-sm shadow shrink-0">
                     {userName[0]}
                   </div>
-                  <div className="flex flex-col text-left">
-                     <span data-testid="salon-name" className="text-sm font-semibold text-[var(--awb-color8)] leading-tight truncate w-36">{tenantName}</span>
-                     <span className="text-[11px] text-[var(--awb-color7)] leading-tight">{userName}</span>
-                     <span className="text-[10px] text-[var(--awb-color6)] truncate w-28">{userEmail}</span>
+                  <div className="flex flex-col text-left min-w-0">
+                     <span data-testid="salon-name" className="text-sm font-semibold text-[var(--awb-color8)] leading-tight truncate max-w-[9rem]">{tenantName}</span>
+                     <span className="text-[11px] text-[var(--awb-color7)] leading-tight truncate max-w-[9rem]">{userName}</span>
+                     <span className="text-[10px] text-[var(--awb-color6)] truncate max-w-[9rem]">{userEmail}</span>
+                     <span className="text-xs font-semibold text-[var(--awb-color6)] group-hover:text-red-500 transition-colors mt-1">Log out</span>
                   </div>
                </div>
-               <svg className="w-4 h-4 text-[var(--awb-color6)] group-hover:text-red-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            </div>
+               <svg className="w-4 h-4 text-[var(--awb-color6)] group-hover:text-red-500 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            </button>
          </div>
       </aside>
 
-      <main className="flex-1 flex flex-col h-full overflow-hidden relative">
+      <main className={`flex-1 flex flex-col h-full overflow-hidden relative ${isMobileMenuOpen ? 'max-md:touch-none' : ''}`}>
         <div className="absolute top-0 left-0 w-full h-[600px] bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent pointer-events-none -z-10"></div>
         
-        <div className="flex-1 overflow-y-auto styleflo-scrollbar p-0 sm:p-6 lg:p-8 space-y-4 md:space-y-8">
+        <div className={`flex-1 overflow-y-auto styleflo-scrollbar p-0 sm:p-6 lg:p-8 space-y-4 md:space-y-8 ${isMobileMenuOpen ? 'max-md:overflow-hidden max-md:touch-none' : ''}`}>
            <SetPasswordBanner />
            <CapacityThresholdBanner thresholds={billingData?.thresholds || []} tenantId={tenantId} />
 
@@ -1098,7 +1116,7 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
              </div>
            )}
            <header className="md:hidden flex items-center justify-start mb-6 px-4 pt-4">
-              <button className="p-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={() => setIsMobileMenuOpen(true)}>
+              <button type="button" data-testid="dashboard-mobile-menu-toggle" className="p-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={() => setIsMobileMenuOpen(true)} aria-label="Open menu">
                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
               </button>
            </header>
