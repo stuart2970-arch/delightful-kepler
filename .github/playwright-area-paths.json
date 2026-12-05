@@ -114,6 +114,9 @@
       "src/components/**/Meta*.tsx"
     ],
     "misc": [
+      "src/components/DashboardClient.tsx",
+      "src/lib/ui/**",
+      "tests/styl-mobile-drawer-scroll.spec.ts",
       "src/app/api/track/**",
       "src/app/api/config/**",
       "src/app/api/products/**",
