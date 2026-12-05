@@ -114,6 +114,8 @@ test.describe('STYL-226: App Hosting staging secrets and public URL', () => {
     expect(envBlock('STYLEFLO_WP_CREATE_BUSINESS_TOKEN')).not.toContain('STYLEFLO_WP_API_SECRET');
     expect(envBlock('META_APP_SECRET')).toBe(secretBinding('META_APP_SECRET'));
     expect(envBlock('TOKEN_ENC_KEY')).toBe(secretBinding('TOKEN_ENC_KEY'));
+    expect(envBlock('GOOGLE_CLIENT_ID')).toBe(secretBinding('GOOGLE_CLIENT_ID'));
+    expect(envBlock('GOOGLE_CLIENT_SECRET')).toBe(secretBinding('GOOGLE_CLIENT_SECRET'));
 
     const blankOverride = (variable: string) =>
       [

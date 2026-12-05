@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Google Calendar OAuth — apphosting.yaml — 5 Dec 2026)
+* **User / Stuart**: Declare production `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in repo config (Secret Manager refs, RUNTIME) so calendar OAuth does not depend only on Firebase console overrides on `delightful-kepler-1`.
+* **Agent**: Base `apphosting.yaml` bindings mirror live console mapping; staging unchanged (`apphosting.staging.yaml` already re-declares the same names). Docs table row in `docs/staging.md`; `styl-226` asserts base bindings.
+* **Tests**: `npm run check:apphosting-yaml`, `check:staging-no-live-ref`, `tests/styl-226-apphosting-secrets.spec.ts`.
+
 ### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
 * **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
 * **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
