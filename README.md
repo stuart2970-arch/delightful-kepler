@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
+* **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
+* **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
+* **Tests**: `npm run test:e2e:agent -- tests/styl-mobile-drawer-scroll.spec.ts` (2 passed).
+
 ### Session (Google Calendar OAuth — apphosting.yaml — 5 Dec 2026)
 * **User / Stuart**: Declare production `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in repo config (Secret Manager refs, RUNTIME) so calendar OAuth does not depend only on Firebase console overrides on `delightful-kepler-1`.
 * **Agent**: Base `apphosting.yaml` bindings mirror live console mapping; staging unchanged (`apphosting.staging.yaml` already re-declares the same names). Docs table row in `docs/staging.md`; `styl-226` asserts base bindings.
