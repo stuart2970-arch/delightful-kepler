@@ -16,7 +16,7 @@ import { encryptToken, encryptPin, decryptToken, decryptPin, maskPhoneNumber } f
 import {
   canMarkWhatsAppConnected,
   resolveWhatsAppRegistrationPin,
-} from '@/lib/whatsapp-onboard';
+} from '@/lib/channels/whatsapp-onboard';
 
 export const dynamic = 'force-dynamic';
 
