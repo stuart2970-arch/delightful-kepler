@@ -227,7 +227,7 @@ test.describe('STYL-335–349 calendar OAuth and superadmin audit', () => {
         }
         throw new Error(`unexpected table ${table}`);
       },
-    } as any;
+    } as unknown as ReturnType<typeof admin>;
 
     await expect(disconnectMicrosoftCalendarIntegration(failingAdmin, ACME)).rejects.toThrow(/delete failed/i);
   });

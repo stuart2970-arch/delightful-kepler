@@ -70,7 +70,7 @@ export const POST = withSuperAdmin(async (req: NextRequest, _ctx, admin) => {
       const botIds = (tenantBots || []).map(b => b.id);
 
       // Search Conversations strictly scoped to tenant.id
-      let convs: any[] = [];
+      let convs: Record<string, unknown>[] = [];
       if (botIds.length > 0) {
         const { data: convData, error: convsErr } = await supabaseAdmin
           .from('conversations')

@@ -64,8 +64,9 @@ export async function GET(request: NextRequest) {
     const authorizeUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=${clientId}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&response_mode=query&scope=${scopes}&state=${encodeURIComponent(state)}&prompt=consent`;
 
     return NextResponse.redirect(authorizeUrl);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error generating Microsoft OAuth URL:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Internal Server Error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

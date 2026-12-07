@@ -21,7 +21,7 @@ export const POST = withSuperAdmin(async (request: NextRequest, _ctx, admin) => 
       return NextResponse.json({ error: 'Missing targetTenantId' }, { status: 400 });
     }
 
-    const updates: Record<string, any> = {};
+    const updates: Record<string, string | boolean> = {};
 
     if (newTier !== undefined) {
       const validTiers = ['base_tier', 'foundation', 'basic', 'starter', 'premium', 'ultimate', 'trial', 'free'];
@@ -72,7 +72,7 @@ export const POST = withSuperAdmin(async (request: NextRequest, _ctx, admin) => 
       updates 
     });
 
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Billing Override] Unhandled error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

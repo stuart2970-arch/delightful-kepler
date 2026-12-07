@@ -38,7 +38,7 @@ export const GET = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
       chatbots.forEach(bot => tenantIdsToFetch.add(bot.tenant_id));
     }
 
-    let extraTenants: any[] = [];
+    let extraTenants: { id: string; company_name: string | null }[] = [];
     if (tenantIdsToFetch.size > 0) {
       const existingIds = new Set(tenants?.map(t => t.id) || []);
       const missingIds = Array.from(tenantIdsToFetch).filter(id => !existingIds.has(id));
@@ -83,7 +83,7 @@ export const GET = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
     });
 
     return NextResponse.json({ results });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Impersonate Search API] Error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
