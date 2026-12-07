@@ -34,6 +34,7 @@ import {
   formatQuickDaysTag,
   formatQuickTimesTag,
   formatQuickServicesTag,
+  formatQuickConfirmBookingTag,
   getSlotsForDay,
   utcToLocalParts,
   localTimeToUtc,
@@ -159,7 +160,6 @@ async function saveScrapedWebsiteDataToTenant(params: {
           owner_email: email,
           domain: cleanUrl,
           trading_address_street: extractedAddress || 'Main Street',
-          business_address: extractedAddress || 'Main Street',
         })
         .select('id')
         .single();
@@ -175,7 +175,7 @@ async function saveScrapedWebsiteDataToTenant(params: {
         .from('tenants')
         .update({
           domain: cleanUrl,
-          ...(extractedAddress ? { trading_address_street: extractedAddress, business_address: extractedAddress } : {}),
+          ...(extractedAddress ? { trading_address_street: extractedAddress } : {}),
         })
         .eq('id', tenantId);
     }
@@ -1013,18 +1013,64 @@ Help them specify:
       return streamDirectResponse(replyText, message || displayDate);
     }
 
+    const resolveBookingCustomerDetails = () => {
+      const custName = (body.clientName || clientName || '').trim() || 'Customer';
+      const custEmail = (body.clientEmail || body.email || (emailMatch ? emailMatch[0] : '') || '').trim();
+      const custPhone = (body.clientPhone || body.phone || '').trim();
+      return { custName, custEmail, custPhone };
+    };
+
     if (action === 'select_slot' && body.start) {
       const slotStart = body.start;
       const serviceId = body.serviceId || configuredServices[0]?.id;
       const staffId = body.staffId || (configuredStaff.length === 1 ? configuredStaff[0].id : (configuredStaff[0]?.id || 'ANY'));
       const parts = utcToLocalParts(new Date(slotStart), timezone);
 
-      const custName = clientName || body.clientName || 'Customer';
-      const custEmail = body.clientEmail || body.email || (emailMatch ? emailMatch[0] : '');
-      const custPhone = body.clientPhone || body.phone || '';
+      if (previewBlocksBooking(isPreview)) {
+        return streamDirectResponse(PREVIEW_BOOKING_DISABLED_MESSAGE, message || parts.timeStr);
+      }
 
-      if (!custEmail) {
-        const replyText = `To confirm your appointment for ${parts.displayDate} at ${parts.timeStr}, please provide your email address and mobile phone number.`;
+      const { custName, custEmail, custPhone } = resolveBookingCustomerDetails();
+      const confirmTag = formatQuickConfirmBookingTag({
+        start: slotStart,
+        end: body.end || '',
+        serviceId,
+        staffId,
+        displayDate: parts.displayDate,
+        timeStr: parts.timeStr,
+        defaultName: custName !== 'Customer' ? custName : '',
+        defaultEmail: custEmail,
+        defaultPhone: custPhone,
+      });
+
+      const replyText = `Great choice — ${parts.displayDate} at ${parts.timeStr}. Please check your name, email and mobile number below, then tap Confirm booking when you are ready.\n\n${confirmTag}`;
+      return streamDirectResponse(replyText, message || parts.timeStr);
+    }
+
+    if (action === 'confirm_booking' && body.start) {
+      const slotStart = body.start;
+      const serviceId = body.serviceId || configuredServices[0]?.id;
+      const staffId = body.staffId || (configuredStaff.length === 1 ? configuredStaff[0].id : (configuredStaff[0]?.id || 'ANY'));
+      const parts = utcToLocalParts(new Date(slotStart), timezone);
+
+      if (previewBlocksBooking(isPreview)) {
+        return streamDirectResponse(PREVIEW_BOOKING_DISABLED_MESSAGE, message || parts.timeStr);
+      }
+
+      const { custName, custEmail, custPhone } = resolveBookingCustomerDetails();
+      if (!custEmail || !custPhone) {
+        const confirmTag = formatQuickConfirmBookingTag({
+          start: slotStart,
+          end: body.end || '',
+          serviceId,
+          staffId,
+          displayDate: parts.displayDate,
+          timeStr: parts.timeStr,
+          defaultName: custName !== 'Customer' ? custName : '',
+          defaultEmail: custEmail,
+          defaultPhone: custPhone,
+        });
+        const replyText = `Please enter your email address and mobile phone number, then tap Confirm booking.\n\n${confirmTag}`;
         return streamDirectResponse(replyText, message || parts.timeStr);
       }
 
@@ -1155,9 +1201,10 @@ ${hasBookingCapabilities ? `- CRITICAL SCHEDULING RULE 1 (SERVICES CATALOGUE): W
 - CRITICAL SCHEDULING RULE 1f (PREVENT REDUNDANT QUESTIONS): Never ask the user for information they have already provided in the conversation (such as day, time, service, or staff choice). If day and time were already provided (e.g., "Friday at 8 PM"), immediately check availability using [CHECK_AVAILABILITY] without asking "What day and time were you hoping to book?" again.
 - CRITICAL SCHEDULING RULE 1g (STAFF CONSISTENCY LOCK): Keep the user's requested staff member locked throughout the conversation. DO NOT switch staff members in subsequent turns unless the user explicitly requests to change staff, or the requested staff member has zero availability.
 - CRITICAL SCHEDULING RULE 2: Once you know the Staff ID (or 'ANY') and Service ID, you MUST check availability before confirming any slot. Ask the customer: "Which day suits you best?" and append EXACTLY: [CHECK_AVAILABILITY: StaffID, ServiceID, StartDate, EndDate]. StartDate and EndDate should be ISO strings WITH the ${timezone} timezone offset (e.g., +01:00 for BST) covering the next 7-14 days. 
-- CRITICAL SCHEDULING RULE 3: Once you have checked availability and the user agrees to a specific available slot, you MUST ask for BOTH their email address AND their mobile phone number before booking.
+- CRITICAL SCHEDULING RULE 3: Once you have checked availability and the user agrees to a specific available slot, you MUST collect their name, email address AND mobile phone number before booking.
 - CRITICAL SCHEDULING RULE 3b (MANDATORY EMAIL READBACK & CONFIRMATION): When the user provides their email address, read it back clearly to confirm the exact spelling before booking.
-- CRITICAL SCHEDULING RULE 4: Once you have both their email and mobile number, you MUST book it by responding with a polite message, and then append EXACTLY: [BOOK_MEETING: StaffID, ServiceID, CustomerName, CustomerEmail, CustomerPhone, StartTime, EndTime]. StartTime and EndTime must be precise ISO strings WITH the timezone offset.
+- CRITICAL SCHEDULING RULE 3c (CONFIRM BEFORE BOOKING): After you have their name, email and mobile number, summarise the appointment (day, time, service) and ask them to confirm they want to book. Only proceed once they clearly say yes or confirm.
+- CRITICAL SCHEDULING RULE 4: Once they have confirmed, you MUST book it by responding with a polite message, and then append EXACTLY: [BOOK_MEETING: StaffID, ServiceID, CustomerName, CustomerEmail, CustomerPhone, StartTime, EndTime]. StartTime and EndTime must be precise ISO strings WITH the timezone offset.
 - CRITICAL SCHEDULING RULE 5: When presenting available time slots to the user, you MUST output them using EXACTLY this format on its own line: [TIME_SLOTS: {"YYYY-MM-DD":["HH:MM", "HH:MM"]}]. Do not use markdown tables or bullet points for times. Example: [TIME_SLOTS: {"2026-07-06":["09:00","13:00"],"2026-07-07":["09:00","10:00"]}].
 - CRITICAL SCHEDULING RULE 6 (MANAGE BOOKINGS IN THIS CHAT): If the user asks to cancel, reschedule, or modify an appointment, first offer their secure manage link from the booking confirmation email. If they do not have it, politely ask them to confirm BOTH their email address AND mobile phone number. Once you have both, reply with a polite message and append EXACTLY: [LOOKUP_APPOINTMENTS: CustomerEmail, CustomerPhone]. The lookup result includes manage links — share the link in plain text so they can cancel or reschedule online. Do not claim you cannot help with cancellations.
 - CRITICAL SCHEDULING RULE 6b (VIEW APPOINTMENTS): If the user only wants to see upcoming appointments, use the same email and phone confirmation and [LOOKUP_APPOINTMENTS] flow.

@@ -2063,6 +2063,102 @@ const CONNECTING_TIMEOUT_MS = 20000;
           }
         }
 
+        // --- 7c2. Parse [QUICK_CONFIRM_BOOKING: ...] (STYL-390) ---
+        const quickConfirmStr = extractTagPayload(rawText, 'QUICK_CONFIRM_BOOKING');
+        if (quickConfirmStr) {
+          try {
+            const confirmPayload = JSON.parse(quickConfirmStr);
+            const confirmContainer = document.createElement('div');
+            confirmContainer.className = 'mt-3 w-full styleflo-booking-confirm';
+            confirmContainer.setAttribute('data-testid', 'booking-confirm-step');
+
+            const title = document.createElement('div');
+            title.className = 'text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 ml-1';
+            title.textContent = confirmPayload.displayDate && confirmPayload.timeStr
+              ? `Confirm booking (${confirmPayload.displayDate} at ${confirmPayload.timeStr})`
+              : 'Confirm booking';
+            confirmContainer.appendChild(title);
+
+            const fieldsWrapper = document.createElement('div');
+            fieldsWrapper.className = 'flex flex-col gap-2';
+
+            const makeField = (labelText: string, inputId: string, inputType: string, defaultValue: string, autoComplete: string) => {
+              const wrap = document.createElement('label');
+              wrap.className = 'flex flex-col gap-1 text-xs font-semibold text-gray-700';
+              wrap.setAttribute('for', inputId);
+              wrap.textContent = labelText;
+              const input = document.createElement('input');
+              input.type = inputType;
+              input.id = inputId;
+              input.value = defaultValue || '';
+              input.setAttribute('autocomplete', autoComplete);
+              input.className = 'px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-900 bg-white shadow-sm';
+              wrap.appendChild(input);
+              return { wrap, input };
+            };
+
+            const nameField = makeField('Your name', 'styleflo-confirm-name', 'text', confirmPayload.defaultName || storedName || '', 'name');
+            const emailField = makeField('Email address', 'styleflo-confirm-email', 'email', confirmPayload.defaultEmail || storedEmail || '', 'email');
+            const phoneField = makeField('Mobile phone number', 'styleflo-confirm-phone', 'tel', confirmPayload.defaultPhone || '', 'tel');
+
+            fieldsWrapper.appendChild(nameField.wrap);
+            fieldsWrapper.appendChild(emailField.wrap);
+            fieldsWrapper.appendChild(phoneField.wrap);
+            confirmContainer.appendChild(fieldsWrapper);
+
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.setAttribute('role', 'button');
+            confirmBtn.setAttribute('tabindex', '0');
+            confirmBtn.setAttribute('aria-label', 'Confirm booking');
+            confirmBtn.setAttribute('data-testid', 'booking-confirm-button');
+            confirmBtn.className = 'mt-3 w-full px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-sm transition-colors';
+            confirmBtn.style.backgroundColor = primaryColor;
+            confirmBtn.textContent = 'Confirm booking';
+
+            const handleConfirm = () => {
+              const nameVal = nameField.input.value.trim();
+              const emailVal = emailField.input.value.trim();
+              const phoneVal = phoneField.input.value.trim();
+              if (!emailVal || !phoneVal) {
+                phoneField.input.focus();
+                return;
+              }
+              if (nameVal) {
+                storedName = nameVal;
+                localStorage.setItem('styleflo-client-name', nameVal);
+              }
+              storedEmail = emailVal;
+              localStorage.setItem('styleflo-client-email', emailVal);
+              confirmBtn.disabled = true;
+              executeChatRequest('Confirm booking', {
+                action: 'confirm_booking',
+                start: confirmPayload.start,
+                end: confirmPayload.end,
+                serviceId: confirmPayload.serviceId,
+                staffId: confirmPayload.staffId,
+                clientName: nameVal || undefined,
+                clientEmail: emailVal,
+                clientPhone: phoneVal,
+              });
+            };
+
+            confirmBtn.addEventListener('click', handleConfirm);
+            confirmBtn.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                handleConfirm();
+              }
+            });
+
+            confirmContainer.appendChild(confirmBtn);
+            botResponseContainer.appendChild(confirmContainer);
+            scrollToBottom();
+          } catch (e) {
+            console.error('[StyleFlo Widget] Failed to parse QUICK_CONFIRM_BOOKING', e);
+          }
+        }
+
         // --- 7d. Backwards Compatibility: [TIME_SLOTS: ...] (if neither days nor times rendered) ---
         if (!renderedTimes && !renderedDays) {
           const timeSlotStr = extractTagPayload(rawText, 'TIME_SLOTS');
