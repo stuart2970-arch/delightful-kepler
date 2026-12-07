@@ -1,4 +1,9 @@
 import { deterministicCiFontsEnabled } from "./src/lib/fonts/ci-font-mode";
+import {
+  buildBillingContentSecurityPolicy,
+  buildFrameAncestorsDirective,
+  type FrameAncestorsEnv,
+} from "./src/lib/security/security-headers";
 
 const isStaging =
   (process.env.APP_ENV || process.env.NEXT_PUBLIC_ENV || "")
@@ -21,8 +26,14 @@ const isAppHostingBuild = process.env.STYL_APPHOSTING_BUILD === "1";
 
 const playwrightServer = process.env.PLAYWRIGHT_TEST === 'true';
 
+const frameAncestorsEnv: FrameAncestorsEnv = {
+  isStaging,
+  isProductionApp: isProductionSecurityHeaders,
+};
+
 const nextConfig: any = {
   output: 'standalone',
+  poweredByHeader: false,
   allowedDevOrigins: ['app.styleflo.test', 'styleflo.test'],
   // The Playwright dev server compiles every route. Drop inactive pages and
   // skip the webpack cache so a long run does not exhaust the machine.
@@ -81,7 +92,7 @@ const nextConfig: any = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: "frame-ancestors *"
+            value: buildFrameAncestorsDirective(frameAncestorsEnv, 'widgetBridge'),
           },
           ...stagingNoIndex,
         ],
@@ -91,16 +102,7 @@ const nextConfig: any = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: [
-              "frame-ancestors 'self' https://styleflo.ai https://*.styleflo.ai https://*.hosted.app https://*.web.app http://styleflo.test:* http://styleflo.test http://*.styleflo.test:*",
-              isStaging ? " https://styleflo-final.staging.tempurl.host" : "",
-              "; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com",
-              "; frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
-              "; connect-src 'self' https://api.stripe.com https://m.stripe.network https://*.supabase.co wss://*.supabase.co",
-              "; img-src 'self' data: https://*.stripe.com",
-              "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "; font-src 'self' https://fonts.gstatic.com data:",
-            ].join(""),
+            value: buildBillingContentSecurityPolicy(frameAncestorsEnv),
           },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -120,10 +122,7 @@ const nextConfig: any = {
           {
             key: 'Content-Security-Policy',
             // STYL-203: allow staging App Hosting host (+ optional custom domain) for widget embeds.
-            value: [
-              "frame-ancestors 'self' https://styleflo.ai https://*.styleflo.ai https://*.hosted.app https://*.web.app http://styleflo.test:* http://styleflo.test http://*.styleflo.test:*",
-              isStaging ? " https://styleflo-final.staging.tempurl.host" : "",
-            ].join("")
+            value: buildFrameAncestorsDirective(frameAncestorsEnv, 'default'),
           },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
