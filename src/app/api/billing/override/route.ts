@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 
 export const dynamic = 'force-dynamic';
 
-export const POST = withSuperAdmin(async (request: NextRequest) => {
+export const POST = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
   try {
     const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -56,6 +57,14 @@ export const POST = withSuperAdmin(async (request: NextRequest) => {
       console.error('[Billing Override] Error updating tenant:', updateError);
       return NextResponse.json({ error: 'Failed to update tenant' }, { status: 500 });
     }
+
+    recordSuperadminAudit({
+      action: 'billing_override',
+      userId: admin.userId,
+      tenantId: targetTenantId,
+      claimedTenantId: targetTenantId,
+      detail: { updates },
+    });
 
     return NextResponse.json({ 
       success: true, 

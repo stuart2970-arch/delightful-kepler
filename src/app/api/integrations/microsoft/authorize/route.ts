@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('tenant_id')
+      .select('tenant_id, is_super_admin')
       .eq('id', auth.userId)
       .single();
 
@@ -31,6 +31,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (!profile.is_super_admin) {
+      const { getTenantEffectiveLimit, getTenantChannelFlags } = await import('@/lib/entitlements');
+      const [channelFlags, effectiveLimit] = await Promise.all([
+        getTenantChannelFlags(profile.tenant_id),
+        getTenantEffectiveLimit(profile.tenant_id, 'microsoft_calendar'),
+      ]);
+
+      if (!channelFlags.has_microsoft_calendar && (!effectiveLimit || effectiveLimit <= 0)) {
+        return NextResponse.redirect(`${appUrl}/dashboard?tab=scheduling&error=microsoft_calendar_addon_required`);
+      }
+    }
+
     const state = signOAuthState({
       userId: auth.userId,
       tenantId: String(profile.tenant_id),
@@ -41,7 +53,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
     }
 
-    const clientId = process.env.MICROSOFT_CLIENT_ID || process.env.AZURE_CLIENT_ID || 'mock_microsoft_client_id';
+    const { resolveMicrosoftOAuthClientId } = await import('@/lib/integrations/microsoft-oauth-config');
+    const clientId = resolveMicrosoftOAuthClientId();
+    if (!clientId) {
+      return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
+    }
     const redirectUri = `${appUrl}/api/integrations/microsoft/callback`;
     const scopes = encodeURIComponent('openid profile offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/User.Read');
 

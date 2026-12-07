@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ function getSupabaseAdmin() {
   });
 }
 
-export const POST = withSuperAdmin(async (req: NextRequest) => {
+export const POST = withSuperAdmin(async (req: NextRequest, _ctx, admin) => {
   try {
 
     const body = await req.json();
@@ -108,6 +109,13 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
       const returnedMessages = msgs || [];
 
       const totalRecords = returnedAppointments.length + returnedConversations.length + returnedMessages.length;
+
+      recordSuperadminAudit({
+        action: action === 'export' ? 'gdpr_export' : 'gdpr_search',
+        userId: admin.userId,
+        tenantId: resolvedTenantId,
+        detail: { searchQuery: cleanQuery, totalRecords },
+      });
 
       return NextResponse.json({
         success: true,
@@ -241,6 +249,17 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
       }
 
       const totalErased = deletedAppointmentsCount + deletedConversationsCount + deletedMessagesCount;
+
+      recordSuperadminAudit({
+        action: 'gdpr_delete',
+        userId: admin.userId,
+        tenantId: resolvedTenantId,
+        detail: {
+          searchQuery: cleanQuery,
+          deletionType,
+          totalRecordsErased: totalErased,
+        },
+      });
 
       return NextResponse.json({
         success: true,

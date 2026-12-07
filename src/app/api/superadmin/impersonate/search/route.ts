@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = withSuperAdmin(async (request: NextRequest) => {
+export const GET = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
@@ -61,6 +62,24 @@ export const GET = withSuperAdmin(async (request: NextRequest) => {
         company_name: tenant.company_name,
         matched_chatbots: tenantBots.map(b => b.name)
       };
+    });
+
+    const { data: actorProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('tenant_id')
+      .eq('id', admin.userId)
+      .maybeSingle();
+    const actorTenantId = String(actorProfile?.tenant_id || admin.userId);
+
+    recordSuperadminAudit({
+      action: 'impersonate_search',
+      userId: admin.userId,
+      tenantId: actorTenantId,
+      detail: {
+        query: query.slice(0, 200),
+        resultCount: results.length,
+        matchedTenantIds: results.map((row) => row.tenant_id).slice(0, 20),
+      },
     });
 
     return NextResponse.json({ results });
