@@ -5037,3 +5037,8 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: Production trial checkout showed paid copy (£9.99), fired Meta `Purchase`, and `invoice.payment_succeeded` on the £0 signup invoice set `subscription_status='active'` over `trialing`.
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
+
+### Session (G7 small tech debt and copy — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G7 (STYL-283, 285, 297, 320, 321, 314, 286, 220, 387) in one PR into `staging`. British English, iframe-safe billing, Playwright regression per fix, no `--no-verify`.
+* **Changes**: App Hosting comment fixes; removed dead `BusinessOperatingHours.tsx`; superadmin tenant delete no longer nulls `profiles.tenant_id`; `BillingView` upgrade switches to in-app billing tab; `handleInboundPost` moved to `src/lib/telephony/inbound-flow.ts`; preview sessions excluded from message metrics; plan header `Current plan: Foundation, £9.99 a month`; shared `formatAssistantMessageHtml` for widget and receptionist preview; Vapi ingest insert-error covered in `tests/styl-g7-small-tech-debt.spec.ts`.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-g7-small-tech-debt.spec.ts tests/styl-194-account-ownership.spec.ts` (21 passed on local Supabase).
