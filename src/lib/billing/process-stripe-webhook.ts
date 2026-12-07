@@ -33,7 +33,7 @@ import {
   mapStripeFoundationSubscriptionToTenant,
   resolveFoundationCheckoutTenantStatus,
 } from '@/lib/billing/foundation-checkout-session';
-import { maybeSendServerFirstChargeConversion } from '@/lib/analytics/server-first-charge';
+import { maybeSendServerFirstChargeConversion } from '@/lib/billing/tracking/server-first-charge';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {

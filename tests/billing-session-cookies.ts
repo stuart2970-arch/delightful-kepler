@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
 
-const require = createRequire(__filename);
-const { createChunks } = require('@supabase/ssr/dist/main/utils/chunker.js') as {
+const requireForCookies = createRequire(__filename);
+const { createChunks } = requireForCookies('@supabase/ssr/dist/main/utils/chunker.js') as {
   createChunks: (key: string, value: string) => Array<{ name: string; value: string }>;
 };
-const { stringToBase64URL } = require('@supabase/ssr/dist/main/utils/base64url.js') as {
+const { stringToBase64URL } = requireForCookies('@supabase/ssr/dist/main/utils/base64url.js') as {
   stringToBase64URL: (value: string) => string;
 };
 

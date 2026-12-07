@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { createTestNormalUser, type TestUserSession } from './test-auth-helper'
+import {
+  encodeSupabaseSessionCookies,
+  resolveSupabaseAuthStorageKey,
+} from './billing-session-cookies'
 
 test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
   let owner: TestUserSession
@@ -26,9 +30,6 @@ test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
   })
 
   test('trial checkout shows £0 today and does not fire Purchase', async ({ page }) => {
-    const { encodeSupabaseSessionCookies, resolveSupabaseAuthStorageKey } = await import(
-      './helpers/supabase-session-cookies'
-    )
     const { createClient } = await import('@supabase/supabase-js')
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321'
     const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
@@ -81,9 +82,6 @@ test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
   })
 
   test('paid checkout shows amount paid and fires Purchase once', async ({ page }) => {
-    const { encodeSupabaseSessionCookies, resolveSupabaseAuthStorageKey } = await import(
-      './helpers/supabase-session-cookies'
-    )
     const { createClient } = await import('@supabase/supabase-js')
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321'
     const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)

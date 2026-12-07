@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { resolveAppEnv } from '../../src/lib/env/live-supabase-guard';
 import { isMockCheckoutSessionId, mockCheckoutSessionDetails } from '../../src/lib/billing/mock-session-details';
-import { maybeSendServerFirstChargeConversion } from '../../src/lib/analytics/server-first-charge';
-import { getFoundationPredictedLtv } from '../../src/lib/analytics/foundation-ltv';
-import { analyticsParentAllowlist } from '../../src/lib/analytics/parent-post-message';
+import { maybeSendServerFirstChargeConversion } from '../../src/lib/billing/tracking/server-first-charge';
+import { getFoundationPredictedLtv } from '../../src/lib/billing/tracking/foundation-ltv';
+import { analyticsParentAllowlist } from '../../src/lib/billing/tracking/parent-post-message';
 
 test.describe('STYL-450 analytics and mock session helpers', () => {
   test('mock checkout ids are recognised', () => {

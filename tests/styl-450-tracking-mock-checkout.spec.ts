@@ -4,7 +4,7 @@ import { createTestNormalUser, type TestUserSession } from './test-auth-helper';
 import {
   encodeSupabaseSessionCookies,
   resolveSupabaseAuthStorageKey,
-} from './helpers/supabase-session-cookies';
+} from './billing-session-cookies';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
 

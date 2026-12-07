@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { createTestNormalUser, type TestUserSession } from './test-auth-helper';
+import {
+  encodeSupabaseSessionCookies,
+  resolveSupabaseAuthStorageKey,
+} from './billing-session-cookies';
 
 test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
   let owner: TestUserSession;
@@ -49,9 +53,6 @@ test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
   });
 
   test('payment-confirmed page fires Purchase event once when CookieYes advertising consent is granted', async ({ page }) => {
-    const { encodeSupabaseSessionCookies, resolveSupabaseAuthStorageKey } = await import(
-      './helpers/supabase-session-cookies'
-    );
     const { createClient } = await import('@supabase/supabase-js');
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
     const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
@@ -99,9 +100,6 @@ test.describe('Meta Pixel & CookieYes Consent Tracking', () => {
   });
 
   test('when inside an iframe, CookieYes banner is NOT loaded and Purchase postMessage uses an explicit origin', async ({ page }) => {
-    const { encodeSupabaseSessionCookies, resolveSupabaseAuthStorageKey } = await import(
-      './helpers/supabase-session-cookies'
-    );
     const { createClient } = await import('@supabase/supabase-js');
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
     const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);

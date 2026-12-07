@@ -10,8 +10,8 @@ declare global {
   }
 }
 
-import { getFoundationPredictedLtv } from '@/lib/analytics/foundation-ltv';
-import { resolveAnalyticsParentPostMessageTarget } from '@/lib/analytics/parent-post-message';
+import { getFoundationPredictedLtv } from '@/lib/billing/tracking/foundation-ltv';
+import { resolveAnalyticsParentPostMessageTarget } from '@/lib/billing/tracking/parent-post-message';
 
 export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
