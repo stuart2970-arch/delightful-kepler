@@ -60,6 +60,8 @@ test.describe('STYL-365: optional email before chat', () => {
     expect(String(streamBody?.clientName || '')).not.toContain('@');
 
     const routeSource = readFileSync(path.join(process.cwd(), 'src/app/api/chat/stream/route.ts'), 'utf8');
-    expect(routeSource).toContain('MUST ask for BOTH their email address AND their mobile phone number before booking');
+    expect(routeSource).toMatch(/collect their name, email address AND mobile phone number before booking/i);
+    expect(routeSource).toContain('formatQuickConfirmBookingTag');
+    expect(routeSource).toContain("action === 'confirm_booking'");
   });
 });
