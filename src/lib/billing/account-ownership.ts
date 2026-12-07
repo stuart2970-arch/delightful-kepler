@@ -118,6 +118,10 @@ export function formatPounds(pence: number): string {
   return `£${(safe / 100).toFixed(2)}`;
 }
 
+export function formatMonthlyPlanPrice(pence: number): string {
+  return `${formatPounds(pence)} a month`;
+}
+
 /** Heading uses the short name from the signed-off example. */
 export function planHeadingName(name: string | null | undefined): string {
   const trimmed = (name || '').trim();
@@ -225,7 +229,7 @@ export function buildAccountOwnership(input: {
   const ownedMonthly = monthly.filter((item) => item.already_included);
 
   let monthlyTotal: number | null = null;
-  let heading = `Current plan = ${planName}`;
+  let heading = `Current plan: ${planName}`;
   if (input.plan.price_pence == null || !Number.isFinite(input.plan.price_pence)) {
     heading = `${heading}. Price unavailable`;
   } else {
@@ -233,8 +237,12 @@ export function buildAccountOwnership(input: {
     const boltOnPence = ownedMonthly.reduce((sum, item) => sum + (item.price_paid_pence || 0), 0);
     monthlyTotal = planPence + boltOnPence;
     const names = ownedMonthly.map((item) => item.name);
-    const parts = [planName, ...names].join(' + ');
-    heading = `Current plan = ${parts} = ${formatPounds(monthlyTotal)}`;
+    if (names.length > 0) {
+      const parts = [planName, ...names].join(' + ');
+      heading = `Current plan: ${parts}, ${formatMonthlyPlanPrice(monthlyTotal)}`;
+    } else {
+      heading = `Current plan: ${planName}, ${formatMonthlyPlanPrice(planPence)}`;
+    }
   }
 
   return {

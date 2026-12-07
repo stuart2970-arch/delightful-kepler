@@ -3,6 +3,7 @@ import { withSuperAdmin } from '@/lib/auth/require-superadmin';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { countMessagesExcludingPreviewSessions } from '@/lib/metrics/preview-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -208,13 +209,12 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         const now = new Date();
         const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
-        const [usageRes, msgsRes] = await Promise.all([
+        const [usageRes, totalMsgs] = await Promise.all([
           adminClient.from('usage_ledger').select('quantity').gte('recorded_at', firstDayOfMonth),
-          adminClient.from('messages').select('id', { count: 'exact', head: true }).gte('created_at', firstDayOfMonth),
+          countMessagesExcludingPreviewSessions(adminClient, { gteCreatedAt: firstDayOfMonth }),
         ]);
 
         const totalTokens = (usageRes.data || []).reduce((acc: number, item: any) => acc + Number(item.quantity || 0), 0);
-        const totalMsgs = msgsRes.count || 0;
 
         return { apiOk, apiError, totalTokens, totalMsgs };
       })(),

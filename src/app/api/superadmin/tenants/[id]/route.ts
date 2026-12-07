@@ -72,10 +72,7 @@ export const DELETE = withSuperAdmin(async (
     await adminDb.from('tenant_feature_overrides').delete().eq('tenant_id', tenantId);
     await adminDb.from('tenant_active_addons').delete().eq('tenant_id', tenantId);
 
-    // 3. Unlink user profiles linked to this tenant
-    await adminDb.from('profiles').update({ tenant_id: null }).eq('tenant_id', tenantId);
-
-    // 4. Finally delete the tenant record
+    // 3. Finally delete the tenant record (profiles cascade via FK)
     const { error: deleteTenantError } = await adminDb
       .from('tenants')
       .delete()
