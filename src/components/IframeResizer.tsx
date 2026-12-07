@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect } from 'react';
+import { resolveAnalyticsParentPostMessageTarget } from '@/lib/analytics/parent-post-message';
 
 export default function IframeResizer() {
   useEffect(() => {
     // Only run if we are inside an iframe
     if (window.self !== window.top) {
       let lastHeight = 0;
+      const targetOrigin = resolveAnalyticsParentPostMessageTarget();
       
       const sendHeight = () => {
         // Use offsetHeight instead of scrollHeight. 
@@ -17,7 +19,10 @@ export default function IframeResizer() {
         // Only send if the height has changed by more than 5 pixels to prevent infinite loops and subpixel bouncing
         if (Math.abs(currentHeight - lastHeight) > 5) {
           lastHeight = currentHeight;
-          window.parent.postMessage({ type: 'STYLEFLO_IFRAME_RESIZE', height: currentHeight }, '*');
+          window.parent.postMessage(
+            { type: 'STYLEFLO_IFRAME_RESIZE', height: currentHeight },
+            targetOrigin,
+          );
         }
       };
 
