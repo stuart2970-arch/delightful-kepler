@@ -146,6 +146,12 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G5 STYL-341 / STYL-352 / STYL-343 — 7 Dec 2026)
+* **User / Stuart**: Dev-batch G5 — tighten app security headers (`poweredByHeader: false`, production `frame-ancestors` without `*.hosted.app` / `*.web.app`), add `/.well-known/security.txt` and `GET /api/health`, keep `styleflo.ai/app` and staging embed parents working; Playwright regressions; PR into `staging` only.
+* **Agent**: `src/lib/security/security-headers.ts` shared CSP builders; `next.config.ts` uses them (turnstile bridge stays `frame-ancestors *`); routes `src/app/.well-known/security.txt/route.ts`, `src/app/api/health/route.ts`; `tests/styl-341-352-343-app-security.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-341-352-343-app-security.spec.ts` (4 passed).
+* **Follow-ups**: WordPress baseline headers + `security.txt` on `styleflo.ai` (Site Editor); Sentry/uptime/status page accounts (STYL-343 ops).
+
 ### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
 * **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
 * **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
