@@ -33,7 +33,7 @@ export function buildFrameAncestorsDirective(
     );
   }
 
-  return parts.join(' ');
+  return `frame-ancestors ${parts.join(' ')}`;
 }
 
 export function buildBillingContentSecurityPolicy(env: FrameAncestorsEnv): string {

@@ -10,6 +10,7 @@ test.describe('STYL-341 / STYL-352 / STYL-343: app security headers, security.tx
       { isStaging: false, isProductionApp: true },
       'default',
     );
+    expect(prod).toMatch(/^frame-ancestors /);
     expect(prod).toContain('https://styleflo.ai');
     expect(prod).toContain('https://*.styleflo.ai');
     expect(prod).not.toContain('hosted.app');
