@@ -1,3 +1,4 @@
+import type { NextConfig } from "next";
 import { deterministicCiFontsEnabled } from "./src/lib/fonts/ci-font-mode";
 import {
   buildBillingContentSecurityPolicy,
@@ -31,7 +32,7 @@ const frameAncestorsEnv: FrameAncestorsEnv = {
   isProductionApp: isProductionSecurityHeaders,
 };
 
-const nextConfig: any = {
+const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   allowedDevOrigins: ['app.styleflo.test', 'styleflo.test'],
