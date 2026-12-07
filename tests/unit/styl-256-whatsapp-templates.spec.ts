@@ -8,7 +8,7 @@ const MISSED_CALL_BODY =
 const APPOINTMENT_BODY =
   'Hello {{1}}, this is a reminder of your appointment with {{2}} on {{3}} at {{4}}. Please reply YES to confirm the appointment, or reply to this message if you need to reschedule.';
 const BOOKING_LINK_BODY =
-  'Hi {{1}}, thanks for reaching out to {{2}}! You can view our services and book online anytime here: {{3}}';
+  'Hi {{1}}, thanks for reaching out to {{2}}! You can view our services and book online anytime here: {{3}} See you soon!';
 
 function starter(name: string) {
   const template = STARTER_TEMPLATES_EN_GB.find((item) => item.name === name);

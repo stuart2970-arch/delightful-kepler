@@ -12,7 +12,11 @@ import {
   listStarterTemplateStatuses,
 } from '@/lib/meta';
 import { publicWhatsAppAccount } from '@/lib/whatsapp-starter-templates';
-import { encryptToken, encryptPin, decryptToken, maskPhoneNumber } from '@/lib/crypto';
+import { encryptToken, encryptPin, decryptToken, decryptPin, maskPhoneNumber } from '@/lib/crypto';
+import {
+  canMarkWhatsAppConnected,
+  resolveWhatsAppRegistrationPin,
+} from '@/lib/whatsapp-onboard';
 
 export const dynamic = 'force-dynamic';
 
@@ -210,45 +214,28 @@ export async function POST(req: NextRequest) {
       accessToken: businessToken,
     });
 
-    // 4. Subscribe app to WABA webhooks
-    const subscribeResult = await subscribeAppToWaba({
-      wabaId: waba_id,
-      accessToken: businessToken,
-    });
-    if (!subscribeResult.success) {
-      console.warn('[WhatsApp Onboard] App subscription returned warning:', subscribeResult.error);
-    }
-
-    // 5. Generate secure 6-digit registration PIN and register phone number
-    const pin = Math.floor(100000 + Math.random() * 900000).toString();
-    const registerResult = await registerPhoneNumber({
-      phoneNumberId: phone_number_id,
-      pin,
-      accessToken: businessToken,
-    });
-    if (!registerResult.success) {
-      console.warn('[WhatsApp Onboard] Phone registration warning:', registerResult.error);
-    }
-
-    // 6. Submit starter en_GB templates (async / non-blocking)
-    submitStarterTemplates({
-      wabaId: waba_id,
-      accessToken: businessToken,
-    }).catch(err => console.warn('[WhatsApp Onboard] Template submission error:', err));
-
-    // 7. Encrypt sensitive credentials
     const businessTokenEnc = encryptToken(businessToken, 1);
+
+    const { data: existingAccount } = await supabaseAdmin
+      .from('whatsapp_accounts')
+      .select('pin_enc, phone_number_id')
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+
+    const reusePinEnc =
+      existingAccount != null && existingAccount.phone_number_id === phone_number_id
+        ? existingAccount.pin_enc
+        : null;
+    const pin = resolveWhatsAppRegistrationPin(reusePinEnc, decryptPin);
     const pinEnc = encryptPin(pin);
 
-    // 8. Persist WhatsApp account for tenant
-    const accountRecord = {
+    const partialAccountBase = {
       tenant_id: tenantId,
       waba_id,
       phone_number_id,
       display_phone: validation.displayPhone || null,
       display_name: validation.displayName || null,
-      mode: 'cloud',
-      status: 'connected',
+      mode: 'cloud' as const,
       business_token_enc: businessTokenEnc,
       token_key_version: 1,
       pin_enc: pinEnc,
@@ -258,6 +245,66 @@ export async function POST(req: NextRequest) {
       card_missing: paymentCheck.cardMissing,
       last_card_check_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
+    };
+
+    async function persistPartialOnboardFailure(status: 'verifying' | 'error', errorMessage: string) {
+      const { error: partialErr } = await supabaseAdmin.from('whatsapp_accounts').upsert(
+        {
+          ...partialAccountBase,
+          status,
+        },
+        { onConflict: 'phone_number_id' },
+      );
+      if (partialErr) {
+        console.error('[WhatsApp Onboard] Partial save after failure:', partialErr);
+      }
+      return NextResponse.json({ error: errorMessage }, { status: 502 });
+    }
+
+    // 4. Subscribe app to WABA webhooks
+    const subscribeResult = await subscribeAppToWaba({
+      wabaId: waba_id,
+      accessToken: businessToken,
+    });
+    if (!subscribeResult.success) {
+      console.error('[WhatsApp Onboard] App subscription failed:', subscribeResult.error);
+      return persistPartialOnboardFailure(
+        'error',
+        subscribeResult.error || 'Failed to subscribe the StyleFlo app to your WhatsApp account',
+      );
+    }
+
+    // 5. Register phone number with the stored or newly generated PIN
+    const registerResult = await registerPhoneNumber({
+      phoneNumberId: phone_number_id,
+      pin,
+      accessToken: businessToken,
+    });
+    if (!registerResult.success) {
+      console.error('[WhatsApp Onboard] Phone registration failed:', registerResult.error);
+      return persistPartialOnboardFailure(
+        'verifying',
+        registerResult.error || 'Failed to register your WhatsApp phone number with Meta',
+      );
+    }
+
+    if (!canMarkWhatsAppConnected(subscribeResult, registerResult)) {
+      return NextResponse.json(
+        { error: 'WhatsApp onboarding could not be completed. Please try again.' },
+        { status: 502 },
+      );
+    }
+
+    // 6. Submit starter en_GB templates (async / non-blocking)
+    submitStarterTemplates({
+      wabaId: waba_id,
+      accessToken: businessToken,
+    }).catch(err => console.warn('[WhatsApp Onboard] Template submission error:', err));
+
+    // 7. Persist WhatsApp account for tenant
+    const accountRecord = {
+      ...partialAccountBase,
+      status: 'connected',
     };
 
     const { data: savedAccount, error: dbErr } = await supabaseAdmin
