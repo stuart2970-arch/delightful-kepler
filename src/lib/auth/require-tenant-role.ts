@@ -40,18 +40,22 @@ function tenantIdFromUrl(url: URL): string | undefined {
   return undefined;
 }
 
-/**
- * Body tenant ids are never a source of membership. Superadmin may name a
- * target tenant via body, query, or path; anyone else sending a mismatched id is rejected.
- */
-export async function peekClaimedTenantId(req: Request): Promise<string | undefined> {
+/** Superadmin audit target: query, path UUID, or JSON body ids. */
+export function peekSuperadminTargetTenantId(req: Request): string | undefined {
   try {
     const fromUrl = tenantIdFromUrl(new URL(req.url));
     if (fromUrl) return fromUrl;
   } catch {
     // Invalid request URL.
   }
+  return undefined;
+}
 
+/**
+ * Body tenant ids are never a source of membership for salon users. Superadmin
+ * cross-tenant context is resolved separately via peekSuperadminTargetTenantId.
+ */
+export async function peekClaimedTenantId(req: Request): Promise<string | undefined> {
   try {
     const body = await req.clone().json();
     if (!body || typeof body !== 'object') return undefined;
@@ -100,7 +104,10 @@ export async function requireTenantRole(
   const sessionTenantId = String(profile.tenant_id);
   const role = profile.role as TenantRole;
   const isSuperAdmin = profile.is_super_admin === true;
-  const claimedTenantId = await peekClaimedTenantId(req);
+  const bodyClaimedTenantId = await peekClaimedTenantId(req);
+  const claimedTenantId = isSuperAdmin
+    ? (peekSuperadminTargetTenantId(req) ?? bodyClaimedTenantId)
+    : bodyClaimedTenantId;
   const email = typeof userAuth.user?.email === 'string' && userAuth.user.email.trim()
     ? userAuth.user.email.trim()
     : null;

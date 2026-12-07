@@ -85,7 +85,7 @@ export const POST = withSuperAdmin(async (req: NextRequest, _ctx, admin) => {
 
       // Search Messages for matching conversations or text_content strictly scoped to tenant.id
       const convIds = convs.map(c => c.id);
-      let msgs: any[] = [];
+      let msgs: Record<string, unknown>[] = [];
       if (resolvedTenantId) {
         let msgQuery = supabaseAdmin
           .from('messages')
@@ -281,8 +281,9 @@ export const POST = withSuperAdmin(async (req: NextRequest, _ctx, admin) => {
     }
 
     return NextResponse.json({ error: `Invalid action '${action}'. Expected 'search', 'export', or 'delete'.` }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Superadmin GDPR API] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error processing GDPR request.' }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Internal server error processing GDPR request.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 });

@@ -9,7 +9,7 @@ import {
 import { signOAuthState } from '../src/lib/auth/oauth-state';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { peekClaimedTenantId } from '../src/lib/auth/require-tenant-role';
+import { peekSuperadminTargetTenantId } from '../src/lib/auth/require-tenant-role';
 import { resolveMicrosoftOAuthClientId, isMockMicrosoftOAuthClientId } from '../src/lib/integrations/microsoft-oauth-config';
 import {
   disconnectGoogleCalendarIntegration,
@@ -86,7 +86,7 @@ test.describe('STYL-335–349 calendar OAuth and superadmin audit', () => {
     const req = new Request(`https://app.test/api/integrations/google/status?tenantId=${ACME}`, {
       method: 'GET',
     });
-    await expect(peekClaimedTenantId(req)).resolves.toBe(ACME);
+    expect(peekSuperadminTargetTenantId(req)).toBe(ACME);
   });
 
   test('STYL-337: replayed OAuth state is rejected on callback', async ({ request }) => {
