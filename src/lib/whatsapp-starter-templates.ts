@@ -11,9 +11,8 @@
  * marketing rather than utility. The replacement is a callback notice.
  * appointment_reminder is a utility reminder; the previous sentence packed
  * four variables into very little fixed text, and it also had no samples.
- * booking_link was not in the rejection notice. Its wording is unchanged.
- * It still ends on {{3}}, which Meta can reject as INVALID_FORMAT; only the
- * missing sample values are added here.
+ * booking_link (STYL-260): fixed text must follow the booking URL variable so the
+ * body does not end on {{3}}, which Meta rejects as INVALID_FORMAT.
  */
 
 export interface WhatsAppTemplateBodyComponent {
@@ -61,7 +60,7 @@ export const STARTER_TEMPLATES_EN_GB: WhatsAppStarterTemplate[] = [
     components: [
       {
         type: 'BODY',
-        text: 'Hi {{1}}, thanks for reaching out to {{2}}! You can view our services and book online anytime here: {{3}}',
+        text: 'Hi {{1}}, thanks for reaching out to {{2}}! You can view our services and book online anytime here: {{3}} See you soon!',
         example: {
           body_text: [['Sarah', 'StyleFlo', 'https://styleflo.ai/book']],
         },
@@ -117,6 +116,17 @@ export function buildMissedCallFollowupSendComponents(input: MissedCallFollowupS
 /**
  * Account fields safe to return to the dashboard. Drops encrypted credentials.
  */
+/**
+ * Meta rejects template bodies that start or end on a positional variable (STYL-260).
+ */
+export function starterTemplateBodyHasEdgeVariable(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/^\{\{\d+\}\}/.test(trimmed)) return true;
+  if (/\{\{\d+\}\}$/.test(trimmed)) return true;
+  return false;
+}
+
 export function publicWhatsAppAccount<T extends object>(
   account: T,
   starterTemplateStatuses: Record<string, string> | null,

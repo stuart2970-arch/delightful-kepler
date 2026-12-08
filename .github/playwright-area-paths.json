@@ -1,6 +1,6 @@
 {
   "shared": [
-    ".github/**",
+    ".github/workflows/**",
     "package.json",
     "package-lock.json",
     "playwright.config.ts",
@@ -16,7 +16,6 @@
     "supabase/seed.sql",
     "tests/test-auth-helper.ts",
     "tests/helpers/**",
-    "scripts/ci-playwright-groups.mjs",
     "scripts/ci-playwright-paths.mjs",
     "scripts/write-local-env.mjs",
     "scripts/agent-supabase-up.sh",
@@ -63,7 +62,9 @@
     ],
     "billing-stripe-entitlements": [
       "src/lib/billing/**",
+      "src/lib/entitlements.ts",
       "src/lib/addons/**",
+      "src/app/billing/**",
       "src/app/api/billing/**",
       "src/app/api/webhooks/stripe/**",
       "src/app/payment-confirmed/**",
@@ -87,6 +88,8 @@
       "scripts/build-gbp-category-seed.mjs"
     ],
     "admin-superadmin": [
+      ".github/playwright-area-paths.json",
+      "scripts/ci-playwright-groups.mjs",
       "src/app/superadmin/**",
       "src/app/api/superadmin/**",
       "src/app/api/telephony/**",
@@ -116,9 +119,17 @@
       "src/components/**/Meta*.tsx"
     ],
     "misc": [
+      ".github/playwright-area-paths.json",
+      "scripts/ci-playwright-groups.mjs",
       "src/components/DashboardClient.tsx",
       "src/lib/ui/**",
+      "src/lib/embed/**",
       "tests/styl-mobile-drawer-scroll.spec.ts",
+      "tests/styl-embed-cross-origin-resize.spec.ts",
+      "tests/styl-440-embed-height-login.spec.ts",
+      "tests/styl-341-352-343-app-security.spec.ts",
+      "src/app/.well-known/**",
+      "src/app/api/health/**",
       "src/app/api/track/**",
       "src/app/api/config/**",
       "src/app/api/products/**",

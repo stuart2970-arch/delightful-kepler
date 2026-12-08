@@ -145,8 +145,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
         id,
         company_name,
         rwg_business_name,
-        business_address,
-        postcode,
         page_published,
         general_operating_hours,
         google_maps_share_url,
@@ -175,6 +173,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       .single();
 
     if (tenantError || !tenant) {
+      if (tenantError) {
+        console.error('[Tenant Metadata] tenants lookup failed:', tenantError.message);
+      }
       const errMsg = tenantError ? tenantError.message : 'Tenant profile not found';
       return NextResponse.json({ success: false, error: errMsg }, { status: 404, headers: corsHeaders });
     }
@@ -382,8 +383,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       {
         page_published: true,
         company_name: tenant.company_name,
-        business_address: tenant.trading_address_street || tenant.business_address || '',
-        postcode: tenant.trading_address_postcode || tenant.postcode || '',
+        business_address: tenant.trading_address_street || '',
+        postcode: tenant.trading_address_postcode || '',
         trading_address_street: tenant.trading_address_street || '',
         trading_address_city: tenant.trading_address_city || '',
         trading_address_postcode: tenant.trading_address_postcode || '',

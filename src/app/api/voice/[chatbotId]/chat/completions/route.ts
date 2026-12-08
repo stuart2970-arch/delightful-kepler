@@ -18,6 +18,7 @@ import { formatOpeningHoursForPrompt, normaliseOpeningHours } from '@/lib/openin
 import { loadVoiceSalon } from '@/lib/voice-salon';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { ensureVoiceConversation } from '@/lib/voice/ensure-voice-conversation';
+import { enforceVoiceCompletionRateLimits } from '@/lib/voice/voice-completion-rate-limit';
 
 export const maxDuration = 300;
 
@@ -47,6 +48,11 @@ export async function POST(
 
     if (!chatbotId) {
       return NextResponse.json({ error: 'Missing chatbotId in path' }, { status: 400, headers: corsHeaders });
+    }
+
+    const rateLimit = await enforceVoiceCompletionRateLimits(req, chatbotId);
+    if (!rateLimit.ok) {
+      return NextResponse.json({ error: rateLimit.message }, { status: rateLimit.status, headers: corsHeaders });
     }
 
     const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GEMINI_API_KEY || '';

@@ -141,13 +141,14 @@ test.describe('STYL-293 evening widget booking', () => {
       data: {
         chatbotId: BOT,
         sessionId,
-        action: 'select_slot',
+        action: 'confirm_booking',
         start: slotStart,
         staffId: staffA,
         serviceId,
         clientName: 'Evening Guest',
         clientEmail: email,
-        message: '18:00',
+        clientPhone: '07700900440',
+        message: 'Confirm booking',
       },
     });
     expect(res.ok()).toBeTruthy();
@@ -200,14 +201,14 @@ test.describe('STYL-293 evening widget booking', () => {
       data: {
         chatbotId: BOT,
         sessionId,
-        action: 'select_slot',
+        action: 'confirm_booking',
         start: slotStart,
         staffId: staffB,
         serviceId,
         clientName: 'Second Guest',
         clientEmail: email,
         clientPhone: '07700900445',
-        message: '18:00',
+        message: 'Confirm booking',
       },
     });
     expect(res.ok()).toBeTruthy();

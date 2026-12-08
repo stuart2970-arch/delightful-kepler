@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ function getSupabaseAdmin() {
   });
 }
 
-export const POST = withSuperAdmin(async (req: NextRequest) => {
+export const POST = withSuperAdmin(async (req: NextRequest, _ctx, admin) => {
   try {
 
     const body = await req.json();
@@ -69,7 +70,7 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
       const botIds = (tenantBots || []).map(b => b.id);
 
       // Search Conversations strictly scoped to tenant.id
-      let convs: any[] = [];
+      let convs: Record<string, unknown>[] = [];
       if (botIds.length > 0) {
         const { data: convData, error: convsErr } = await supabaseAdmin
           .from('conversations')
@@ -84,7 +85,7 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
 
       // Search Messages for matching conversations or text_content strictly scoped to tenant.id
       const convIds = convs.map(c => c.id);
-      let msgs: any[] = [];
+      let msgs: Record<string, unknown>[] = [];
       if (resolvedTenantId) {
         let msgQuery = supabaseAdmin
           .from('messages')
@@ -108,6 +109,13 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
       const returnedMessages = msgs || [];
 
       const totalRecords = returnedAppointments.length + returnedConversations.length + returnedMessages.length;
+
+      recordSuperadminAudit({
+        action: action === 'export' ? 'gdpr_export' : 'gdpr_search',
+        userId: admin.userId,
+        tenantId: resolvedTenantId,
+        detail: { searchQuery: cleanQuery, totalRecords },
+      });
 
       return NextResponse.json({
         success: true,
@@ -242,6 +250,17 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
 
       const totalErased = deletedAppointmentsCount + deletedConversationsCount + deletedMessagesCount;
 
+      recordSuperadminAudit({
+        action: 'gdpr_delete',
+        userId: admin.userId,
+        tenantId: resolvedTenantId,
+        detail: {
+          searchQuery: cleanQuery,
+          deletionType,
+          totalRecordsErased: totalErased,
+        },
+      });
+
       return NextResponse.json({
         success: true,
         message: `GDPR Right to be Forgotten process executed successfully for '${cleanQuery}' under business '${tenant.company_name}'.`,
@@ -262,8 +281,9 @@ export const POST = withSuperAdmin(async (req: NextRequest) => {
     }
 
     return NextResponse.json({ error: `Invalid action '${action}'. Expected 'search', 'export', or 'delete'.` }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Superadmin GDPR API] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error processing GDPR request.' }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Internal server error processing GDPR request.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 });

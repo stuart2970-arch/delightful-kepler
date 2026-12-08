@@ -146,6 +146,22 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G2 embed height + login UX — STYL-440 / STYL-221 / STYL-223 — 8 Dec 2026)
+* **User / Stuart**: In the styleflo.ai/app iframe, mobile iframe height stayed tall after opening the menu and logging out (`min-h-screen` / `100dvh` vs auto-resize); password sign-in briefly showed the form again before `/dashboard`; sign-up success hid the sign-in form until “Sign In Now”.
+* **Agent**: `IframeResizer` intrinsic measure via `#styleflo-embed-measure-root`, allow-listed `postMessage`, route/logout/drawer resize pings; login embed `min-h-0` + redirecting state; dashboard drawer `h-full` when embedded; register success keeps sign-in form visible; `playwright-embed-host.html` WP-style resize handler; `tests/styl-440-embed-height-login.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-440-embed-height-login.spec.ts` (3 passed).
+
+### Session (G5 STYL-341 / STYL-352 / STYL-343 — 7 Dec 2026)
+* **User / Stuart**: Dev-batch G5 — tighten app security headers (`poweredByHeader: false`, production `frame-ancestors` without `*.hosted.app` / `*.web.app`), add `/.well-known/security.txt` and `GET /api/health`, keep `styleflo.ai/app` and staging embed parents working; Playwright regressions; PR into `staging` only.
+* **Agent**: `src/lib/security/security-headers.ts` shared CSP builders; `next.config.ts` uses them (turnstile bridge stays `frame-ancestors *`); routes `src/app/.well-known/security.txt/route.ts`, `src/app/api/health/route.ts`; `tests/styl-341-352-343-app-security.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-341-352-343-app-security.spec.ts` (4 passed).
+* **Follow-ups**: WordPress baseline headers + `security.txt` on `styleflo.ai` (Site Editor); Sentry/uptime/status page accounts (STYL-343 ops).
+
+### Session (G9 WhatsApp STYL-258 / STYL-260 — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G9 — fix WhatsApp onboard marking `connected` when Meta `/subscribed_apps` or `/register` fails; reuse the stored registration PIN on retry; reword `booking_link` starter template so fixed text follows `{{3}}` (Meta INVALID_FORMAT); Playwright regressions; PR into `staging` only.
+* **Agent**: `src/lib/channels/whatsapp-onboard.ts` (`resolveWhatsAppRegistrationPin`, `canMarkWhatsAppConnected`); onboard POST returns 502 and saves `error`/`verifying` (not `connected`) on Meta step failure; `booking_link` ends with “See you soon!” in `whatsapp-starter-templates.ts`; `starterTemplateBodyHasEdgeVariable` guard; STYL-258/260 regressions in `tests/unit/styl-256-whatsapp-templates.spec.ts`.
+* **Tests**: `npx playwright test tests/unit/styl-256-whatsapp-templates.spec.ts` (15 passed).
+
 ### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
 * **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
 * **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
@@ -5033,7 +5049,60 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: PRs 180 (`649a070`) and 182 (`b7d8ea1`) are on `staging`. Merge `origin/staging` into `cursor/business-category-registration-349e` with a merge commit. Keep both sides. Do not rebase, force-push, or merge the PR.
 * **Conflicts**: `README.md` keeps the category session notes and the security and iframe notes. `src/app/register/page.tsx` keeps the iframe checkout return and popup `data` payload, and adds `business_category_id` to that payload. `src/lib/auth/google-oauth-popup.ts` accepts staging's `data` and the category branch's `userMetadata`. Login, Playwright groups, and the signed-out allow-list merged cleanly and still contain both features. Migration `20261204160000` does not clash with a migration on staging.
 
+### Session (G3 calendar OAuth and superadmin audit — 7 Dec 2026)
+* **User / Stuart**: Dev-batch G3 (STYL-335, 336, 337, 338, 349) — branch from `staging`, PR into `staging` only, Playwright regressions, no prod migrations from agent.
+* **Changes**: Superadmin tenant audits resolve `tenantId` from query/path/body (`peekClaimedTenantId`). Google/Microsoft disconnect revokes provider tokens before local delete. OAuth state nonces are single-use (`oauth_state_nonces`). Microsoft authorize requires the calendar bolt-on (after RBAC), blocks mock client id on production, and persists superadmin actions to `admin_audit_log` (GDPR, billing override, impersonation search).
+* **Migrations**: `20261207120000_styl337_oauth_state_nonces.sql`, `20261207120100_styl349_admin_audit_log.sql` (apply via normal staging release only).
+* **Verify**: `tests/styl-335-349-calendar-oauth-audit.spec.ts` and `tests/styl-290-oauth-callback-auth.spec.ts` on local Supabase.
+
 ### Session (STYL-441 trial payment-confirmed and webhook status — 5 Dec 2026)
 * **User / Stuart**: Production trial checkout showed paid copy (£9.99), fired Meta `Purchase`, and `invoice.payment_succeeded` on the £0 signup invoice set `subscription_status='active'` over `trialing`.
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
+
+### Session (G4 STYL-214 / STYL-390 address columns and booking confirm — 7 Dec 2026)
+* **User / Stuart**: Cloud-agent batch G4 from triage: stop selecting dropped `tenants.business_address` / `postcode`; add widget/chat confirm-details step before booking creates an appointment.
+* **Changes**: Metadata route and FloBot auto-save use `trading_address_*` only; settings route stops destructuring legacy fields; demo seed script updated. `select_slot` returns `[QUICK_CONFIRM_BOOKING: …]`; new `confirm_booking` action performs the book (blocked in owner preview). Widget renders name, email, mobile and **Confirm booking**. Tests: `tests/styl-214-390-address-booking-confirm.spec.ts`; STYL-182/293 updated for `confirm_booking`.
+* **Verify**: `bash scripts/agent-supabase-up.sh`, `npm run build:widget`, Playwright G4 specs on local CLI (passed).
+
+### Session (G7 small tech debt and copy — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G7 (STYL-283, 285, 297, 320, 321, 314, 286, 220, 387) in one PR into `staging`. British English, iframe-safe billing, Playwright regression per fix, no `--no-verify`.
+* **Changes**: App Hosting comment fixes; removed dead `BusinessOperatingHours.tsx`; superadmin tenant delete no longer nulls `profiles.tenant_id`; `BillingView` upgrade switches to in-app billing tab; `handleInboundPost` moved to `src/lib/telephony/inbound-flow.ts`; preview sessions excluded from message metrics; plan header `Current plan: Foundation, £9.99 a month`; shared `formatAssistantMessageHtml` for widget and receptionist preview; Vapi ingest insert-error covered in `tests/styl-g7-small-tech-debt.spec.ts`.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-g7-small-tech-debt.spec.ts tests/styl-194-account-ownership.spec.ts` (21 passed on local Supabase).
+
+### Session (G1 STYL-450 / STYL-332 / STYL-151 app tracking — 7 Dec 2026)
+* **User / Stuart**: Dev-batch G1 from triage.md — tracking and mock checkout (STYL-450, STYL-332, STYL-151 app part). Branch `cursor/g1-tracking-mock-checkout-6c53` into `staging` only.
+* **Changes**: Analytics `StartTrial` adds `predicted_ltv` (Foundation monthly, default £9.99); `Purchase` only when amount > 0; `event_id` is the Stripe session/subscription/invoice id (no `trial_`/`pur_` prefix). dataLayer `trial_start` / `purchase` behind CookieYes. `session-details` mock only off production; route requires auth and matches checkout `metadata.tenant_id` to the signed-in tenant. postMessage target origins allow-list `https://styleflo.ai` (+ staging parent on staging). TikTok `trackSignUp` gated on consent; Foundation £9.99 value only. Server-first-charge CAPI/GA4 module wired on `subscription_cycle` invoices but disabled until advertising consent is stored per tenant.
+* **Verify**: Local Supabase — `tests/styl-450-tracking-mock-checkout.spec.ts`, updated meta-pixel and STYL-441 specs, `tests/unit/styl-450-analytics-tracking.spec.ts`, signed-out allowlist (session-details no longer public). PR #194 CI green (GitHub Actions run 47944774116). Follow-up: Playwright cookie helpers in `src/lib/billing/playwright-session-cookies.ts`, tracking helpers under `src/lib/billing/tracking/`; `IframeResizer` unchanged (G2).
+
+### Session (G6 voice reliability and monitoring — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G6 — STYL-340 rate limits, STYL-344 phone `maxDurationSeconds`, STYL-431 connected-accounts Vapi balance UX, STYL-433 pipeline-401 ops alerts and release checklist. PR into `staging` only.
+* **Changes**: Per-IP and per-bot rate limits on both custom LLM completion routes; phone assistant `maxDurationSeconds` 600 (widget parity); superadmin Vapi card shows balance unavailable + MTD ingest spend and assumed concurrency; end-of-call stores `ended_reason` / `cost_usd` and raises `[Vapi Voice] ALERT` for custom-LLM-401 and insufficient-credit ended reasons; `docs/release-checklist.md` landline smoke step.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-g6-voice-reliability.spec.ts` — 8 passed. No Vapi API calls or prod number changes.
+
+### Session (G11 Tests and CI — STYL-302, STYL-206, STYL-372 — 7 Dec 2026)
+* **User / Stuart**: Dev-ready G11 from triage: fixed-clock UK DST slot coverage, Playwright against deployed staging in CI, and manual read-only production smoke.
+* **Changes**: `tests/unit/availability.spec.ts` STYL-302 for 28 Mar and 31 Oct 2027 (and adjacent Sat/Mon). `playwright.config.ts` honours `PLAYWRIGHT_BASE_URL` (no local `webServer`; remote ignore list for localhost-only specs). `.github/workflows/playwright-staging-deploy.yml` runs Chromium suite on push to `staging` with HTML report and traces (7 days). `tests/styl-372-prod-smoke.spec.ts` + `playwright.prod-smoke.config.ts` + `playwright-prod-smoke.yml` (`workflow_dispatch`).
+* **Verify**: Local Supabase — STYL-302 Playwright unit test passed. Live read-only prod smoke (pages + 401 probes) passed. PR into `staging`.
+* **Follow-up (Stuart/admin)**: Add GitHub Environment `staging` secrets (`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) for the post-deploy workflow; optional `production-smoke` secrets for the dashboard login test; set **Playwright on staging deploy** as a required check when ready (branch protection — not changed in this PR).
+
+### Session (popular business category register copy — 7 Dec 2026)
+* **User / Stuart**: On the business registration/sign-up form, replace “common category” wording with “popular business category” (British English). Do not change the Google Business Profile category list or logic. Branch from `staging`, PR into `staging` only; update tests.
+* **Changes**: `BusinessCategoryPicker` label, placeholder option, and search-unavailable fallback message. Playwright assertion on `/register` in `tests/styl-439-foundation-checkout-gate.spec.ts`.
+* **Verify**: Local Supabase; `npm run test:e2e:agent` for the new register copy test (passed).
+
+### Session (G5 CI misc grouping — 8 Dec 2026)
+* **User / Stuart**: Follow-up after G5 merge — move `styl-335-349-calendar-oauth-audit` from misc to admin-superadmin in `ci-playwright-groups.mjs` so the misc shard is not cancelled on long CI runs (PR #199).
+* **Changes**: Spec reassignment in `scripts/ci-playwright-groups.mjs`. Removed `ci-playwright-groups.mjs` from shared Playwright paths so grouping-only PRs run **misc + admin-superadmin** instead of all eight areas (`playwright-area-paths.json`). STYL-408 assertion for that path map.
+* **CI note**: Run `48000384890` hit ~46m on misc/booking with no uploaded logs (infra kill), not a spec assertion failure; the prior run had misc green in ~3m39s with 58 specs.
+* **Verify**: `node scripts/ci-playwright-paths.mjs print scripts/ci-playwright-groups.mjs`; Playwright `styl-408` glob test (passed).
+
+### Session (STYL-441 stale checkout next after reauth — 8 Dec 2026)
+* **User / Stuart**: After Embedded Checkout (PR 184), a `next=/billing/checkout…` link could survive sign-in as a different user and mint a live Foundation trial for a super admin or paid tenant. Gate checkout page and API with `tenantRequiresFoundationCheckout`; login drops stale checkout `next` via foundation-activation poll; Playwright regressions (STYL-441).
+* **Changes**: Server gate on `/billing/checkout`; `POST/GET /api/billing/checkout` return 409 or redirect when Foundation checkout not required; login `goToApp` resolves checkout `next` after sign-in; `tests/styl-441-stale-checkout-next.spec.ts`; mock `pk_test` in Playwright `webServer` env for embedded UI.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-441-stale-checkout-next.spec.ts` (4 passed); unit gate specs in `styl-420-421-signup-auth.spec.ts`.
+
+### Session (embed iframe resize + mobile drawer logout — 8 Dec 2026)
+* **User / Stuart**: PR 197 regressions in the styleflo.ai/app iframe: iframe height stops updating after sign-in when `postMessage` targets the app origin from `document.referrer`; mobile Log out unreachable in a full-height embedded frame. Branch from `staging`, PR into `staging` only (do not merge).
+* **Changes**: `src/lib/embed/embed-parent-origin.ts` persists an allow-listed parent origin (referrer / `ancestorOrigins` / `STYLEFLO_EMBED_HELLO` / query params) in `sessionStorage` and uses it for `STYLEFLO_IFRAME_RESIZE` (no `*`, no in-frame app referrer). Mobile drawer uses `svh` + top-anchored panel; embedded mobile shows a header **Log out** control. Dev/test CSP adds `http://localhost:*` and `http://127.0.0.1:*` frame-ancestors. Playwright: cross-origin parent host on port 3002, updated `styl-440` / `styl-mobile-drawer-scroll` (390×844, `tap()`), unit allowlist spec.
+* **Verify**: Local Supabase; `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent` for `styl-embed-cross-origin-resize`, `styl-440-embed-height-login`, `styl-mobile-drawer-scroll`, `tests/unit/embed-parent-origin.spec.ts` (8 passed).

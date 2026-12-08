@@ -477,6 +477,24 @@ export function formatQuickServicesTag(
 }
 
 /**
+ * Widget confirm-details step before a booking is created.
+ * [QUICK_CONFIRM_BOOKING: {"start":"...","serviceId":"...","staffId":"...","displayDate":"...","timeStr":"...","defaultName":"...","defaultEmail":"...","defaultPhone":"..."}]
+ */
+export function formatQuickConfirmBookingTag(payload: {
+  start: string;
+  end?: string;
+  serviceId: string;
+  staffId: string;
+  displayDate: string;
+  timeStr: string;
+  defaultName?: string;
+  defaultEmail?: string;
+  defaultPhone?: string;
+}): string {
+  return `[QUICK_CONFIRM_BOOKING: ${JSON.stringify(payload)}]`;
+}
+
+/**
  * Strips all structured calendar and tool tags ([QUICK_SERVICES], [QUICK_DAYS], [QUICK_TIMES],
  * [TIME_SLOTS], [CHECK_AVAILABILITY], [BOOK_MEETING], [LOOKUP_APPOINTMENTS]) from text
  * using bracket-depth tracking so nested JSON arrays/objects are cleanly removed.
@@ -487,6 +505,7 @@ export function stripCalendarTags(text: string): string {
     'QUICK_SERVICES',
     'QUICK_DAYS',
     'QUICK_TIMES',
+    'QUICK_CONFIRM_BOOKING',
     'TIME_SLOTS',
     'CHECK_AVAILABILITY',
     'BOOK_MEETING',

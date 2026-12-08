@@ -19,6 +19,79 @@ import { BusyInterval } from '@/lib/calendar/provider';
 
 test.describe('STYL-182 Unit Tests: Availability Engine & Timezones', () => {
 
+  test('STYL-302: fixed-clock slots across UK spring and autumn 2027 DST transitions', () => {
+    const timeZone = 'Europe/London';
+    const staff: QualifiedStaff = {
+      id: 'dst-staff',
+      name: 'DST Tester',
+      schedule: {
+        saturday: {
+          unavailable: false,
+          shifts: [{ start: '09:00', end: '17:00' }],
+        },
+        sunday: {
+          unavailable: false,
+          shifts: [
+            { start: '00:00', end: '04:00' },
+            { start: '09:00', end: '17:00' },
+          ],
+        },
+        monday: {
+          unavailable: false,
+          shifts: [{ start: '09:00', end: '17:00' }],
+        },
+      },
+    };
+    const service: ServiceConfig = {
+      id: 'svc-dst',
+      name: 'Consultation',
+      durationMinutes: 30,
+    };
+    const busyMap = new Map<string, BusyInterval[]>();
+    const nowUtc = localTimeToUtc('2027-03-01', '08:00', timeZone);
+
+    const slotsOn = (dateStr: string) =>
+      calculateAvailableSlots({
+        staffList: [staff],
+        busyMap,
+        service,
+        startDateUtc: localTimeToUtc(dateStr, '00:00', timeZone),
+        endDateUtc: localTimeToUtc(dateStr, '23:59', timeZone),
+        nowUtc,
+        timeZone,
+      });
+
+    const businessTimesFor = (dateStr: string) =>
+      slotsOn(dateStr)
+        .filter((slot) => slot.date === dateStr && slot.time >= '09:00')
+        .map((slot) => slot.time);
+
+    const saturdayBeforeSpring = businessTimesFor('2027-03-27');
+    const springTransitionSunday = businessTimesFor('2027-03-28');
+    const mondayAfterSpring = businessTimesFor('2027-03-29');
+    expect(springTransitionSunday).toEqual(saturdayBeforeSpring);
+    expect(mondayAfterSpring).toEqual(saturdayBeforeSpring);
+
+    const earlySpringTimes = slotsOn('2027-03-28')
+      .filter((slot) => slot.time < '05:00')
+      .map((slot) => slot.time);
+    expect(earlySpringTimes).not.toContain('01:00');
+    expect(earlySpringTimes).not.toContain('01:30');
+
+    const saturdayBeforeAutumn = businessTimesFor('2027-10-30');
+    const autumnTransitionSunday = businessTimesFor('2027-10-31');
+    const mondayAfterAutumn = businessTimesFor('2027-11-01');
+    expect(autumnTransitionSunday).toEqual(saturdayBeforeAutumn);
+    expect(mondayAfterAutumn).toEqual(saturdayBeforeAutumn);
+
+    const earlyAutumnSlots = slotsOn('2027-10-31').filter((slot) => slot.time < '05:00');
+    const earlyAutumnTimes = earlyAutumnSlots.map((slot) => slot.time);
+    expect(earlyAutumnTimes.filter((time) => time === '01:00').length).toBeLessThanOrEqual(1);
+    expect(earlyAutumnTimes.filter((time) => time === '01:30').length).toBeLessThanOrEqual(1);
+    const uniqueEarlyKeys = new Set(earlyAutumnSlots.map((slot) => `${slot.date}|${slot.time}`));
+    expect(uniqueEarlyKeys.size).toBe(earlyAutumnSlots.length);
+  });
+
   test('BST/GMT: 09:00 Europe/London produces 09:00 local first slots in BST (Oct 23) and GMT (Nov 3)', () => {
     // 23 Oct 2026 is BST (UTC+1)
     const bstUtc = localTimeToUtc('2026-10-23', '09:00', 'Europe/London');

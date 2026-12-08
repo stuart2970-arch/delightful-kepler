@@ -3,6 +3,7 @@ import { withSuperAdmin } from '@/lib/auth/require-superadmin';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { countMessagesExcludingPreviewSessions } from '@/lib/metrics/preview-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,12 +61,16 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         orgName: 'N/A',
         orgId: 'N/A',
         creditBalance: null,
+        creditBalanceUnavailable: false,
         currency: 'USD',
         concurrencyLimit: 0,
+        concurrencyAssumed: false,
+        monthToDateSpendUsd: 0,
         estimatedVoiceMinutesRemaining: 0,
         isLow: false,
         warningReason: null,
         rawError: null,
+        vapiBillingDashboardUrl: 'https://dashboard.vapi.ai',
       },
       twilio: {
         configured: !!(twilioSid && twilioAuthToken),
@@ -98,7 +103,11 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
     };
 
     // Parallel execution of provider API calls
-    const [elevenLabsRes, vapiRes, twilioRes, googleDbRes] = await Promise.allSettled([
+    const firstDayOfMonth = new Date();
+    firstDayOfMonth.setUTCDate(1);
+    firstDayOfMonth.setUTCHours(0, 0, 0, 0);
+
+    const [elevenLabsRes, vapiRes, twilioRes, googleDbRes, vapiIngestRes] = await Promise.allSettled([
       // 1. ElevenLabs API
       (async () => {
         if (!elevenLabsKey) throw new Error('No API Key configured');
@@ -123,7 +132,7 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         // Test 1: Fetch Org details
         const orgRes = await fetch('https://api.vapi.ai/org', { headers, cache: 'no-store' });
         if (orgRes.ok) {
-          return await orgRes.json();
+          return { source: 'org' as const, org: await orgRes.json() };
         }
 
         // Test 2: Fetch Assistants list (supported by Private Key)
@@ -131,6 +140,7 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         if (assistantRes.ok) {
           const assistantData = await assistantRes.json();
           return {
+            source: 'fallback' as const,
             name: 'Vapi Voice Account',
             creditBalance: null,
             concurrencyLimit: 10,
@@ -142,6 +152,7 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         const callRes = await fetch('https://api.vapi.ai/call?limit=1', { headers, cache: 'no-store' });
         if (callRes.ok) {
           return {
+            source: 'fallback' as const,
             name: 'Vapi Voice Account',
             creditBalance: null,
             concurrencyLimit: 10,
@@ -208,15 +219,29 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         const now = new Date();
         const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
-        const [usageRes, msgsRes] = await Promise.all([
+        const [usageRes, totalMsgs] = await Promise.all([
           adminClient.from('usage_ledger').select('quantity').gte('recorded_at', firstDayOfMonth),
-          adminClient.from('messages').select('id', { count: 'exact', head: true }).gte('created_at', firstDayOfMonth),
+          countMessagesExcludingPreviewSessions(adminClient, { gteCreatedAt: firstDayOfMonth }),
         ]);
 
         const totalTokens = (usageRes.data || []).reduce((acc: number, item: any) => acc + Number(item.quantity || 0), 0);
-        const totalMsgs = msgsRes.count || 0;
 
         return { apiOk, apiError, totalTokens, totalMsgs };
+      })(),
+
+      (async () => {
+        const { data, error } = await adminClient
+          .from('vapi_call_ingest')
+          .select('cost_usd')
+          .gte('created_at', firstDayOfMonth.toISOString());
+        if (error) {
+          throw new Error(error.message || 'vapi_call_ingest query failed');
+        }
+        const monthToDateSpendUsd = (data || []).reduce((sum, row) => {
+          const cost = row?.cost_usd == null ? 0 : Number(row.cost_usd);
+          return sum + (Number.isFinite(cost) ? cost : 0);
+        }, 0);
+        return { monthToDateSpendUsd };
       })(),
     ]);
 
@@ -254,20 +279,38 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
       providerResults.elevenlabs.rawError = elevenLabsRes.reason?.message || 'Failed to communicate with ElevenLabs';
     }
 
+    let monthToDateSpendUsd = 0;
+    if (vapiIngestRes.status === 'fulfilled') {
+      monthToDateSpendUsd = vapiIngestRes.value.monthToDateSpendUsd;
+    }
+
     // Process Vapi Result
     if (vapiRes.status === 'fulfilled') {
       const data = vapiRes.value;
-      const orgObj = Array.isArray(data) ? data[0] : data;
-      
+      const fromOrg = data.source === 'org';
+      const orgObj = fromOrg
+        ? (Array.isArray(data.org) ? data.org[0] : data.org)
+        : data;
+
       const balance = orgObj?.creditBalance ?? orgObj?.balance ?? null;
       const balanceNum = balance !== null && balance !== undefined ? parseFloat(String(balance)) : null;
+      const creditBalanceUnavailable = fromOrg ? balanceNum === null : true;
       const concurrency = orgObj?.concurrencyLimit ?? 10;
-      const estMins = balanceNum !== null ? Math.floor(balanceNum / 0.05) : null; // ~5 cents per min if prepaid, null if pay-as-you-go
+      const concurrencyAssumed = !fromOrg || orgObj?.concurrencyLimit == null;
+      const estMins = balanceNum !== null ? Math.floor(balanceNum / 0.05) : null;
 
-      const isLow = balanceNum !== null && balanceNum < 15.00;
+      let isLow = creditBalanceUnavailable;
       let warningReason: string | null = null;
-      if (balanceNum !== null && balanceNum < 5.00) warningReason = `Critical: Credit balance is only $${balanceNum.toFixed(2)}!`;
-      else if (isLow) warningReason = `Low Credit: Balance is $${balanceNum?.toFixed(2)}. Top up recommended.`;
+      if (creditBalanceUnavailable) {
+        warningReason =
+          'Balance not available from the Vapi org API — check Billing in the Vapi dashboard (Settings → Billing).';
+      } else if (balanceNum !== null && balanceNum < 5.0) {
+        isLow = true;
+        warningReason = `Critical: Credit balance is only $${balanceNum.toFixed(2)}!`;
+      } else if (balanceNum !== null && balanceNum < 15.0) {
+        isLow = true;
+        warningReason = `Low Credit: Balance is $${balanceNum.toFixed(2)}. Top up recommended.`;
+      }
 
       providerResults.vapi = {
         ...providerResults.vapi,
@@ -275,14 +318,19 @@ export const GET = withSuperAdmin(async (_req: NextRequest) => {
         orgName: orgObj?.name || 'Vapi Voice Account',
         orgId: orgObj?.id || 'N/A',
         creditBalance: balanceNum,
+        creditBalanceUnavailable,
         currency: orgObj?.currency || 'USD',
         concurrencyLimit: concurrency,
+        concurrencyAssumed,
+        monthToDateSpendUsd,
         estimatedVoiceMinutesRemaining: estMins,
         isLow,
         warningReason,
       };
     } else {
       providerResults.vapi.status = 'error';
+      providerResults.vapi.isLow = true;
+      providerResults.vapi.monthToDateSpendUsd = monthToDateSpendUsd;
       providerResults.vapi.rawError = vapiRes.reason?.message || 'Failed to communicate with Vapi';
     }
 

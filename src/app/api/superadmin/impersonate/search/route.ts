@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = withSuperAdmin(async (request: NextRequest) => {
+export const GET = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
@@ -37,7 +38,7 @@ export const GET = withSuperAdmin(async (request: NextRequest) => {
       chatbots.forEach(bot => tenantIdsToFetch.add(bot.tenant_id));
     }
 
-    let extraTenants: any[] = [];
+    let extraTenants: { id: string; company_name: string | null }[] = [];
     if (tenantIdsToFetch.size > 0) {
       const existingIds = new Set(tenants?.map(t => t.id) || []);
       const missingIds = Array.from(tenantIdsToFetch).filter(id => !existingIds.has(id));
@@ -63,8 +64,26 @@ export const GET = withSuperAdmin(async (request: NextRequest) => {
       };
     });
 
+    const { data: actorProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('tenant_id')
+      .eq('id', admin.userId)
+      .maybeSingle();
+    const actorTenantId = String(actorProfile?.tenant_id || admin.userId);
+
+    recordSuperadminAudit({
+      action: 'impersonate_search',
+      userId: admin.userId,
+      tenantId: actorTenantId,
+      detail: {
+        query: query.slice(0, 200),
+        resultCount: results.length,
+        matchedTenantIds: results.map((row) => row.tenant_id).slice(0, 20),
+      },
+    });
+
     return NextResponse.json({ results });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Impersonate Search API] Error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

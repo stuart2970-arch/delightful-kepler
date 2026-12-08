@@ -27,8 +27,6 @@ export async function PATCH(req: NextRequest) {
     const tenantId = auth.tenantId;
     let { 
       domain,
-      business_address,
-      postcode,
       rwgConfig,
       bookingMode, 
       bookingUrl,

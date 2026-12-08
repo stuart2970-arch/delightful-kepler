@@ -49,7 +49,7 @@ test.describe('Stripe embedded checkout wiring', () => {
 
   test('checkout route and billing pages are present in source tree', () => {
     const root = process.cwd()
-    expect(readFileSync(join(root, 'src/app/billing/checkout/page.tsx'), 'utf8')).toContain(
+    expect(readFileSync(join(root, 'src/app/billing/checkout/BillingCheckoutClient.tsx'), 'utf8')).toContain(
       'EmbeddedCheckoutProvider',
     )
     expect(readFileSync(join(root, 'src/app/billing/return/page.tsx'), 'utf8')).toContain(

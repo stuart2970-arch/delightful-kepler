@@ -34,9 +34,11 @@ import {
   shouldApplyCustomCheckoutPrice,
 } from '@/lib/billing/stripe-addon-checkout';
 import { resolveSlidingCheckoutFromCatalog } from '@/lib/billing/sliding-addon-tiers';
+import { shouldBlockEmbeddedFoundationCheckout } from '@/lib/billing/foundation-checkout-admission';
 import {
   applyFoundationCheckoutTrial,
   foundationCheckoutTrialPeriodDays,
+  isFoundationPlanCheckoutRequest,
 } from '@/lib/billing/signup-checkout-gate';
 import {
   applyEmbeddedCheckoutMode,
@@ -138,6 +140,113 @@ function withCheckoutInvoicePresentation(
   return sessionParams;
 }
 
+type FoundationCheckoutBlockReason = 'subscription_exists' | 'checkout_not_required';
+
+async function foundationCheckoutBlockReason(
+  supabase: ReturnType<typeof getSupabase>,
+  stripe: Stripe,
+  auth: { userId: string; tenantId: string },
+): Promise<FoundationCheckoutBlockReason | null> {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, is_super_admin')
+    .eq('id', auth.userId)
+    .maybeSingle();
+
+  const { data: tenant } = await supabase
+    .from('tenants')
+    .select('is_active, subscription_status, stripe_customer_id')
+    .eq('id', auth.tenantId)
+    .maybeSingle();
+
+  const hasActiveFoundationSubscription = await lookupHasActiveFoundationSubscription({
+    supabase,
+    stripeCustomerId: tenant?.stripe_customer_id,
+    stripe,
+  });
+
+  const admissionInput = {
+    role: profile?.role,
+    is_super_admin: profile?.is_super_admin,
+    is_active: tenant?.is_active,
+    subscription_status: tenant?.subscription_status,
+    hasActiveFoundationSubscription,
+  };
+
+  if (!shouldBlockEmbeddedFoundationCheckout(admissionInput)) {
+    return null;
+  }
+  if (hasActiveFoundationSubscription === true) {
+    return 'subscription_exists';
+  }
+  return 'checkout_not_required';
+}
+
+async function foundationCheckoutBlocked(
+  supabase: ReturnType<typeof getSupabase>,
+  stripe: Stripe,
+  auth: { userId: string; tenantId: string },
+): Promise<boolean> {
+  return (await foundationCheckoutBlockReason(supabase, stripe, auth)) !== null;
+}
+
+async function foundationCheckoutNotRequiredResponse(
+  req: Request,
+  supabase: ReturnType<typeof getSupabase>,
+  stripe: Stripe,
+  auth: { userId: string; tenantId: string },
+): Promise<NextResponse | null> {
+  const reason = await foundationCheckoutBlockReason(supabase, stripe, auth);
+  if (!reason) {
+    return null;
+  }
+
+  if (reason === 'subscription_exists') {
+    return NextResponse.json(
+      {
+        error: 'This workspace already has a Foundation subscription.',
+        code: 'foundation_subscription_exists',
+      },
+      { status: 409, headers: corsHeaders(req) },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      error: 'This workspace does not need Foundation checkout.',
+      code: 'foundation_checkout_not_required',
+      redirect: publicAppPath('/dashboard'),
+    },
+    { status: 409, headers: corsHeaders(req) },
+  );
+}
+
+function getUrlFoundationCheckoutGate(req: Request): boolean {
+  try {
+    const url = new URL(req.url);
+    const gateInput = {
+      plan: url.searchParams.get('plan'),
+      planTier: url.searchParams.get('planTier'),
+      tier: url.searchParams.get('tier'),
+      priceId: url.searchParams.get('priceId'),
+      addonCatalogId: url.searchParams.get('addonCatalogId'),
+    };
+    if (isFoundationPlanCheckoutRequest(gateInput)) {
+      return true;
+    }
+    const hasCheckoutSelector = [
+      gateInput.plan,
+      gateInput.planTier,
+      gateInput.tier,
+      gateInput.priceId,
+      gateInput.addonCatalogId,
+    ].some((value) => typeof value === 'string' && value.trim().length > 0);
+    return !hasCheckoutSelector && !gateInput.addonCatalogId;
+  } catch {
+    return true;
+  }
+}
+
 type SubscriptionCheckoutCustomerHints = {
   tenantId?: string;
   customerId?: string | null;
@@ -215,6 +324,15 @@ export async function GET(req: Request) {
 
     const tenantId = auth.tenantId;
     const customerEmail = auth.email || undefined;
+
+    if (getUrlFoundationCheckoutGate(req)) {
+      const supabase = getSupabase();
+      const stripe = new Stripe(apiKey, { apiVersion: '2023-10-16' as any });
+      const blocked = await foundationCheckoutBlocked(supabase, stripe, auth);
+      if (blocked) {
+        return withCors(req, NextResponse.redirect(publicAppPath('/dashboard'), 303));
+      }
+    }
 
     return embeddedCheckoutPageRedirect(req, tenantId, customerEmail);
   } catch {
@@ -483,20 +601,21 @@ export async function POST(req: Request) {
     }
 
     // Mode 1: New subscription checkout
-    const isBaseTierRequest =
-      plan === 'foundation' ||
-      plan === 'basic' ||
-      plan === 'base_tier' ||
-      planTier === 'base_tier' ||
-      planTier === 'foundation' ||
-      tier === 'base_tier' ||
-      tier === 'foundation' ||
-      tier === 'basic' ||
-      priceId === 'foundation' ||
-      priceId === 'basic' ||
-      priceId === 'base_tier';
+    const isBaseTierRequest = isFoundationPlanCheckoutRequest({
+      plan,
+      planTier,
+      tier,
+      priceId,
+      addonCatalogId,
+    });
 
     if (isBaseTierRequest || priceId) {
+      if (isBaseTierRequest) {
+        const gateResponse = await foundationCheckoutNotRequiredResponse(req, supabase, stripe, auth);
+        if (gateResponse) {
+          return withCors(req, gateResponse);
+        }
+      }
       const suppliedPriceIds = clientStripePriceIds({ priceId, addonPriceIds });
       if (suppliedPriceIds.length > 0) {
         let allowedPrices: Set<string>;

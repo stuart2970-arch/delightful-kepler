@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import LegalModal from '@/components/LegalModal';
 import { trackSignUp } from '@/lib/analytics';
 import {
@@ -20,7 +21,10 @@ import {
 } from '@/lib/auth/google-oauth-popup';
 import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
-import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
+import {
+  buildSignupCheckoutPath,
+  isFoundationBillingCheckoutPath,
+} from '@/lib/billing/signup-checkout-gate';
 import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect';
 import { loginAuthContinuationPath } from '@/lib/auth/login-continuation';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
@@ -31,9 +35,22 @@ import {
   clearSupabaseAuthCookiesInBrowser,
   markRecentSignIn,
 } from '@/lib/auth/supabase-ssr-cookies';
+import { useEmbeddedLayout } from '@/lib/embed/use-embedded-layout';
+import { requestIframeResize } from '@/lib/embed/iframe-resize';
 
-export default function LoginPage() {
+function LoginPageContent() {
+  const searchParams = useSearchParams();
+  const framedEmbed = useEmbeddedLayout();
+  const embeddedLayout =
+    searchParams.get('embed') === 'styleflo' ||
+    searchParams.get('embed') === 'true' ||
+    framedEmbed;
   const turnstileSiteKey = getTurnstileSiteKey();
+
+  useEffect(() => {
+    if (!embeddedLayout) return;
+    requestIframeResize();
+  }, [embeddedLayout]);
   const turnstileHostRef = useRef<HTMLDivElement>(null);
   const authAttemptInFlightRef = useRef(false);
   const [isLogin, setIsLogin] = useState(true);
@@ -83,6 +100,7 @@ export default function LoginPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [authRedirecting, setAuthRedirecting] = useState(false);
   const [duplicateEmailDetected, setDuplicateEmailDetected] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
@@ -201,13 +219,31 @@ export default function LoginPage() {
     let leftLogin = false;
     initEmbedFromQuery(urlParams);
 
+    const resolvePostLoginDestination = async (requestedNext: string | null): Promise<string> => {
+      const fallback = '/dashboard';
+      if (!isSafeRelativeAppPath(requestedNext)) return fallback;
+      if (!isFoundationBillingCheckoutPath(requestedNext)) return requestedNext;
+      try {
+        const res = await fetch(publicAppPath('/api/billing/foundation-activation'), {
+          credentials: 'include',
+        });
+        if (!res.ok) return fallback;
+        const data = (await res.json()) as { ready?: boolean };
+        if (data.ready === true) return fallback;
+        return requestedNext;
+      } catch {
+        return fallback;
+      }
+    };
+
     const goToApp = () => {
       if (leftLogin) return;
       leftLogin = true;
       markRecentSignIn();
       const requestedNext = new URLSearchParams(window.location.search).get('next');
-      const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard';
-      window.location.assign(destination);
+      void resolvePostLoginDestination(requestedNext).then((destination) => {
+        window.location.assign(publicAppPath(destination));
+      });
     };
 
     const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '');
@@ -301,6 +337,8 @@ export default function LoginPage() {
     setDuplicateEmailDetected(false);
     setMagicLinkSent(false);
 
+    let keepRedirectingState = false;
+
     try {
       const supabase = getSupabaseBrowserClient();
       const params = new URLSearchParams(window.location.search);
@@ -324,6 +362,8 @@ export default function LoginPage() {
            throw error;
         }
         markRecentSignIn();
+        keepRedirectingState = true;
+        setAuthRedirecting(true);
       } else {
         if (slugStatus && !slugStatus.available) {
           throw new Error(slugStatus.message || `The URL slug "${slugStatus.slug}" is already registered by another business. Please pick one of the available suggestions below.`);
@@ -387,8 +427,8 @@ export default function LoginPage() {
         
         if (data?.session === null) {
           setRegisteredEmail(email.trim());
+          setIsLogin(true);
           setSuccessMessage("Account created successfully! Please check your email to verify your account.");
-          setEmail('');
           setPassword('');
           setFullName('');
           setCompanyName('');
@@ -429,7 +469,9 @@ export default function LoginPage() {
       setError(errorMsg);
       authAttemptInFlightRef.current = false;
     } finally {
-      setLoading(false);
+      if (!keepRedirectingState) {
+        setLoading(false);
+      }
     }
   };
 
@@ -488,7 +530,10 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#FAF9FC] p-4 font-sans relative overflow-hidden">
+    <main
+      data-testid="login-page-root"
+      className={`${embeddedLayout ? 'min-h-0' : 'min-h-screen'} flex items-center justify-center bg-[#FAF9FC] p-4 font-sans relative overflow-hidden`}
+    >
       {/* StyleFlo Pearl Ambient Glow Decor */}
       <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-[#7E5FBB]/10 rounded-full blur-[120px] pointer-events-none"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-[#260475]/10 rounded-full blur-[120px] pointer-events-none"></div>
@@ -563,47 +608,63 @@ export default function LoginPage() {
           </div>
         )}
 
-        {registeredEmail ? (
-          <div className="text-center py-4 space-y-5 animate-in fade-in zoom-in-95 duration-300">
+        {registeredEmail && (
+          <div
+            data-testid="register-success-panel"
+            className="text-center py-4 mb-6 space-y-4 animate-in fade-in zoom-in-95 duration-300 border-b border-slate-100"
+          >
             <div className="w-16 h-16 bg-emerald-100 border-2 border-emerald-300 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl shadow-sm">
               ✓
             </div>
             <div className="space-y-2">
               <h3 className="text-xl font-extrabold text-[#0F172A]">Account Created Successfully!</h3>
               <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
-                We've sent a verification email to <strong className="text-slate-900 underline font-bold">{registeredEmail}</strong>.
+                We&apos;ve sent a verification email to <strong className="text-slate-900 underline font-bold">{registeredEmail}</strong>.
               </p>
               <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl max-w-sm mx-auto font-medium">
-                Please check your inbox (and spam folder) to verify your account, then sign in to access your dashboard.
+                Please check your inbox (and spam folder) to verify your account first. Once verified, sign in below to access your dashboard.
               </p>
             </div>
-            <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setRegisteredEmail(null);
-                  setSuccessMessage(null);
-                  setIsLogin(true);
-                }}
-                className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#260475] to-[#7E5FBB] hover:from-[#1d0359] hover:to-[#6a4ca2] text-white font-bold rounded-xl px-6 py-3 shadow-md shadow-[#7E5FBB]/25 text-sm transition-all"
-              >
-                Sign In Now →
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRegisteredEmail(null);
-                  setSuccessMessage(null);
-                }}
-                className="bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-4 py-3 rounded-xl border border-slate-300 transition-all text-center"
-              >
-                Create Another Account
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRegisteredEmail(null);
+                setSuccessMessage(null);
+                setIsLogin(false);
+              }}
+              className="bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-4 py-2.5 rounded-xl border border-slate-300 transition-all text-center"
+            >
+              Create Another Account
+            </button>
+          </div>
+        )}
+
+        {authRedirecting ? (
+          <div
+            data-testid="login-redirecting"
+            className="py-10 text-center space-y-4 animate-in fade-in duration-300"
+            aria-live="polite"
+            aria-busy="true"
+          >
+            <svg
+              className="animate-spin h-8 w-8 text-[#7E5FBB] mx-auto"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path
+                className="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              />
+            </svg>
+            <p className="text-sm font-semibold text-[#0F172A]">Redirecting to your dashboard…</p>
           </div>
         ) : (
           <>
-            {!isLogin && (
+            {!isLogin && !registeredEmail && (
               <div className="mb-5">
                 <p className="block text-xs font-bold text-[#1E293B] mb-2 uppercase tracking-wider">Business category</p>
                 <BusinessCategoryPicker
@@ -676,7 +737,7 @@ export default function LoginPage() {
               <div className="border-t border-slate-200 w-full"></div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-credentials-form">
           <div>
             <label className="block text-xs font-bold text-[#1E293B] mb-1.5 uppercase tracking-wider">Email Address</label>
             <input
@@ -894,7 +955,7 @@ export default function LoginPage() {
             </button>
           </div>
         </>
-      )}
+        )}
     </div>
 
       {/* LEGAL MODAL */}
@@ -905,5 +966,42 @@ export default function LoginPage() {
         url={legalModal.url}
       />
     </main>
+  );
+}
+
+function LoginPageFallback() {
+  return (
+    <main
+      data-testid="login-page-root"
+      className="min-h-screen flex items-center justify-center bg-[#FAF9FC] p-4 font-sans relative overflow-hidden"
+      aria-busy="true"
+    >
+      <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-[#7E5FBB]/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-[#260475]/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="w-full max-w-md bg-white border border-[#EBE7F2] rounded-3xl p-8 md:p-10 shadow-[0_12px_40px_rgba(74,31,82,0.08)] relative z-10 flex flex-col items-center justify-center min-h-[280px]">
+        <svg
+          className="animate-spin h-8 w-8 text-[#7E5FBB]"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path
+            className="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+          />
+        </svg>
+      </div>
+    </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginPageFallback />}>
+      <LoginPageContent />
+    </Suspense>
   );
 }

@@ -5,7 +5,7 @@ import { useDashboardStore } from '@/lib/store';
 import { knowledgeItemsTotal } from '@/lib/billing/bolt-on';
 
 export default function BillingView() {
-  const { tenantId, isSuperAdmin, billingData } = useDashboardStore();
+  const { tenantId, isSuperAdmin, billingData, setActiveTab } = useDashboardStore();
 
   const planTier = billingData?.planTier || 'free';
   
@@ -49,11 +49,7 @@ export default function BillingView() {
   }, [searchQuery]);
   
   const handleUpgrade = () => {
-    const isLocal =
-      typeof window !== 'undefined' &&
-      (window.location.hostname.includes('localhost') || window.location.hostname.includes('.test'));
-    const targetUrl = `${isLocal ? 'https://styleflo.test' : 'https://styleflo.ai'}/pricing?tenant_id=${tenantId}`;
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    setActiveTab('billing');
   };
 
   return (
