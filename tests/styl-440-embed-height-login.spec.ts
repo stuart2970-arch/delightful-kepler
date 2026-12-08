@@ -24,14 +24,23 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
     if (session) await session.cleanup()
   })
 
-  test.use({ viewport: { width: 360, height: 640 } })
+  test.use({ viewport: { width: 360, height: 640 }, hasTouch: true })
 
   test('embedded: iframe height shrinks after mobile menu logout', async ({ page }) => {
+    test.setTimeout(60_000)
     await page.goto('/playwright-embed-host.html')
     const frame = page.frameLocator('#sf')
     await frame.locator('input[type="email"]').waitFor({ state: 'visible', timeout: 20000 })
 
+    const loginHeightBeforeDashboard = await page.evaluate(
+      () => window.__iframeHeight as number,
+    )
+
     await signInToDashboardInFrame(frame, session.user.email)
+
+    await expect
+      .poll(async () => page.evaluate(() => window.__iframeHeight as number), { timeout: 25000 })
+      .toBeGreaterThan(Math.max(loginHeightBeforeDashboard + 200, 700))
 
     await frame.getByTestId('dashboard-mobile-menu-toggle').click()
     await expect(frame.locator('#dashboard-mobile-drawer')).toBeVisible()
@@ -39,9 +48,7 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
     const heightWithDrawerOpen = await page.evaluate(() => window.__iframeHeight as number)
     expect(heightWithDrawerOpen).toBeGreaterThan(500)
 
-    await frame
-      .getByTestId('dashboard-sign-out')
-      .evaluate((element: HTMLElement) => element.click())
+    await frame.getByTestId('dashboard-sign-out').tap()
 
     await expect
       .poll(

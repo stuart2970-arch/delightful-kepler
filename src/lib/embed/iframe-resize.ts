@@ -1,52 +1,14 @@
 'use client';
 
-import { analyticsParentAllowlist } from '@/lib/billing/tracking/parent-post-message';
-import { resolveEmbedParentOrigins } from '@/lib/env/embed-parent';
+import { resolveEmbedParentPostMessageTarget } from '@/lib/embed/embed-parent-origin';
 import { isFramed, isStylefloEmbed } from '@/lib/env/embed-context';
 
 export const STYLEFLO_IFRAME_RESIZE = 'STYLEFLO_IFRAME_RESIZE';
 export const STYLEFLO_IFRAME_RESIZE_REQUEST = 'styleflo:iframe-resize-request';
 
-function originFromReferrer(referrer: string | null | undefined): string | null {
-  const trimmed = (referrer || '').trim();
-  if (!trimmed) return null;
-  try {
-    return new URL(trimmed).origin;
-  } catch {
-    return null;
-  }
-}
-
-/** Same allow-list pattern as analytics postMessage (STYL-151), plus embed parents and same-origin hosts. */
+/** Allow-listed parent origin persisted across in-frame navigations (not document.referrer after login). */
 export function resolveIframeResizePostMessageTarget(): string {
-  if (typeof window === 'undefined') {
-    return analyticsParentAllowlist()[0] ?? 'https://styleflo.ai';
-  }
-
-  const allow = new Set<string>([
-    ...analyticsParentAllowlist(),
-    ...resolveEmbedParentOrigins(),
-    window.location.origin,
-  ]);
-
-  try {
-    if (window.parent !== window) {
-      const parentOrigin = window.parent.location.origin;
-      if (allow.has(parentOrigin)) {
-        return parentOrigin;
-      }
-    }
-  } catch {
-    // Cross-origin parent — use referrer fallback below.
-  }
-
-  const fromReferrer = originFromReferrer(document.referrer);
-  if (fromReferrer && allow.has(fromReferrer)) {
-    return fromReferrer;
-  }
-
-  const [fallback] = analyticsParentAllowlist();
-  return fallback ?? 'https://styleflo.ai';
+  return resolveEmbedParentPostMessageTarget();
 }
 
 export function shouldRunIframeResizer(): boolean {

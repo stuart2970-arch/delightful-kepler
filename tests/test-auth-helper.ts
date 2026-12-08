@@ -9,6 +9,7 @@ const defaultTestTenantId = '10000000-0000-0000-0000-000000000002';
 export interface TestUserSession {
   user: any;
   token: string;
+  authSession: import('@supabase/supabase-js').Session;
   cleanup: () => Promise<void>;
 }
 
@@ -83,6 +84,7 @@ export async function createTestUser(options: {
   return {
     user,
     token: loginData.session.access_token,
+    authSession: loginData.session,
     cleanup: async () => {
       try {
         await adminClient.auth.admin.deleteUser(user.id);
@@ -137,6 +139,7 @@ export async function createTestSuperadminUser(): Promise<TestUserSession> {
   return {
     user,
     token,
+    authSession: loginData.session,
     cleanup: async () => {
       try {
         await adminClient.auth.admin.deleteUser(user.id);
