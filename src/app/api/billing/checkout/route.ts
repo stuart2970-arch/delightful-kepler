@@ -37,6 +37,8 @@ import { resolveSlidingCheckoutFromCatalog } from '@/lib/billing/sliding-addon-t
 import {
   applyFoundationCheckoutTrial,
   foundationCheckoutTrialPeriodDays,
+  isFoundationPlanCheckoutRequest,
+  tenantRequiresFoundationCheckout,
 } from '@/lib/billing/signup-checkout-gate';
 import {
   applyEmbeddedCheckoutMode,
@@ -138,6 +140,59 @@ function withCheckoutInvoicePresentation(
   return sessionParams;
 }
 
+async function foundationCheckoutNotRequiredResponse(
+  req: Request,
+  supabase: ReturnType<typeof getSupabase>,
+  auth: { userId: string; tenantId: string },
+): Promise<NextResponse | null> {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, is_super_admin')
+    .eq('id', auth.userId)
+    .maybeSingle();
+
+  const { data: tenant } = await supabase
+    .from('tenants')
+    .select('is_active, subscription_status')
+    .eq('id', auth.tenantId)
+    .maybeSingle();
+
+  if (
+    tenantRequiresFoundationCheckout({
+      role: profile?.role,
+      is_super_admin: profile?.is_super_admin,
+      is_active: tenant?.is_active,
+      subscription_status: tenant?.subscription_status,
+    })
+  ) {
+    return null;
+  }
+
+  return NextResponse.json(
+    {
+      error: 'This workspace does not need Foundation checkout.',
+      code: 'foundation_checkout_not_required',
+      redirect: publicAppPath('/dashboard'),
+    },
+    { status: 409, headers: corsHeaders(req) },
+  );
+}
+
+function getUrlFoundationCheckoutGate(req: Request): boolean {
+  try {
+    const url = new URL(req.url);
+    return isFoundationPlanCheckoutRequest({
+      plan: url.searchParams.get('plan'),
+      planTier: url.searchParams.get('planTier'),
+      tier: url.searchParams.get('tier'),
+      priceId: url.searchParams.get('priceId'),
+      addonCatalogId: url.searchParams.get('addonCatalogId'),
+    });
+  } catch {
+    return true;
+  }
+}
+
 type SubscriptionCheckoutCustomerHints = {
   tenantId?: string;
   customerId?: string | null;
@@ -215,6 +270,14 @@ export async function GET(req: Request) {
 
     const tenantId = auth.tenantId;
     const customerEmail = auth.email || undefined;
+
+    if (getUrlFoundationCheckoutGate(req)) {
+      const supabase = getSupabase();
+      const blocked = await foundationCheckoutNotRequiredResponse(req, supabase, auth);
+      if (blocked) {
+        return withCors(req, NextResponse.redirect(publicAppPath('/dashboard'), 303));
+      }
+    }
 
     return embeddedCheckoutPageRedirect(req, tenantId, customerEmail);
   } catch {
@@ -483,20 +546,21 @@ export async function POST(req: Request) {
     }
 
     // Mode 1: New subscription checkout
-    const isBaseTierRequest =
-      plan === 'foundation' ||
-      plan === 'basic' ||
-      plan === 'base_tier' ||
-      planTier === 'base_tier' ||
-      planTier === 'foundation' ||
-      tier === 'base_tier' ||
-      tier === 'foundation' ||
-      tier === 'basic' ||
-      priceId === 'foundation' ||
-      priceId === 'basic' ||
-      priceId === 'base_tier';
+    const isBaseTierRequest = isFoundationPlanCheckoutRequest({
+      plan,
+      planTier,
+      tier,
+      priceId,
+      addonCatalogId,
+    });
 
     if (isBaseTierRequest || priceId) {
+      if (isBaseTierRequest) {
+        const blocked = await foundationCheckoutNotRequiredResponse(req, supabase, auth);
+        if (blocked) {
+          return withCors(req, blocked);
+        }
+      }
       const suppliedPriceIds = clientStripePriceIds({ priceId, addonPriceIds });
       if (suppliedPriceIds.length > 0) {
         let allowedPrices: Set<string>;

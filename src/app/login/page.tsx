@@ -21,7 +21,10 @@ import {
 } from '@/lib/auth/google-oauth-popup';
 import { initEmbedFromQuery } from '@/lib/env/embed-context';
 import { buildEmailSignupRedirectUrl } from '@/lib/auth/email-confirmation-redirect';
-import { buildSignupCheckoutPath } from '@/lib/billing/signup-checkout-gate';
+import {
+  buildSignupCheckoutPath,
+  isFoundationBillingCheckoutPath,
+} from '@/lib/billing/signup-checkout-gate';
 import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect';
 import { loginAuthContinuationPath } from '@/lib/auth/login-continuation';
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
@@ -216,13 +219,31 @@ function LoginPageContent() {
     let leftLogin = false;
     initEmbedFromQuery(urlParams);
 
+    const resolvePostLoginDestination = async (requestedNext: string | null): Promise<string> => {
+      const fallback = '/dashboard';
+      if (!isSafeRelativeAppPath(requestedNext)) return fallback;
+      if (!isFoundationBillingCheckoutPath(requestedNext)) return requestedNext;
+      try {
+        const res = await fetch(publicAppPath('/api/billing/foundation-activation'), {
+          credentials: 'include',
+        });
+        if (!res.ok) return fallback;
+        const data = (await res.json()) as { ready?: boolean };
+        if (data.ready === true) return fallback;
+        return requestedNext;
+      } catch {
+        return fallback;
+      }
+    };
+
     const goToApp = () => {
       if (leftLogin) return;
       leftLogin = true;
       markRecentSignIn();
       const requestedNext = new URLSearchParams(window.location.search).get('next');
-      const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard';
-      window.location.assign(destination);
+      void resolvePostLoginDestination(requestedNext).then((destination) => {
+        window.location.assign(publicAppPath(destination));
+      });
     };
 
     const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '');

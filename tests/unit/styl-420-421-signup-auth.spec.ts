@@ -12,6 +12,8 @@ import {
 import {
   buildSignupCheckoutPath,
   foundationSignupTrialDays,
+  isFoundationBillingCheckoutPath,
+  isFoundationPlanCheckoutRequest,
   resolvePostSignupCheckoutNext,
   signupAllowsBoltOnsAtCheckout,
   tenantRequiresFoundationCheckout,
@@ -72,6 +74,17 @@ test.describe('STYL-421 signup checkout gate', () => {
         subscription_status: 'incomplete',
       }),
     ).toBe(false)
+  })
+
+  test('foundation billing checkout path helper recognises signup checkout only', () => {
+    expect(isFoundationBillingCheckoutPath('/billing/checkout?plan=basic&return_url=/payment-confirmed')).toBe(
+      true,
+    )
+    expect(isFoundationBillingCheckoutPath('/billing/checkout?addonCatalogId=google_calendar_addon')).toBe(
+      false,
+    )
+    expect(isFoundationPlanCheckoutRequest({ plan: 'foundation' })).toBe(true)
+    expect(isFoundationPlanCheckoutRequest({ addonCatalogId: 'landline_addon' })).toBe(false)
   })
 
   test('handle_new_user creates an inactive pending_checkout tenant for email sign-up', async () => {
