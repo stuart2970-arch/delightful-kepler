@@ -42,6 +42,11 @@ test.describe('STYL-408 CI fonts and area globs', () => {
 
     const shared = areasFor('src/lib/fonts/index.ts');
     expect(shared.forceAll).toBe(true);
+
+    const groupsOnly = areasFor('scripts/ci-playwright-groups.mjs');
+    expect(groupsOnly.forceAll).toBe(false);
+    expect(groupsOnly.uncovered).toEqual([]);
+    expect(groupsOnly.areas.sort()).toEqual(['admin-superadmin', 'misc'].sort());
   });
 
   test('deterministic fonts turn on for Playwright or CI and stay off for production builds', () => {

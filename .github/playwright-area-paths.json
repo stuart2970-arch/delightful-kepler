@@ -16,7 +16,6 @@
     "supabase/seed.sql",
     "tests/test-auth-helper.ts",
     "tests/helpers/**",
-    "scripts/ci-playwright-groups.mjs",
     "scripts/ci-playwright-paths.mjs",
     "scripts/write-local-env.mjs",
     "scripts/agent-supabase-up.sh",
@@ -87,6 +86,7 @@
       "scripts/build-gbp-category-seed.mjs"
     ],
     "admin-superadmin": [
+      "scripts/ci-playwright-groups.mjs",
       "src/app/superadmin/**",
       "src/app/api/superadmin/**",
       "src/app/api/telephony/**",
@@ -116,6 +116,7 @@
       "src/components/**/Meta*.tsx"
     ],
     "misc": [
+      "scripts/ci-playwright-groups.mjs",
       "src/components/DashboardClient.tsx",
       "src/lib/ui/**",
       "tests/styl-mobile-drawer-scroll.spec.ts",
