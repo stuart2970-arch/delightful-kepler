@@ -292,8 +292,7 @@ test.describe('Billing checkout auth, portal configs, CORS, and rate limits', ()
     });
     expect(boltOn.status()).toBe(200);
     const boltBody = await boltOn.json();
-    expect(boltBody.success_url).not.toContain('evil.example');
-    expect(boltBody.cancel_url).not.toContain('evil.example');
+    expect(boltBody.returnUrl).not.toContain('evil.example');
 
     const plan = await request.post('/api/billing/checkout', {
       headers: jsonHeaders(owner.token),
@@ -301,8 +300,7 @@ test.describe('Billing checkout auth, portal configs, CORS, and rate limits', ()
     });
     expect(plan.status()).toBe(200);
     const planBody = await plan.json();
-    expect(planBody.success_url).not.toContain('evil.example');
-    expect(planBody.cancel_url).not.toContain('evil.example');
+    expect(planBody.returnUrl).not.toContain('evil.example');
   });
 });
 
@@ -331,6 +329,7 @@ test.describe('Billing checkout source audits (no live services)', () => {
     expect(src).not.toContain("Access-Control-Allow-Origin': '*'");
     const proxy = fs.readFileSync(path.resolve(__dirname, '../src/proxy.ts'), 'utf8');
     expect(proxy).toContain("preflightPath.startsWith('/api/billing/')");
+    expect(proxy).toContain("pathname.startsWith('/billing/')");
     expect(proxy).toContain('return NextResponse.next()');
   });
 

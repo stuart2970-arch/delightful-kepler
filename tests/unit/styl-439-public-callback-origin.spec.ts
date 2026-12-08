@@ -24,7 +24,7 @@ test.describe('STYL-439 public origin for email confirm and auth callback', () =
     expect(isUsablePublicAppOrigin('http://localhost:3000', prodLoopback)).toBe(false)
     expect(resolveServerPublicAppOrigin(prodLoopback)).toBe('https://app.styleflo.ai')
     expect(
-      buildEmailSignupRedirectUrl('/api/billing/checkout?plan=foundation', prodLoopback),
+      buildEmailSignupRedirectUrl('/billing/checkout?plan=foundation', prodLoopback),
     ).toMatch(/^https:\/\/app\.styleflo\.ai\/auth\/callback\?/)
     expect(publicAppPath('/login?error=auth_callback_failed', prodLoopback)).toBe(
       'https://app.styleflo.ai/login?error=auth_callback_failed',

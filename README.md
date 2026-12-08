@@ -146,6 +146,16 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
+* **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
+* **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
+* **Tests**: `npm run test:e2e:agent -- tests/styl-mobile-drawer-scroll.spec.ts` (2 passed).
+
+### Session (Google Calendar OAuth — apphosting.yaml — 5 Dec 2026)
+* **User / Stuart**: Declare production `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in repo config (Secret Manager refs, RUNTIME) so calendar OAuth does not depend only on Firebase console overrides on `delightful-kepler-1`.
+* **Agent**: Base `apphosting.yaml` bindings mirror live console mapping; staging unchanged (`apphosting.staging.yaml` already re-declares the same names). Docs table row in `docs/staging.md`; `styl-226` asserts base bindings.
+* **Tests**: `npm run check:apphosting-yaml`, `check:staging-no-live-ref`, `tests/styl-226-apphosting-secrets.spec.ts`.
+
 ### Session (STYL-435 Extra Knowledge dedupe — 30 Nov 2026)
 * **User / Stuart**: Fix duplicate `data_pack_500` activation when checkout and subscription webhooks arrive in either order; align knowledge limits across panel, ingest, and billing when `tenant_feature_overrides` exist; partial unique indexes with safe duplicate guard migration.
 * **Agent**: Migration `20261130120000_styl435_extra_knowledge_dedupe.sql`; `computeKnowledgeItemsLimit` shared helper; dashboard + `getTenantEffectiveLimit` + ingest quota; webhook/RPC dedupe by subscription id/item id.
@@ -5014,6 +5024,16 @@ Highlighted adjustments in the modal:
 * **Changes**: The edge proxy honours a safe `sf_path` on `/` before the dashboard/login bounce and keeps `code`, `token_hash`, and a safe `next`. Login `?code=` keeps that `next` and navigates once (EmbedBootstrap does not race it). Auth callback `next` uses `isSafeRelativeAppPath`. Stripe success and cancel keep an allow-listed `https://styleflo.ai/app/?sf_path=` return; cancelling the payment page uses `/register` on that shell, not `app.styleflo.ai/register`. Login and register email checkout `return_url` is the relative `/payment-confirmed` path so the signup `next` stays safe; the checkout route maps it to the WordPress shell when `NEXT_PUBLIC_EMBED_EMAIL_VIA_PARENT=true`. Register Google sign-in uses the same popup as login inside the iframe. The flag is on in `apphosting.yaml` and `apphosting.staging.yaml`. `NEXT_PUBLIC_EMBED_PARENT_URL` is `https://styleflo.ai` in the base file only. `NEXT_PUBLIC_APP_URL` stays the app host. Confirm and reset templates use `/?sf_path=`. Magic links already use `embedAwarePublicPath`.
 * **Verify**: Playwright `tests/unit/embed-sf-path-next.spec.ts` and `tests/embed-iframe-return.spec.ts` (deep link to `/settings`, `?code=` with checkout `next`, Stripe cancel URL). STYL-439 checkout trial is unchanged.
 
+### Session (Stripe Embedded Checkout in iframe — 4 Dec 2026)
+* **User / Stuart**: Replace hosted Stripe Checkout with Embedded Checkout so new `pending_checkout` owners complete Foundation signup inside the WordPress iframe at `https://styleflo.ai/app`. PR into `staging` only; no live migrations.
+* **Changes**: `POST /api/billing/checkout` creates `ui_mode: embedded` sessions and returns `clientSecret` (Foundation, bolt-ons; portal unchanged). `GET /api/billing/checkout` redirects to `/billing/checkout` with the same query string. New `/billing/checkout` (Embedded Checkout) and `/billing/return` (session status + webhook activation poll via `GET /api/billing/foundation-activation`). Sign-up `next`, proxy gate, and login resume paths target `/billing/checkout`. CSP on `/billing/*` allows Stripe JS/frame/connect origins. `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` added to `apphosting.yaml` / `apphosting.staging.yaml` and `.env.example`.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`. Playwright on local Supabase: `tests/unit/embedded-checkout.spec.ts`, `tests/embed-iframe-return.spec.ts`, `tests/security-hardening-checkout.spec.ts`, `tests/billing-checkout-auth.spec.ts`, `tests/addons-sliding-scale.spec.ts` (all passed).
+
 ### Session (merge staging into the business-category branch — 4 Dec 2026)
 * **User / Stuart**: PRs 180 (`649a070`) and 182 (`b7d8ea1`) are on `staging`. Merge `origin/staging` into `cursor/business-category-registration-349e` with a merge commit. Keep both sides. Do not rebase, force-push, or merge the PR.
 * **Conflicts**: `README.md` keeps the category session notes and the security and iframe notes. `src/app/register/page.tsx` keeps the iframe checkout return and popup `data` payload, and adds `business_category_id` to that payload. `src/lib/auth/google-oauth-popup.ts` accepts staging's `data` and the category branch's `userMetadata`. Login, Playwright groups, and the signed-out allow-list merged cleanly and still contain both features. Migration `20261204160000` does not clash with a migration on staging.
+
+### Session (STYL-441 trial payment-confirmed and webhook status — 5 Dec 2026)
+* **User / Stuart**: Production trial checkout showed paid copy (£9.99), fired Meta `Purchase`, and `invoice.payment_succeeded` on the £0 signup invoice set `subscription_status='active'` over `trialing`.
+* **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
+* **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.

@@ -218,7 +218,16 @@ function RegisterContent() {
         returnUrl: returnTargetUrl,
       }),
     });
-    const checkoutData = await checkoutRes.json().catch(() => ({} as { url?: string; error?: string }));
+    const checkoutData = await checkoutRes.json().catch(() => ({} as { clientSecret?: string; sessionId?: string; url?: string; error?: string }));
+    if (checkoutData?.clientSecret && checkoutData?.sessionId && typeof window !== 'undefined') {
+      const { navigateToEmbeddedCheckoutPage } = await import('@/lib/navigation/embedded-checkout-nav');
+      navigateToEmbeddedCheckoutPage({
+        clientSecret: checkoutData.clientSecret,
+        sessionId: checkoutData.sessionId,
+        returnUrl: typeof checkoutData.returnUrl === 'string' ? checkoutData.returnUrl : undefined,
+      });
+      return true;
+    }
     if (checkoutData?.url) {
       const opened = openExternalSecureUrl(checkoutData.url);
       if (!opened.ok && typeof window !== 'undefined') {

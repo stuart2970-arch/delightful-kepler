@@ -66,6 +66,8 @@
       "src/lib/addons/**",
       "src/app/api/billing/**",
       "src/app/api/webhooks/stripe/**",
+      "src/app/payment-confirmed/**",
+      "src/lib/analytics.ts",
       "src/app/dashboard/billing/**",
       "src/components/**/BillingView.tsx",
       "src/components/**/Subscription*.tsx"
@@ -114,6 +116,9 @@
       "src/components/**/Meta*.tsx"
     ],
     "misc": [
+      "src/components/DashboardClient.tsx",
+      "src/lib/ui/**",
+      "tests/styl-mobile-drawer-scroll.spec.ts",
       "src/app/api/track/**",
       "src/app/api/config/**",
       "src/app/api/products/**",

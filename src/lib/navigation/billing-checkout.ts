@@ -2,8 +2,8 @@
 
 import { dashboardFetch } from '../auth/dashboard-auth-headers';
 import { embeddedReturnUrl } from '../env/embed-context';
-import { openExternalSecureUrl } from './external-url';
 import { DASHBOARD_SESSION_EXPIRED_MESSAGE } from '../auth/dashboard-session-expired';
+import { billingCheckoutResponseToNav } from './embedded-checkout-nav';
 
 export type BillingCheckoutOpenResult =
   | { ok: true }
@@ -39,17 +39,19 @@ export async function openBillingCheckoutFromApi(
       error: typeof data.error === 'string' && data.error ? data.error : 'Checkout failed. Please try again.',
     };
   }
-  const url = typeof data.url === 'string' ? data.url : '';
-  if (!url) {
-    return { ok: false, error: 'No checkout URL received from payment provider.' };
+  const nav = billingCheckoutResponseToNav(data as Record<string, unknown>);
+  if ('navigated' in nav && nav.navigated) {
+    return { ok: true };
   }
-  const opened = openExternalSecureUrl(url);
-  if (!opened.ok) {
+  if (!nav.ok && nav.checkoutUrl) {
     return {
       ok: false,
-      error: 'Pop-up blocked. Continue to secure checkout using the link below.',
-      checkoutUrl: url,
+      error: nav.error,
+      checkoutUrl: nav.checkoutUrl,
     };
   }
-  return { ok: true };
+  return {
+    ok: false,
+    error: nav.ok ? 'No checkout session received.' : nav.error,
+  };
 }

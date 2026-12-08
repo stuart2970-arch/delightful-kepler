@@ -157,7 +157,7 @@ test.describe('STYL-420 cross-device email confirmation', () => {
       type: 'signup',
       userMetadata: { selected_plan: 'foundation' },
     })
-    expect(next.startsWith('/api/billing/checkout')).toBe(true)
+    expect(next.startsWith('/billing/checkout')).toBe(true)
   })
 
   test('email redirect points at auth callback with encoded checkout next', () => {

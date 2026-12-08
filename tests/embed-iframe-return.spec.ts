@@ -51,7 +51,7 @@ test.describe('iframe deep links stay inside the app', () => {
       })
     })
 
-    const next = '/api/billing/checkout?plan=foundation'
+    const next = '/billing/checkout?plan=foundation'
     await page.goto(
       `/login?code=pw-code&next=${encodeURIComponent(next)}&sf_path=${encodeURIComponent('/settings')}`,
     )
@@ -92,14 +92,12 @@ test.describe('Stripe checkout cancel returns to the WordPress shell', () => {
     const body = await res.text()
     expect(res.status(), body).toBe(200)
     const json = JSON.parse(body)
-    expect(json.success_url).toContain('https://styleflo.ai/app/')
-    expect(json.success_url).toContain('payment-confirmed')
-    expect(json.success_url).toContain('checkout_status=success')
-    expect(json.cancel_url).toContain('https://styleflo.ai/app/')
-    expect(json.cancel_url).toContain('sf_path=%2Fregister')
-    expect(json.cancel_url).toContain('checkout_status=cancelled')
-    expect(json.cancel_url).not.toContain('app.styleflo.ai')
-    expect(json.success_url).not.toContain('app.styleflo.ai')
+    expect(json.returnUrl).toContain('/billing/return')
+    expect(json.returnUrl).toContain('CHECKOUT_SESSION_ID')
+    expect(json.returnUrl).toContain('after=%2Fpayment-confirmed')
+    expect(json.embedded).toBe(true)
+    expect(json.clientSecret).toContain('cs_test_mock')
+    expect(json.returnUrl).not.toContain('app.styleflo.ai')
     expect(json.subscription_data?.trial_period_days).toBe(14)
   })
 })

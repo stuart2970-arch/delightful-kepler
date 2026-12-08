@@ -164,12 +164,12 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([200, 500]).toContain(res.status());
     if (res.status() === 200) {
       const data = await res.json();
-      expect(data.url).toBeDefined();
-      expect(data.url).toContain('stripe.com');
+      expect(data.clientSecret).toBeTruthy(); expect(data.embedded).toBe(true);
+      expect(data.clientSecret).toContain('cs_test_mock'); expect(data.embedded).toBe(true);
     }
   });
 
-  test('GET /api/billing/checkout?plan=basic redirects to Stripe checkout', async ({ request }) => {
+  test('GET /api/billing/checkout?plan=basic redirects to embedded checkout page', async ({ request }) => {
     const res = await request.get('/api/billing/checkout?plan=basic', {
       maxRedirects: 0,
       headers: { Authorization: `Bearer ${ownerSession.token}` },
@@ -178,7 +178,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([303, 307, 308, 500]).toContain(res.status());
     if (res.status() === 303) {
       const location = res.headers()['location'];
-      expect(location).toContain('stripe.com');
+      expect(location).toContain('/billing/checkout');
     }
   });
 
@@ -194,8 +194,8 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([200, 500]).toContain(res.status());
     if (res.status() === 200) {
       const data = await res.json();
-      expect(data.url).toBeDefined();
-      expect(data.url).toContain('stripe.com');
+      expect(data.clientSecret).toBeTruthy(); expect(data.embedded).toBe(true);
+      expect(data.clientSecret).toContain('cs_test_mock'); expect(data.embedded).toBe(true);
     }
   });
 
@@ -207,7 +207,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([303, 307, 308, 500]).toContain(res.status());
     if (res.status() === 303) {
       const location = res.headers()['location'];
-      expect(location).toContain('stripe.com');
+      expect(location).toContain('/billing/checkout');
     }
   });
 
@@ -237,8 +237,8 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([200, 500]).toContain(res.status());
     if (res.status() === 200) {
       const data = await res.json();
-      expect(data.url).toBeDefined();
-      expect(data.url).toContain('stripe.com');
+      expect(data.clientSecret).toBeTruthy(); expect(data.embedded).toBe(true);
+      expect(data.clientSecret).toContain('cs_test_mock'); expect(data.embedded).toBe(true);
     }
   });
 
@@ -328,11 +328,10 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
       expect(res.status(), await res.text()).not.toBe(400);
       expect(res.status()).toBe(200);
       const json = await res.json();
-      expect(json.url).toContain('stripe.com');
-      expect(json.success_url).toContain(PUBLIC_DASHBOARD_URL);
-      expect(json.cancel_url).toContain(PUBLIC_DASHBOARD_URL);
-      expect(json.success_url).not.toMatch(/\/app(\?|$)/);
-      expect(json.cancel_url).not.toMatch(/\/app(\?|$)/);
+      expect(json.clientSecret).toContain('cs_test_mock'); expect(json.embedded).toBe(true);
+      expect(json.returnUrl).toContain('/billing/return');
+      expect(json.returnUrl).toContain('after=');
+      expect(json.returnUrl).not.toMatch(/\/app(\?|$)/);
     });
 
     test(`POST /api/billing/checkout accepts fixed-price ${addon.id} with customPricePence equal to catalogue`, async ({ request }) => {
@@ -347,12 +346,12 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
       expect(res.status(), await res.text()).not.toBe(400);
       expect(res.status()).toBe(200);
       const json = await res.json();
-      expect(json.url).toContain('stripe.com');
+      expect(json.clientSecret).toContain('cs_test_mock'); expect(json.embedded).toBe(true);
       expect(json.cataloguePricePence).toBe(addon.cataloguePricePence);
     });
   }
 
-  test('POST /api/billing/checkout mocked Stripe session uses configured public app success/cancel URLs', async ({ request }) => {
+  test('POST /api/billing/checkout mocked embedded session uses configured return URLs', async ({ request }) => {
     const res = await request.post('/api/billing/checkout', {
       headers: ownerHeaders(),
       data: {
@@ -362,10 +361,9 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     });
     expect(res.status()).toBe(200);
     const json = await res.json();
-    expect(json.success_url).toContain(PUBLIC_DASHBOARD_URL);
-    expect(json.cancel_url).toContain(PUBLIC_DASHBOARD_URL);
-    expect(json.success_url).not.toContain('/app');
-    expect(json.cancel_url).not.toContain('/app');
+    expect(json.returnUrl).toContain('/billing/return');
+    expect(json.returnUrl).toContain('after=');
+    expect(json.returnUrl).not.toContain('/app');
   });
 
   test('POST /api/billing/checkout bolt-on session carries is_addon metadata on session and subscription', async ({ request }) => {
@@ -423,10 +421,8 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     });
     expect(res.status()).toBe(200);
     const json = await res.json();
-    expect(json.success_url).toContain(PUBLIC_DASHBOARD_URL);
-    expect(json.cancel_url).toContain(PUBLIC_DASHBOARD_URL);
-    expect(json.success_url).not.toContain('evil.example');
-    expect(json.cancel_url).not.toContain('evil.example');
+    expect(json.returnUrl).toContain('/billing/return');
+    expect(json.returnUrl).not.toContain('evil.example');
   });
 
   test('POST /api/billing/checkout ignores stray customPricePence on flat Google Calendar bolt-on (STYL-230)', async ({ request }) => {
@@ -440,7 +436,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     });
     expect(res.status()).toBe(200);
     const json = await res.json();
-    expect(json.url).toContain('stripe.com');
+    expect(json.clientSecret).toContain('cs_test_mock'); expect(json.embedded).toBe(true);
     expect(json.cataloguePricePence).toBe(499);
   });
 
@@ -458,13 +454,12 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     });
     expect(planRes.status()).toBe(200);
     const planJson = await planRes.json();
-    expect(planJson.cancel_url).toContain(PUBLIC_REGISTER_URL);
-    expect(planJson.success_url).toContain(publicAppPath('/payment-confirmed'));
-    expect(planJson.cancel_url).not.toContain('/#pricing');
+    expect(planJson.returnUrl).toContain('/billing/return');
+    expect(planJson.returnUrl).toContain('after=%2Fpayment-confirmed');
+    expect(planJson.returnUrl).not.toContain('/#pricing');
+    expect(addonJson.returnUrl).toContain('/billing/return');
 
-    const urls = [addonJson.success_url, addonJson.cancel_url, planJson.success_url, planJson.cancel_url];
-    for (const url of urls) {
-      const path = appPathFromReturnUrl(url);
+    for (const path of ['/billing/checkout', '/billing/return', publicAppPath('/payment-confirmed')]) {
       const res = await request.get(path);
       expect(res.status(), path).not.toBe(404);
       expect(res.status(), path).toBeLessThan(400);

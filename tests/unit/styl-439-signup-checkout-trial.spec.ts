@@ -33,17 +33,17 @@ test.describe('STYL-439 pending checkout and 14-day Foundation trial', () => {
     expect(src).toContain('We could not start checkout')
   })
 
-  test('GET checkout does not fall back to the dashboard when Stripe returns no URL', () => {
+  test('GET checkout redirects to in-app embedded checkout page', () => {
     const src = readFileSync(join(root, 'src/app/api/billing/checkout/route.ts'), 'utf8')
-    expect(src).not.toMatch(/session\.url \|\| '\/dashboard'/)
+    expect(src).toContain('embeddedCheckoutPageRedirect')
     expect(src).toContain('applyFoundationCheckoutTrial')
-    expect(src).toContain('checkout_error=1')
+    expect(src).toContain('applyEmbeddedCheckoutMode')
   })
 
   test('Google sign-up callback routes to Foundation checkout', () => {
     const path = buildGoogleSignupCheckoutCallbackPath({ plan: 'foundation' })
     expect(path.startsWith('/auth/callback?next=')).toBe(true)
-    expect(decodeURIComponent(path)).toContain('/api/billing/checkout')
+    expect(decodeURIComponent(path)).toContain('/billing/checkout')
     expect(decodeURIComponent(path)).toContain('plan=foundation')
   })
 

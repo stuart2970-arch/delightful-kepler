@@ -30,6 +30,8 @@
     "@dsojevic/profanity-list": "^1.0.0",
     "@google/genai": "^2.8.0",
     "@langchain/textsplitters": "^1.0.1",
+    "@stripe/react-stripe-js": "^3.11.0",
+    "@stripe/stripe-js": "^7.10.0",
     "@supabase/auth-ui-react": "^0.4.7",
     "@supabase/auth-ui-shared": "^0.1.8",
     "@supabase/ssr": "^0.12.0",

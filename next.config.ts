@@ -87,7 +87,35 @@ const nextConfig: any = {
         ],
       },
       {
-        source: '/:path((?!turnstile\\.html).*)',
+        source: '/billing/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "frame-ancestors 'self' https://styleflo.ai https://*.styleflo.ai https://*.hosted.app https://*.web.app http://styleflo.test:* http://styleflo.test http://*.styleflo.test:*",
+              isStaging ? " https://styleflo-final.staging.tempurl.host" : "",
+              "; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com",
+              "; frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://m.stripe.network",
+              "; connect-src 'self' https://api.stripe.com https://m.stripe.network https://*.supabase.co wss://*.supabase.co",
+              "; img-src 'self' data: https://*.stripe.com",
+              "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+              "; font-src 'self' https://fonts.gstatic.com data:",
+            ].join(""),
+          },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(self), geolocation=()',
+          },
+          ...(isProductionSecurityHeaders
+            ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+            : []),
+          ...stagingNoIndex,
+        ],
+      },
+      {
+        source: '/:path((?!turnstile\\.html|billing).*)',
         headers: [
           {
             key: 'Content-Security-Policy',

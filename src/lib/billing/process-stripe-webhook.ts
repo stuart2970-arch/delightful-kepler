@@ -1090,6 +1090,21 @@ async function loadBasePlanStripePriceIds(
 }
 
 /**
+ * Stripe fires invoice.payment_succeeded for £0 trial signup invoices
+ * (billing_reason subscription_create). Those must not downgrade trialing tenants to active.
+ */
+export function subscriptionStatusAfterSuccessfulInvoice(
+  invoice: Record<string, unknown>,
+): 'active' | 'trialing' {
+  const billingReason = String(invoice.billing_reason ?? '');
+  const amountPaid = Number(invoice.amount_paid ?? invoice.total ?? 0);
+  if (billingReason === 'subscription_create' && amountPaid === 0) {
+    return 'trialing';
+  }
+  return 'active';
+}
+
+/**
  * Monthly Foundation (and any other plan with included voice minutes) renewal.
  * Signup already grants the first block from checkout. A repeated delivery of
  * the same invoice does not grant again.
@@ -1292,9 +1307,10 @@ async function processStripeBillingEventBody(
         };
       }
 
+      const nextSubscriptionStatus = subscriptionStatusAfterSuccessfulInvoice(dataObject);
       await supabaseAdmin
         .from('tenants')
-        .update({ is_active: true, subscription_status: 'active' })
+        .update({ is_active: true, subscription_status: nextSubscriptionStatus })
         .eq('id', tenantId);
       const reopened = await reopenAccountClosure(supabaseAdmin, tenantId, deps.now ?? new Date());
       if (!reopened.ok) {
