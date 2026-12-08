@@ -1,43 +1,39 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { createClient } from '@supabase/supabase-js';
+import { requireUser } from '@/lib/auth/require-superadmin';
+import { resolveAppEnv } from '@/lib/env/live-supabase-guard';
+import {
+  isMockCheckoutSessionId,
+  mockCheckoutSessionDetails,
+} from '@/lib/billing/mock-session-details';
 
 export const dynamic = 'force-dynamic';
 
-function mockSessionDetails(sessionId: string) {
-  const isTrialMock =
-    sessionId === 'cs_test_mock_trial' || sessionId.includes('_trial_');
-  const trialEndUnix = Math.floor(Date.now() / 1000) + 14 * 24 * 60 * 60;
+async function loadProfileTenantId(userId: string): Promise<string | null> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return null;
 
-  if (isTrialMock) {
-    return {
-      success: true,
-      amount_paid: 0,
-      currency: 'GBP',
-      order_id: `test_order_${sessionId}`,
-      payment_status: 'paid',
-      status: 'complete',
-      subscription_status: 'trialing',
-      trial_end_unix: trialEndUnix,
-      is_trial_checkout: true,
-      recurring_amount: 9.99,
-    };
-  }
-
-  return {
-    success: true,
-    amount_paid: 9.99,
-    currency: 'GBP',
-    order_id: `test_order_${sessionId}`,
-    payment_status: 'paid',
-    status: 'complete',
-    subscription_status: 'active',
-    is_trial_checkout: false,
-    recurring_amount: 9.99,
-  };
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await admin
+    .from('profiles')
+    .select('tenant_id')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error || !data?.tenant_id) return null;
+  return String(data.tenant_id);
 }
 
 export async function GET(req: Request) {
   try {
+    const auth = await requireUser(req);
+    if (!auth.ok) {
+      return auth.response;
+    }
+
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get('session_id') || searchParams.get('sessionId');
 
@@ -45,9 +41,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Missing session_id' }, { status: 400 });
     }
 
+    if (isMockCheckoutSessionId(sessionId)) {
+      if (resolveAppEnv(process.env) === 'production') {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      }
+      return NextResponse.json(mockCheckoutSessionDetails(sessionId));
+    }
+
     const apiKey = process.env.STRIPE_SECRET_KEY;
-    if (!apiKey || sessionId.startsWith('cs_test_mock')) {
-      return NextResponse.json(mockSessionDetails(sessionId));
+    if (!apiKey) {
+      return NextResponse.json({ error: 'Billing is not configured' }, { status: 503 });
     }
 
     const stripe = new Stripe(apiKey, {
@@ -57,6 +60,12 @@ export async function GET(req: Request) {
     const session = await stripe.checkout.sessions.retrieve(sessionId, {
       expand: ['subscription'],
     });
+
+    const sessionTenantId = (session.metadata?.tenant_id || '').trim();
+    const userTenantId = await loadProfileTenantId(auth.userId);
+    if (!userTenantId || !sessionTenantId || sessionTenantId !== userTenantId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     const amountPaid =
       typeof session.amount_total === 'number' ? session.amount_total / 100 : 0;

@@ -52,7 +52,6 @@ const PUBLIC_EXACT = new Set([
   'GET /api/track',
   'GET /api/billing/prices',
   'GET /api/billing/addons',
-  'GET /api/billing/session-details',
   // Signed-out GET redirects to /login (see security-hardening-checkout). POST stays authenticated.
   'GET /api/billing/checkout',
   'POST /api/v3/CreateBooking',
