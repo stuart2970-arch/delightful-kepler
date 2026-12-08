@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import LegalModal from '@/components/LegalModal';
 import { trackSignUp } from '@/lib/analytics';
@@ -35,7 +35,7 @@ import {
 import { useEmbeddedLayout } from '@/lib/embed/use-embedded-layout';
 import { requestIframeResize } from '@/lib/embed/iframe-resize';
 
-export default function LoginPage() {
+function LoginPageContent() {
   const searchParams = useSearchParams();
   const framedEmbed = useEmbeddedLayout();
   const embeddedLayout =
@@ -945,5 +945,42 @@ export default function LoginPage() {
         url={legalModal.url}
       />
     </main>
+  );
+}
+
+function LoginPageFallback() {
+  return (
+    <main
+      data-testid="login-page-root"
+      className="min-h-screen flex items-center justify-center bg-[#FAF9FC] p-4 font-sans relative overflow-hidden"
+      aria-busy="true"
+    >
+      <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-[#7E5FBB]/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-[#260475]/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="w-full max-w-md bg-white border border-[#EBE7F2] rounded-3xl p-8 md:p-10 shadow-[0_12px_40px_rgba(74,31,82,0.08)] relative z-10 flex flex-col items-center justify-center min-h-[280px]">
+        <svg
+          className="animate-spin h-8 w-8 text-[#7E5FBB]"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path
+            className="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+          />
+        </svg>
+      </div>
+    </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginPageFallback />}>
+      <LoginPageContent />
+    </Suspense>
   );
 }
