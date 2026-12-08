@@ -33,6 +33,7 @@ import {
   mapStripeFoundationSubscriptionToTenant,
   resolveFoundationCheckoutTenantStatus,
 } from '@/lib/billing/foundation-checkout-session';
+import { maybeSendServerFirstChargeConversion } from '@/lib/billing/tracking/server-first-charge';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {
@@ -1381,6 +1382,20 @@ async function processStripeBillingEventBody(
       }
 
       await grantPlanVoiceMinutesForRenewal(supabaseAdmin, tenantId, dataObject, allocateRollingCredits);
+
+      try {
+        await maybeSendServerFirstChargeConversion({
+          tenantId,
+          invoiceId,
+          amountPaidPence: Number(dataObject.amount_paid ?? dataObject.total ?? 0),
+          currency: String(dataObject.currency || 'gbp').toUpperCase(),
+          billingReason: String(dataObject.billing_reason || ''),
+        });
+      } catch (conversionError: unknown) {
+        console.warn('[analytics] server first-charge conversion failed', {
+          message: conversionError instanceof Error ? conversionError.message : 'failed',
+        });
+      }
 
       if (settlement.action === 'restart' || settlement.action === 'recover') {
         await runFailedPaymentFlow('settlement failed', () => settleFailedPaymentOnInvoicePaid(supabaseAdmin, {

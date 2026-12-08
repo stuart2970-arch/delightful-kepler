@@ -10,6 +10,9 @@ declare global {
   }
 }
 
+import { getFoundationPredictedLtv } from '@/lib/billing/tracking/foundation-ltv';
+import { resolveAnalyticsParentPostMessageTarget } from '@/lib/billing/tracking/parent-post-message';
+
 export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 export const FB_PIXEL_ID = process.env.NEXT_PUBLIC_FB_PIXEL_ID;
@@ -127,17 +130,17 @@ export const ensureFbqLoaded = () => {
 };
 
 /**
- * Helper to dispatch analytics conversion messages to the parent frame (https://styleflo.ai)
- * dispatched whatever the app's consent state, as the parent site checks consent before sending to Meta.
+ * Dispatches analytics conversion messages to the parent frame (styleflo.ai).
+ * Parent applies CookieYes consent before forwarding to Meta.
  */
 export const postEventToParent = (payload: Record<string, any>) => {
   if (typeof window === 'undefined') return;
   try {
-    const isFrame = (window.self !== window.top);
+    const isFrame = window.self !== window.top;
     if (isFrame && window.parent) {
-      // Post to parent container. We support both production https://styleflo.ai and local testing
-      window.parent.postMessage(payload, '*');
-      console.log('[Analytics] Dispatched postMessage to parent window:', payload);
+      const targetOrigin = resolveAnalyticsParentPostMessageTarget();
+      window.parent.postMessage(payload, targetOrigin);
+      console.log('[Analytics] Dispatched postMessage to parent window:', payload, { targetOrigin });
     }
   } catch (e) {
     console.error('[Analytics] Failed to send postMessage to parent:', e);
@@ -151,19 +154,19 @@ export const postEventToParent = (payload: Record<string, any>) => {
 export const trackCompleteRegistrationMeta = (userId?: string) => {
   if (typeof window === 'undefined') return;
 
+  const predictedLtv = getFoundationPredictedLtv();
+  const eventId = userId || '';
   const eventPayload = {
     type: 'STYLEFLO_REGISTRATION',
     event: 'CompleteRegistration',
-    value: 9.99,
+    value: predictedLtv,
     currency: 'GBP',
-    eventID: 'reg_' + (userId || ''),
+    eventID: eventId,
   };
 
-  // 1. If running inside iframe, always notify parent frame (styleflo.ai checks consent)
   postEventToParent(eventPayload);
 
-  // 2. If opened directly at top-level (app.styleflo.ai), check local CookieYes advertising consent
-  const isTopWindow = (window.self === window.top);
+  const isTopWindow = window.self === window.top;
   if (isTopWindow) {
     if (!hasAdvertisingConsent()) {
       console.log('[Analytics] Direct CompleteRegistration Meta event skipped (no CookieYes ad_storage consent)');
@@ -173,37 +176,52 @@ export const trackCompleteRegistrationMeta = (userId?: string) => {
     ensureFbqLoaded();
     if (window.fbq) {
       window.fbq('init', '1072502378701795');
-      window.fbq('track', 'CompleteRegistration', {
-        value: 9.99,
-        currency: 'GBP',
-      }, {
-        eventID: 'reg_' + (userId || ''),
-      });
-      console.log(`[Analytics] Direct CompleteRegistration Meta event fired (eventID: reg_${userId || ''})`);
+      window.fbq(
+        'track',
+        'CompleteRegistration',
+        {
+          value: predictedLtv,
+          currency: 'GBP',
+        },
+        {
+          eventID: eventId,
+        },
+      );
+      console.log(`[Analytics] Direct CompleteRegistration Meta event fired (eventID: ${eventId})`);
     }
   }
 };
 
 /**
- * Track Meta Pixel Purchase event on payment-confirmed page.
- * Inside iframe (styleflo.ai/app/), sends postMessage to parent frame regardless of consent state.
- */
-/**
  * Track Meta Pixel StartTrial on payment-confirmed when checkout begins a free trial.
- * Inside iframe (styleflo.ai/app/), sends postMessage to parent frame regardless of consent state.
+ * event_id is the Stripe checkout session or subscription id (no prefix).
  */
 export const trackStartTrialMeta = (orderOrSubscriptionId: string) => {
   if (typeof window === 'undefined') return;
+  if (!orderOrSubscriptionId) return;
+
+  const predictedLtv = getFoundationPredictedLtv();
+  const eventId = orderOrSubscriptionId;
 
   const eventPayload = {
     type: 'STYLEFLO_START_TRIAL',
     event: 'StartTrial',
     value: 0,
     currency: 'GBP',
-    eventID: 'trial_' + orderOrSubscriptionId,
+    predicted_ltv: predictedLtv,
+    eventID: eventId,
   };
 
   postEventToParent(eventPayload);
+
+  if (hasAdvertisingConsent()) {
+    pushToDataLayer('trial_start', {
+      value: 0,
+      currency: 'GBP',
+      predicted_ltv: predictedLtv,
+      transaction_id: eventId,
+    });
+  }
 
   const isTopWindow = window.self === window.top;
   if (isTopWindow) {
@@ -221,32 +239,45 @@ export const trackStartTrialMeta = (orderOrSubscriptionId: string) => {
         {
           value: 0,
           currency: 'GBP',
+          predicted_ltv: predictedLtv,
         },
         {
-          eventID: 'trial_' + orderOrSubscriptionId,
+          eventID: eventId,
         },
       );
-      console.log(`[Analytics] Direct StartTrial Meta event fired (eventID: trial_${orderOrSubscriptionId})`);
+      console.log(`[Analytics] Direct StartTrial Meta event fired (eventID: ${eventId})`);
     }
   }
 };
 
 export const trackPurchaseMeta = (amountPaid: number, orderOrSubscriptionId: string) => {
   if (typeof window === 'undefined') return;
+  const amount = Number(amountPaid);
+  if (!Number.isFinite(amount) || amount <= 0 || !orderOrSubscriptionId) {
+    return;
+  }
+
+  const eventId = orderOrSubscriptionId;
 
   const eventPayload = {
     type: 'STYLEFLO_PURCHASE',
     event: 'Purchase',
-    value: Number(amountPaid) || 9.99,
+    value: amount,
     currency: 'GBP',
-    eventID: 'pur_' + orderOrSubscriptionId,
+    eventID: eventId,
   };
 
-  // 1. If running inside iframe, always notify parent frame (styleflo.ai checks consent)
   postEventToParent(eventPayload);
 
-  // 2. If opened directly at top-level (app.styleflo.ai), check local CookieYes advertising consent
-  const isTopWindow = (window.self === window.top);
+  if (hasAdvertisingConsent()) {
+    pushToDataLayer('purchase', {
+      value: amount,
+      currency: 'GBP',
+      transaction_id: eventId,
+    });
+  }
+
+  const isTopWindow = window.self === window.top;
   if (isTopWindow) {
     if (!hasAdvertisingConsent()) {
       console.log('[Analytics] Direct Purchase Meta event skipped (no CookieYes ad_storage consent)');
@@ -256,13 +287,18 @@ export const trackPurchaseMeta = (amountPaid: number, orderOrSubscriptionId: str
     ensureFbqLoaded();
     if (window.fbq) {
       window.fbq('init', '1072502378701795');
-      window.fbq('track', 'Purchase', {
-        value: Number(amountPaid) || 9.99,
-        currency: 'GBP',
-      }, {
-        eventID: 'pur_' + orderOrSubscriptionId,
-      });
-      console.log(`[Analytics] Direct Purchase Meta event fired (value: ${amountPaid}, eventID: pur_${orderOrSubscriptionId})`);
+      window.fbq(
+        'track',
+        'Purchase',
+        {
+          value: amount,
+          currency: 'GBP',
+        },
+        {
+          eventID: eventId,
+        },
+      );
+      console.log(`[Analytics] Direct Purchase Meta event fired (value: ${amount}, eventID: ${eventId})`);
     }
   }
 };
@@ -273,9 +309,8 @@ export const trackPurchaseMeta = (amountPaid: number, orderOrSubscriptionId: str
 export const trackSignUp = (method: string = 'email', plan: string = 'foundation', userId?: string) => {
   if (typeof window === 'undefined') return;
 
-  const value = plan === 'premium' ? 79 : (plan === 'basic' || plan === 'foundation' || plan === 'base_tier') ? 9.99 : 29;
+  const value = getFoundationPredictedLtv();
 
-  // GTM Event
   pushToDataLayer('sign_up', {
     method,
     plan,
@@ -283,7 +318,6 @@ export const trackSignUp = (method: string = 'email', plan: string = 'foundation
     currency: 'GBP',
   });
 
-  // Google Analytics (GA4)
   if (window.gtag) {
     window.gtag('event', 'sign_up', {
       method,
@@ -295,11 +329,9 @@ export const trackSignUp = (method: string = 'email', plan: string = 'foundation
     });
   }
 
-  // Meta (Facebook) Pixel with CookieYes consent check
   trackCompleteRegistrationMeta(userId);
 
-  // TikTok Pixel
-  if (window.ttq) {
+  if (hasAdvertisingConsent() && window.ttq) {
     window.ttq.track('CompleteRegistration', {
       content_name: plan,
       value,
@@ -354,9 +386,11 @@ export const trackLeadIntent = (action: string, label?: string) => {
     });
   }
 
-  if (window.ttq) {
+  if (hasAdvertisingConsent() && window.ttq) {
     window.ttq.track('SubmitForm', {
       content_name: label || action,
     });
   }
 };
+
+export { getFoundationPredictedLtv, resolveAnalyticsParentPostMessageTarget };

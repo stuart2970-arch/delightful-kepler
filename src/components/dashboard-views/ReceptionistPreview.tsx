@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useDashboardStore } from '@/lib/store';
-import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
+import { formatAssistantMessageHtml } from '@/lib/chat/format-assistant-message-html';
 
 interface PreviewTurn {
   role: 'user' | 'assistant';
@@ -80,7 +80,7 @@ export default function ReceptionistPreview() {
       }
 
       const raw = await response.text();
-      const reply = stripCustomerFacingTags(raw, { trim: true }).replace(/\s+\n/g, '\n').trim();
+      const reply = raw.replace(/\s+\n/g, '\n').trim();
       setTurns([...history, { role: 'assistant', text: reply || 'No reply.' }]);
     } catch (err) {
       console.error(err);
@@ -138,15 +138,22 @@ export default function ReceptionistPreview() {
               </p>
             )}
             {turns.map((turn, index) => (
-              <p
+              <div
                 key={`${turn.role}-${index}`}
-                className={`text-sm whitespace-pre-wrap ${turn.role === 'user' ? 'text-[#260475] font-semibold' : 'text-[#212326]'}`}
+                className={`text-sm ${turn.role === 'user' ? 'text-[#260475] font-semibold whitespace-pre-wrap' : 'text-[#212326]'}`}
               >
                 <span className="block text-[10px] uppercase tracking-wide text-[#434549] mb-0.5">
                   {turn.role === 'user' ? 'You' : 'Preview'}
                 </span>
-                {turn.text}
-              </p>
+                {turn.role === 'assistant' ? (
+                  <div
+                    data-testid="receptionist-preview-assistant-html"
+                    dangerouslySetInnerHTML={{ __html: formatAssistantMessageHtml(turn.text) }}
+                  />
+                ) : (
+                  turn.text
+                )}
+              </div>
             ))}
             {sending && <p className="text-xs text-[#434549]">Receptionist is replying…</p>}
           </div>

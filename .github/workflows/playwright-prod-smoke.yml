@@ -1,0 +1,55 @@
+# STYL-372: manual read-only production smoke after a rollout. Not scheduled.
+
+name: Playwright prod smoke (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prod-smoke:
+    name: Production smoke (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production-smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run prod smoke suite
+        run: npm run test:e2e:prod-smoke
+        env:
+          CI: true
+          PROD_SMOKE_APP_URL: https://app.styleflo.ai
+          PROD_SMOKE_SITE_URL: https://styleflo.ai
+          PROD_SMOKE_SUPABASE_URL: ${{ secrets.PROD_SMOKE_SUPABASE_URL }}
+          PROD_SMOKE_SUPABASE_ANON_KEY: ${{ secrets.PROD_SMOKE_SUPABASE_ANON_KEY }}
+          PROD_SMOKE_EMAIL: ${{ secrets.PROD_SMOKE_EMAIL }}
+          PROD_SMOKE_PASSWORD: ${{ secrets.PROD_SMOKE_PASSWORD }}
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-prod-smoke-report
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-prod-smoke-traces
+          path: test-results/
+          retention-days: 7

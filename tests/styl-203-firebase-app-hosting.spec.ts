@@ -100,8 +100,8 @@ test.describe('STYL-203: Firebase App Hosting staging guards', () => {
     expect(baseText).toMatch(
       /variable:\s*NEXT_PUBLIC_SUPABASE_ANON_KEY[\s\S]*?secret:\s*NEXT_PUBLIC_SUPABASE_ANON_KEY/,
     );
-    // Production Cloud Run must not be implied — comment documents staging-only.
-    expect(baseText).toMatch(/staging only|Cloud Run.*does NOT read/i);
+    // STYL-283: header documents that production App Hosting reads this file (STYL-203).
+    expect(baseText).toMatch(/Production Firebase App Hosting reads this file/i);
 
     // Regression: App Hosting rejects empty env values (build 4c860af7).
     // Ignore comments; assert no real env entry uses an empty string.

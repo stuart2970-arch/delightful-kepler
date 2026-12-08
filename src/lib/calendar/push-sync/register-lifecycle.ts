@@ -15,6 +15,7 @@ import {
   listExpiredCalendarPushSubscriptions,
   type CalendarPushSubscriptionRow,
 } from '@/lib/calendar/push-sync/subscription-store'
+import { revokeGoogleOAuthToken, revokeMicrosoftOAuthTokens } from '@/lib/integrations/oauth-revoke'
 
 export type CalendarPushRegisterDeps = {
   registerGoogle?: typeof registerGoogleCalendarWatch
@@ -202,6 +203,19 @@ export async function disconnectGoogleCalendarIntegration(
   deps?: CalendarPushRegisterDeps,
 ): Promise<void> {
   await teardownAllGoogleCalendarPushForTenant(admin, tenantId, deps)
+
+  const { data: integration } = await admin
+    .from('tenant_integrations')
+    .select('refresh_token, access_token')
+    .eq('tenant_id', tenantId)
+    .eq('provider', 'google_calendar')
+    .maybeSingle()
+
+  const token = integration?.refresh_token || integration?.access_token
+  if (token) {
+    await revokeGoogleOAuthToken(String(token))
+  }
+
   const { error } = await admin
     .from('tenant_integrations')
     .delete()
@@ -218,6 +232,23 @@ export async function disconnectMicrosoftCalendarIntegration(
   deps?: CalendarPushRegisterDeps,
 ): Promise<void> {
   await teardownMicrosoftCalendarPushForTenant(admin, tenantId, deps)
+
+  const [{ data: integration }, { data: tenant }] = await Promise.all([
+    admin
+      .from('tenant_integrations')
+      .select('refresh_token, access_token')
+      .eq('tenant_id', tenantId)
+      .eq('provider', 'microsoft_calendar')
+      .maybeSingle(),
+    admin.from('tenants').select('microsoft_refresh_token').eq('id', tenantId).maybeSingle(),
+  ])
+
+  await revokeMicrosoftOAuthTokens({
+    tenantId,
+    refreshToken: integration?.refresh_token || tenant?.microsoft_refresh_token,
+    accessToken: integration?.access_token,
+  })
+
   const [{ error: integrationError }, { error: tenantError }] = await Promise.all([
     admin
       .from('tenant_integrations')

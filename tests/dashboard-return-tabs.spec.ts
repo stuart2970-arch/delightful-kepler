@@ -10,7 +10,7 @@ const admin = createClient(
 );
 
 const DASHBOARD_TABS = [
-  { tab: 'billing', heading: /Current plan =|Billing Receipts & Invoices/ },
+  { tab: 'billing', heading: /Current plan:|Billing Receipts & Invoices/ },
   { tab: 'scheduling', heading: /Services & Treatment Catalog/ },
   { tab: 'crawler', heading: /Add Knowledge to Chatbot/ },
   { tab: 'telephony', heading: /Phone Calls & AI Receptionist|Phone Channel Required/ },
