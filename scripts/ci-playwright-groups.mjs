@@ -168,6 +168,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-265-batch4-notices\.spec\.ts$/,
       /tests\/styl-263-.*\.spec\.ts$/,
       /tests\/styl-264-.*\.spec\.ts$/,
+      /tests\/styl-335-349-calendar-oauth-audit\.spec\.ts$/,
     ],
   },
   {
