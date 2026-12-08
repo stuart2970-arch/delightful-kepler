@@ -15,9 +15,14 @@ async function openDrawerAndReachLogOut(page: Page) {
   await expect(drawer).toBeVisible()
 
   const signOut = page.getByTestId('dashboard-sign-out')
-  await signOut.scrollIntoViewIfNeeded()
   await expect(signOut).toBeVisible()
   await expect(signOut.getByText('Log out')).toBeVisible()
+
+  const box = await signOut.boundingBox()
+  expect(box).not.toBeNull()
+  if (box) {
+      expect(box.y + box.height).toBeLessThanOrEqual(844 + 2)
+  }
 
   const mainScroll = page.locator('main .styleflo-scrollbar').first()
   const mainScrollTopBefore = await mainScroll.evaluate((el) => el.scrollTop)
@@ -39,7 +44,7 @@ test.describe('Mobile dashboard drawer scrolling', () => {
     if (session) await session.cleanup()
   })
 
-  test.use({ viewport: { width: 360, height: 640 } })
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   test('standalone dashboard: drawer scrolls and Log out is reachable without moving the main panel', async ({ page }) => {
     await signInToDashboard(page, session.user.email)
@@ -62,11 +67,15 @@ test.describe('Mobile dashboard drawer scrolling', () => {
       )
       .toBeGreaterThan(0)
 
-    await frame.getByTestId('dashboard-mobile-menu-toggle').click()
+    await frame.getByTestId('dashboard-mobile-menu-toggle').tap()
     const signOut = frame.getByTestId('dashboard-sign-out')
-    await signOut.scrollIntoViewIfNeeded()
     await expect(signOut.getByText('Log out')).toBeVisible()
-    await signOut.evaluate((element: HTMLElement) => element.click())
+    const box = await signOut.boundingBox()
+    expect(box).not.toBeNull()
+    if (box) {
+      expect(box.y + box.height).toBeLessThanOrEqual(844 + 2)
+    }
+    await signOut.tap()
     await expect
       .poll(
         async () => {

@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  isAllowedEmbedParentOriginForResize,
+  persistEmbedParentOrigin,
+} from '@/lib/embed/embed-parent-origin';
 import { getPublicAppOrigin, publicAppPath } from './public-app-url';
 import { resolveEmbedParentOrigins, embedParentAppEntryUrl } from './embed-parent';
 import { resolveSafeSfPathRedirect } from './sf-path';
@@ -76,7 +80,8 @@ export function isEmbeddedInStyleflo(): boolean {
 
 export function isAllowedEmbedParentOrigin(origin: string): boolean {
   if (!origin) return false;
-  return pinnedParentOrigins().has(origin);
+  if (pinnedParentOrigins().has(origin)) return true;
+  return isAllowedEmbedParentOriginForResize(origin);
 }
 
 export function installEmbedHelloListener(): () => void {
@@ -85,6 +90,7 @@ export function installEmbedHelloListener(): () => void {
     if (!event.data || event.data.type !== STYLEFLO_EMBED_HELLO) return;
     if (!isAllowedEmbedParentOrigin(event.origin)) return;
     persistEmbedMode();
+    persistEmbedParentOrigin(event.origin);
     try {
       event.source?.postMessage({ type: STYLEFLO_EMBED_ACK }, { targetOrigin: event.origin });
     } catch {
