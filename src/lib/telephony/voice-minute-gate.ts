@@ -74,6 +74,58 @@ export function catalogLimitFromRow(
  * When a purchased pack is in the ledger but plan-included minutes were never
  * granted on checkout, add the catalogue allowance to the pack total (read-only).
  */
+export type VoiceGateBalanceInput = {
+  rolloverAllocated: number;
+  rolloverConsumed: number;
+  planMinutes: number | null;
+  currentPeriodConsumed: number;
+  catalogLimit: CatalogLimit;
+  planVoiceAllocatedInLedger: number;
+  /** Pack purchases (one_off / invoice_addon grants), not plan_voice rows. */
+  purchasedPackAllocationInLedger: number;
+};
+
+/**
+ * Rolling balance plus plan/pack ledger split — same numbers the inbound gate uses.
+ */
+export function buildVoiceGateBalance(input: VoiceGateBalanceInput): VoiceMinuteBalance {
+  const comparable = resolveVoiceAllowance({
+    rolloverAllocated: input.rolloverAllocated,
+    rolloverConsumed: input.rolloverConsumed,
+    planMinutes: input.planMinutes,
+    currentPeriodConsumed: input.currentPeriodConsumed,
+  });
+  return buildVoiceMinuteGateBalance({
+    rolloverAllocated: input.rolloverAllocated,
+    consumed: comparable.consumed,
+    catalogLimit: input.catalogLimit,
+    planVoiceAllocatedInLedger: input.planVoiceAllocatedInLedger,
+    purchasedPackAllocationInLedger: input.purchasedPackAllocationInLedger,
+  });
+}
+
+/** Minutes compared against consumption in decideVoiceMinuteGate and dashboard alerts. */
+export function voiceGateAllowanceMinutes(
+  balance: VoiceMinuteBalance,
+  catalogLimit: CatalogLimit,
+): number | null {
+  if (catalogLimit === undefined || catalogLimit === 'unlimited') return null;
+  const allocated = Number(balance.allocated || 0);
+  if (catalogLimit === null && allocated <= 0) return 0;
+  return allocated <= 0 ? Number(catalogLimit) : allocated;
+}
+
+export function resolveVoiceGateAllowance(input: VoiceGateBalanceInput): {
+  balance: VoiceMinuteBalance;
+  allowanceMinutes: number | null;
+} {
+  const balance = buildVoiceGateBalance(input);
+  return {
+    balance,
+    allowanceMinutes: voiceGateAllowanceMinutes(balance, input.catalogLimit),
+  };
+}
+
 export function buildVoiceMinuteGateBalance(input: {
   rolloverAllocated: number;
   consumed: number;
@@ -127,11 +179,11 @@ export function decideVoiceMinuteGate(input: {
     };
   }
 
-  const allocated = Number(input.balance.allocated || 0);
   const consumed = Number(input.balance.consumed || 0);
   const catalog = input.catalogLimit;
+  const allowance = voiceGateAllowanceMinutes(input.balance, catalog);
 
-  if (catalog === null && allocated <= 0) {
+  if (allowance === 0 && catalog === null && Number(input.balance.allocated || 0) <= 0) {
     return {
       allowed: false,
       blockedForAllowance: true,
@@ -141,8 +193,16 @@ export function decideVoiceMinuteGate(input: {
     };
   }
 
-  const usedPlanDefault = allocated <= 0;
-  const allowance = usedPlanDefault ? Number(catalog) : allocated;
+  if (allowance === null) {
+    return {
+      allowed: true,
+      blockedForAllowance: false,
+      allowanceMinutes: null,
+      consumedMinutes: consumed,
+      reason: 'under_allowance',
+    };
+  }
+
   const atAllowance = consumed >= allowance;
 
   if (atAllowance) {
@@ -155,6 +215,7 @@ export function decideVoiceMinuteGate(input: {
     };
   }
 
+  const usedPlanDefault = Number(input.balance.allocated || 0) <= 0;
   return {
     allowed: true,
     blockedForAllowance: false,
