@@ -129,6 +129,7 @@ test.describe('Checkout GET session binding, price allow-list, and security head
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['permissions-policy']).toContain('microphone=(self)');
     expect(headers['permissions-policy']).toContain('camera=()');
+    expect(headers['x-powered-by']).toBeUndefined();
     expect(headers['x-frame-options']).toBeFalsy();
     expect(headers['content-security-policy']).toContain('frame-ancestors');
     expect(headers['strict-transport-security']).toBeFalsy();

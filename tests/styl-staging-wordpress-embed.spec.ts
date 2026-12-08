@@ -7,11 +7,15 @@ import { isAllowedEmbedParentReturnUrl } from '../src/lib/env/public-app-url';
 const STAGING_WP = 'https://styleflo-final.staging.tempurl.host';
 
 test.describe('Staging WordPress parent embed allowlist', () => {
-  test('next.config staging CSP includes tempurl host when APP_ENV is staging', () => {
-    // next.config reads process.env at load time; assert source shape.
+  test('staging CSP builders include tempurl host when APP_ENV is staging', () => {
+    const headersModule = readFileSync(
+      join(process.cwd(), 'src/lib/security/security-headers.ts'),
+      'utf8',
+    );
     const config = readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8');
-    expect(config).toContain(STAGING_WP);
+    expect(headersModule).toContain(STAGING_WP);
     expect(config).toContain('isStaging');
+    expect(config).toContain('security-headers');
   });
 
   test('embed helpers allow staging WordPress /app/ return URL', () => {

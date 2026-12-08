@@ -18,8 +18,12 @@ type ProviderData = {
   orgName?: string;
   orgId?: string;
   creditBalance?: number | null;
+  creditBalanceUnavailable?: boolean;
   currency?: string;
   concurrencyLimit?: number;
+  concurrencyAssumed?: boolean;
+  monthToDateSpendUsd?: number;
+  vapiBillingDashboardUrl?: string;
   accountType?: string;
   balance?: number | null;
   estimatedSmsRemaining?: number;
@@ -135,11 +139,19 @@ export default function ConnectedAccountsView() {
         </span>
       );
     }
-    if (provider.configured) {
+    if (provider.configured && !provider.creditBalanceUnavailable) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
           <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
           Active & Connected
+        </span>
+      );
+    }
+    if (provider.configured && provider.creditBalanceUnavailable) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30">
+          <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+          Balance unknown — verify dashboard
         </span>
       );
     }
@@ -416,7 +428,8 @@ export default function ConnectedAccountsView() {
           {/* 2. VAPI CARD */}
           {(() => {
             const p = data.providers.vapi;
-            const isHighAlert = p.isLow || p.status === 'error';
+            const isHighAlert = p.isLow || p.status === 'error' || p.creditBalanceUnavailable;
+            const billingUrl = p.vapiBillingDashboardUrl || 'https://dashboard.vapi.ai';
             return (
               <div className={`bg-gray-900 border rounded-2xl p-6 shadow-xl relative overflow-hidden transition-all duration-300 ${
                 isHighAlert ? 'border-red-600/80 ring-2 ring-red-500/20' : 'border-gray-800 hover:border-gray-700'
@@ -443,26 +456,47 @@ export default function ConnectedAccountsView() {
                     <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Account Credit Balance</span>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className={`text-3xl font-extrabold ${isHighAlert ? 'text-red-400' : 'text-white'}`}>
-                        {p.creditBalance !== null && p.creditBalance !== undefined 
-                          ? `$${p.creditBalance.toFixed(2)}` 
-                          : p.configured ? 'Pay-As-You-Go' : '$0.00'}
+                        {p.creditBalance !== null && p.creditBalance !== undefined
+                          ? `$${p.creditBalance.toFixed(2)}`
+                          : p.creditBalanceUnavailable || p.configured
+                            ? 'Balance not available'
+                            : '$0.00'}
                       </span>
                       {p.creditBalance !== null && p.currency && <span className="text-sm text-gray-400 uppercase">{p.currency}</span>}
                     </div>
+                    {p.creditBalanceUnavailable && (
+                      <p className="text-xs text-amber-200/90 mt-1">
+                        Check dashboard:{' '}
+                        <a
+                          href={billingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline text-amber-100 hover:text-white"
+                        >
+                          Vapi Settings → Billing
+                        </a>
+                      </p>
+                    )}
                   </div>
 
                   {/* Secondary Metrics */}
                   <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
                     <div className="bg-gray-950/60 p-2.5 rounded-xl border border-gray-800">
+                      <span className="text-gray-400">Month-to-date spend (ingest):</span>
+                      <p className="font-bold text-gray-100 text-sm mt-0.5">
+                        ${Number(p.monthToDateSpendUsd ?? 0).toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="bg-gray-950/60 p-2.5 rounded-xl border border-gray-800">
                       <span className="text-gray-400">Est. Voice Time Remaining:</span>
                       <p className="font-bold text-emerald-400 text-sm mt-0.5">
                         {p.estimatedVoiceMinutesRemaining !== null && p.estimatedVoiceMinutesRemaining !== undefined
                           ? `~${p.estimatedVoiceMinutesRemaining.toLocaleString()} mins`
-                          : 'Active (Pay-As-You-Go)'}
+                          : 'Unknown (balance unavailable)'}
                       </p>
                     </div>
-                    <div className="bg-gray-950/60 p-2.5 rounded-xl border border-gray-800">
-                      <span className="text-gray-400">Concurrency Limit:</span>
+                    <div className="bg-gray-950/60 p-2.5 rounded-xl border border-gray-800 col-span-2">
+                      <span className="text-gray-400">Concurrency Limit{p.concurrencyAssumed ? ' (assumed)' : ''}:</span>
                       <p className="font-bold text-gray-100 text-sm mt-0.5">
                         {p.concurrencyLimit || 10} concurrent calls
                       </p>

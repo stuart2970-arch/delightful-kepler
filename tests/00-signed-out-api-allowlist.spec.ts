@@ -15,7 +15,8 @@ import { test, expect } from '@playwright/test';
  * Public widget, chat, and voice:
  *   /api/chat/public-init, /api/chat/stream, /api/chatbots, /api/chatbots/[id] GET,
  *   /api/voice/** 
- * Health is not a separate route today.
+ * Liveness:
+ *   GET /api/health (STYL-343, no auth, no secrets)
  * Other signed-out product surfaces (auth, public booking, register prices,
  * compliance, referral tracking, OAuth redirects, public business pages):
  *   listed individually below.
@@ -56,6 +57,7 @@ const PUBLIC_EXACT = new Set([
   'POST /api/v3/CreateBooking',
   'POST /api/moderation/check-name',
   'GET /api/config/public',
+  'GET /api/health',
   'GET /api/rwg/feeds/availability',
   'GET /api/rwg/feeds/services',
   'GET /api/rwg/feeds/merchants',
