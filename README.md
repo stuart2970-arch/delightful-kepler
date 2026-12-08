@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G2 embed height + login UX — STYL-440 / STYL-221 / STYL-223 — 8 Dec 2026)
+* **User / Stuart**: In the styleflo.ai/app iframe, mobile iframe height stayed tall after opening the menu and logging out (`min-h-screen` / `100dvh` vs auto-resize); password sign-in briefly showed the form again before `/dashboard`; sign-up success hid the sign-in form until “Sign In Now”.
+* **Agent**: `IframeResizer` intrinsic measure via `#styleflo-embed-measure-root`, allow-listed `postMessage`, route/logout/drawer resize pings; login embed `min-h-0` + redirecting state; dashboard drawer `h-full` when embedded; register success keeps sign-in form visible; `playwright-embed-host.html` WP-style resize handler; `tests/styl-440-embed-height-login.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-440-embed-height-login.spec.ts` (3 passed).
+
 ### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
 * **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
 * **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
