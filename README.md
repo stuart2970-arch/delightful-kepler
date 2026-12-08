@@ -5055,6 +5055,12 @@ Highlighted adjustments in the modal:
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
 
+### Session (G11 Tests and CI — STYL-302, STYL-206, STYL-372 — 7 Dec 2026)
+* **User / Stuart**: Dev-ready G11 from triage: fixed-clock UK DST slot coverage, Playwright against deployed staging in CI, and manual read-only production smoke.
+* **Changes**: `tests/unit/availability.spec.ts` STYL-302 for 28 Mar and 31 Oct 2027 (and adjacent Sat/Mon). `playwright.config.ts` honours `PLAYWRIGHT_BASE_URL` (no local `webServer`; remote ignore list for localhost-only specs). `.github/workflows/playwright-staging-deploy.yml` runs Chromium suite on push to `staging` with HTML report and traces (7 days). `tests/styl-372-prod-smoke.spec.ts` + `playwright.prod-smoke.config.ts` + `playwright-prod-smoke.yml` (`workflow_dispatch`).
+* **Verify**: Local Supabase — STYL-302 Playwright unit test passed. Live read-only prod smoke (pages + 401 probes) passed. PR into `staging`.
+* **Follow-up (Stuart/admin)**: Add GitHub Environment `staging` secrets (`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) for the post-deploy workflow; optional `production-smoke` secrets for the dashboard login test; set **Playwright on staging deploy** as a required check when ready (branch protection — not changed in this PR).
+
 ### Session (popular business category register copy — 7 Dec 2026)
 * **User / Stuart**: On the business registration/sign-up form, replace “common category” wording with “popular business category” (British English). Do not change the Google Business Profile category list or logic. Branch from `staging`, PR into `staging` only; update tests.
 * **Changes**: `BusinessCategoryPicker` label, placeholder option, and search-unavailable fallback message. Playwright assertion on `/register` in `tests/styl-439-foundation-checkout-gate.spec.ts`.

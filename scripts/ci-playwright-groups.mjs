@@ -31,6 +31,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-293-evening-slot-booking\.spec\.ts$/,
       /tests\/styl-389-booking-manage\.spec\.ts$/,
       /tests\/styl-392-cancelled-slot-availability\.spec\.ts$/,
+      /tests\/styl-372-prod-smoke\.spec\.ts$/,
       /tests\/styl-404-calendar-push-sync\.spec\.ts$/,
       /tests\/scheduling-verification\.spec\.ts$/,
       /tests\/multi-colleague\.spec\.ts$/,

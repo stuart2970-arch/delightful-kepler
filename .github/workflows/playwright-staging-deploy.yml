@@ -1,0 +1,88 @@
+# STYL-206: run the Playwright suite against the deployed staging app (Chromium only).
+# Fires after merges to `staging` once Firebase App Hosting has rolled out.
+# GitHub Environment `staging` must hold staging Supabase keys (see docs/staging.md).
+# Making this job a required check is a branch-protection setting (Stuart/admin).
+
+name: Playwright on staging deploy
+
+on:
+  push:
+    branches:
+      - staging
+
+concurrency:
+  group: playwright-staging-deploy-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT_BASE_URL: https://staging.styleflo.ai
+  APP_URL: https://staging.styleflo.ai
+  NEXT_PUBLIC_APP_URL: https://staging.styleflo.ai
+  APP_ENV: staging
+  # Must match the deployed staging Supabase project (public URL; not the live ref).
+  NEXT_PUBLIC_SUPABASE_URL: https://lriugykhrfnnouexqqhm.supabase.co
+  SUPABASE_URL: https://lriugykhrfnnouexqqhm.supabase.co
+
+jobs:
+  playwright-staging:
+    name: Playwright (staging URL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for staging deploy
+        run: |
+          set -euo pipefail
+          URL="$PLAYWRIGHT_BASE_URL"
+          for attempt in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/login" || true)
+            if [ "$code" = "200" ]; then
+              echo "Staging login is up (attempt $attempt)."
+              exit 0
+            fi
+            echo "Waiting for $URL/login (HTTP $code), attempt $attempt/40..."
+            sleep 30
+          done
+          echo "::error::Staging app did not return 200 for /login within 20 minutes."
+          exit 1
+
+      - name: Run Playwright suite (staging)
+        run: npm run test:e2e
+        env:
+          CI: true
+          NODE_OPTIONS: --max-old-space-size=8192
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CI_MAILBOX_WAIT_MS: 60000
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-staging-html-report
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-staging-traces
+          path: test-results/
+          retention-days: 7
