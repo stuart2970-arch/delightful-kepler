@@ -146,6 +146,12 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G5 STYL-341 / STYL-352 / STYL-343 — 7 Dec 2026)
+* **User / Stuart**: Dev-batch G5 — tighten app security headers (`poweredByHeader: false`, production `frame-ancestors` without `*.hosted.app` / `*.web.app`), add `/.well-known/security.txt` and `GET /api/health`, keep `styleflo.ai/app` and staging embed parents working; Playwright regressions; PR into `staging` only.
+* **Agent**: `src/lib/security/security-headers.ts` shared CSP builders; `next.config.ts` uses them (turnstile bridge stays `frame-ancestors *`); routes `src/app/.well-known/security.txt/route.ts`, `src/app/api/health/route.ts`; `tests/styl-341-352-343-app-security.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-341-352-343-app-security.spec.ts` (4 passed).
+* **Follow-ups**: WordPress baseline headers + `security.txt` on `styleflo.ai` (Site Editor); Sentry/uptime/status page accounts (STYL-343 ops).
+
 ### Session (G9 WhatsApp STYL-258 / STYL-260 — 7 Dec 2026)
 * **User / Stuart**: Dev-batch triage group G9 — fix WhatsApp onboard marking `connected` when Meta `/subscribed_apps` or `/register` fails; reuse the stored registration PIN on retry; reword `booking_link` starter template so fixed text follows `{{3}}` (Meta INVALID_FORMAT); Playwright regressions; PR into `staging` only.
 * **Agent**: `src/lib/channels/whatsapp-onboard.ts` (`resolveWhatsAppRegistrationPin`, `canMarkWhatsAppConnected`); onboard POST returns 502 and saves `error`/`verifying` (not `connected`) on Meta step failure; `booking_link` ends with “See you soon!” in `whatsapp-starter-templates.ts`; `starterTemplateBodyHasEdgeVariable` guard; STYL-258/260 regressions in `tests/unit/styl-256-whatsapp-templates.spec.ts`.
