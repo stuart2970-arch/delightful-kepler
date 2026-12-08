@@ -62,7 +62,8 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
 
     const loginHeight = await page.evaluate(() => window.__iframeHeight as number)
     expect(loginHeight).toBeLessThan(1100)
-    expect(page.evaluate(() => window.__topNav.length)).resolves.toBe(0)
+    const topNavBreakouts = await page.evaluate(() => window.__topNav.length)
+    expect(topNavBreakouts).toBe(0)
   })
 
   test('password sign-in does not show the credentials form again before the dashboard loads', async ({ page }) => {
