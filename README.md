@@ -5055,6 +5055,11 @@ Highlighted adjustments in the modal:
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
 
+### Session (G4 STYL-214 / STYL-390 address columns and booking confirm — 7 Dec 2026)
+* **User / Stuart**: Cloud-agent batch G4 from triage: stop selecting dropped `tenants.business_address` / `postcode`; add widget/chat confirm-details step before booking creates an appointment.
+* **Changes**: Metadata route and FloBot auto-save use `trading_address_*` only; settings route stops destructuring legacy fields; demo seed script updated. `select_slot` returns `[QUICK_CONFIRM_BOOKING: …]`; new `confirm_booking` action performs the book (blocked in owner preview). Widget renders name, email, mobile and **Confirm booking**. Tests: `tests/styl-214-390-address-booking-confirm.spec.ts`; STYL-182/293 updated for `confirm_booking`.
+* **Verify**: `bash scripts/agent-supabase-up.sh`, `npm run build:widget`, Playwright G4 specs on local CLI (passed).
+
 ### Session (G7 small tech debt and copy — 7 Dec 2026)
 * **User / Stuart**: Dev-batch triage group G7 (STYL-283, 285, 297, 320, 321, 314, 286, 220, 387) in one PR into `staging`. British English, iframe-safe billing, Playwright regression per fix, no `--no-verify`.
 * **Changes**: App Hosting comment fixes; removed dead `BusinessOperatingHours.tsx`; superadmin tenant delete no longer nulls `profiles.tenant_id`; `BillingView` upgrade switches to in-app billing tab; `handleInboundPost` moved to `src/lib/telephony/inbound-flow.ts`; preview sessions excluded from message metrics; plan header `Current plan: Foundation, £9.99 a month`; shared `formatAssistantMessageHtml` for widget and receptionist preview; Vapi ingest insert-error covered in `tests/styl-g7-small-tech-debt.spec.ts`.
