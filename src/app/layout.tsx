@@ -108,7 +108,9 @@ export default function RootLayout({
         <IframeResizer />
         <EmbedBootstrap />
         <DashboardSessionExpiredPrompt />
-        {children}
+        <div id="styleflo-embed-measure-root" className="flex flex-col flex-1 min-h-0">
+          {children}
+        </div>
       </body>
     </html>
   );

@@ -129,3 +129,9 @@
   }
 }
 
+html.styleflo-embed-chrome,
+body.styleflo-embed-chrome {
+  min-height: 0 !important;
+  height: auto !important;
+}
+

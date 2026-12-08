@@ -1,45 +1,69 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import {
+  measureEmbedContentHeight,
+  postIframeResizeToParent,
+  requestIframeResize,
+  shouldRunIframeResizer,
+  STYLEFLO_IFRAME_RESIZE_REQUEST,
+} from '@/lib/embed/iframe-resize';
 
 export default function IframeResizer() {
+  const pathname = usePathname();
+
   useEffect(() => {
-    // Only run if we are inside an iframe
-    if (window.self !== window.top) {
-      let lastHeight = 0;
-      
-      const sendHeight = () => {
-        // Use offsetHeight instead of scrollHeight. 
-        // scrollHeight forces it to be at least the viewport height, causing infinite growth if there's any overflow.
-        // offsetHeight measures the actual content height.
-        const currentHeight = document.body.offsetHeight;
-        
-        // Only send if the height has changed by more than 5 pixels to prevent infinite loops and subpixel bouncing
-        if (Math.abs(currentHeight - lastHeight) > 5) {
-          lastHeight = currentHeight;
-          window.parent.postMessage({ type: 'STYLEFLO_IFRAME_RESIZE', height: currentHeight }, '*');
-        }
-      };
+    if (!shouldRunIframeResizer()) return undefined;
 
-      // Send initial height
-      setTimeout(sendHeight, 100);
+    document.documentElement.classList.add('styleflo-embed-chrome');
+    document.body.classList.add('styleflo-embed-chrome');
 
-      const resizeObserver = new ResizeObserver(() => {
-        sendHeight();
+    let lastHeight = 0;
+
+    const sendHeight = (force = false) => {
+      const currentHeight = measureEmbedContentHeight();
+      if (force || Math.abs(currentHeight - lastHeight) > 5) {
+        lastHeight = currentHeight;
+        postIframeResizeToParent(currentHeight);
+      }
+    };
+
+    const onResizeRequest = () => {
+      window.requestAnimationFrame(() => {
+        sendHeight(true);
+        window.setTimeout(() => sendHeight(true), 100);
+        window.setTimeout(() => sendHeight(true), 350);
       });
+    };
 
-      resizeObserver.observe(document.body);
-      
-      // Fallback for window resize events
-      window.addEventListener('resize', sendHeight);
+    sendHeight();
+    window.setTimeout(sendHeight, 100);
+    window.setTimeout(sendHeight, 350);
 
-      // Clean up
-      return () => {
-        resizeObserver.disconnect();
-        window.removeEventListener('resize', sendHeight);
-      };
-    }
+    const resizeObserver = new ResizeObserver(() => {
+      sendHeight();
+    });
+
+    resizeObserver.observe(document.body);
+    window.addEventListener('resize', sendHeight);
+    window.addEventListener(STYLEFLO_IFRAME_RESIZE_REQUEST, onResizeRequest);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', sendHeight);
+      window.removeEventListener(STYLEFLO_IFRAME_RESIZE_REQUEST, onResizeRequest);
+      document.documentElement.classList.remove('styleflo-embed-chrome');
+      document.body.classList.remove('styleflo-embed-chrome');
+    };
   }, []);
 
-  return null; // This component doesn't render anything visually
+  useEffect(() => {
+    if (!shouldRunIframeResizer()) return;
+    requestIframeResize();
+    const forced = window.setTimeout(() => requestIframeResize(), 500);
+    return () => window.clearTimeout(forced);
+  }, [pathname]);
+
+  return null;
 }
