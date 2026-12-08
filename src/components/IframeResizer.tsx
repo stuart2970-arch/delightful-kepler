@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { ensureEmbedParentOriginCaptured } from '@/lib/embed/embed-parent-origin';
 import {
   measureEmbedContentHeight,
   postIframeResizeToParent,
@@ -15,6 +16,8 @@ export default function IframeResizer() {
 
   useEffect(() => {
     if (!shouldRunIframeResizer()) return undefined;
+
+    ensureEmbedParentOriginCaptured();
 
     document.documentElement.classList.add('styleflo-embed-chrome');
     document.body.classList.add('styleflo-embed-chrome');

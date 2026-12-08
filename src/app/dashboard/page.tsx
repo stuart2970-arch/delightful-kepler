@@ -4,9 +4,15 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import DashboardClient from '@/components/DashboardClient';
 import { redirect } from 'next/navigation';
-import { customerFeatureLabel, getTenantChannelFlags, isVoiceConsumptionFeature, sumVoiceConsumption, VOICE_CONSUMPTION_FEATURE_IDS } from '@/lib/entitlements';
+import {
+  customerFeatureLabel,
+  getTenantChannelFlags,
+  isVoiceConsumptionFeature,
+  loadTenantVoiceGateAllowance,
+  sumVoiceConsumption,
+  VOICE_CONSUMPTION_FEATURE_IDS,
+} from '@/lib/entitlements';
 import { usageAlertLevel } from '@/lib/usage-alerts';
-import { resolveVoiceAllowance } from '@/lib/telephony/voice-minute-gate';
 import { applyPublicAddonFilter } from '@/lib/addons/public-catalogue';
 import { buildAccountOwnership } from '@/lib/billing/account-ownership';
 import { computeKnowledgeItemsLimit } from '@/lib/billing/bolt-on';
@@ -638,23 +644,22 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       const sumFeature = (rows: any[] | null, fid: string) =>
         (rows || []).filter(r => r.feature_id === fid).reduce((s, r) => s + (r.quantity || 0), 0);
 
-      const voiceConsumed = sumVoiceConsumption(consumptions);
-      const planVoiceLimit = Number(
-        (billingData.entitlements || []).find((ent: { feature_id: string; limit_value?: number | null }) => ent.feature_id === 'voice_minutes')?.limit_value || 0,
-      );
-      const monthVoiceConsumed = sumVoiceConsumption(
-        (usageRows || []).filter((row: { usage_type?: string | null }) => row.usage_type === 'consumption'),
-      );
-      const voiceBalance = resolveVoiceAllowance({
-        rolloverAllocated: sumFeature(allocations, 'voice_minutes'),
-        rolloverConsumed: voiceConsumed,
-        planMinutes: planVoiceLimit > 0 ? planVoiceLimit : null,
-        currentPeriodConsumed: monthVoiceConsumed,
-      });
+      const voiceGate = await loadTenantVoiceGateAllowance(tenantId, queryClient);
+      let voiceGateAllowance: number | null = null;
+      let voiceAllocated = 0;
+      let voiceConsumedForDisplay = sumVoiceConsumption(consumptions);
+      if (voiceGate.ok) {
+        voiceGateAllowance = voiceGate.snapshot.allowanceMinutes;
+        voiceAllocated =
+          voiceGate.snapshot.allowanceMinutes != null
+            ? voiceGate.snapshot.allowanceMinutes
+            : voiceGate.snapshot.balance.allocated;
+        voiceConsumedForDisplay = voiceGate.snapshot.consumed;
+      }
       billingData.rolloverUsage = {
-        voice_minutes_allocated: voiceBalance.allocated,
-        voice_minutes_consumed: voiceBalance.consumed,
-        voice_minutes_remaining: Math.max(0, voiceBalance.allocated - voiceBalance.consumed),
+        voice_minutes_allocated: voiceAllocated,
+        voice_minutes_consumed: voiceConsumedForDisplay,
+        voice_minutes_remaining: Math.max(0, voiceAllocated - voiceConsumedForDisplay),
         sms_allocated: sumFeature(allocations, 'sms_messages'),
         sms_consumed: sumFeature(consumptions, 'sms_messages'),
         sms_remaining: Math.max(0, sumFeature(allocations, 'sms_messages') - sumFeature(consumptions, 'sms_messages')),
@@ -688,6 +693,9 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
           currentUsage = billingData.usage.messages || 0;
         } else if (ent.feature_id === 'voice_minutes') {
           currentUsage = billingData.rolloverUsage.voice_minutes_consumed || 0;
+          if (voiceGateAllowance != null) {
+            limit = voiceGateAllowance;
+          }
         } else if (ent.feature_id === 'sms_messages') {
           currentUsage = billingData.rolloverUsage.sms_consumed || 0;
         }

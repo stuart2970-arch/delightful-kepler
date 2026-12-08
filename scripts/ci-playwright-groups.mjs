@@ -94,6 +94,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-249-billing-pending-cancel\.spec\.ts$/,
       /tests\/styl-249-pending-cancel-webhook\.spec\.ts$/,
       /tests\/styl-312-legacy-voice-cap\.spec\.ts$/,
+      /tests\/styl-voice-pack-dashboard-banner\.spec\.ts$/,
+      /tests\/unit\/styl-voice-gate-dashboard-allowance\.spec\.ts$/,
       /tests\/styl-261-webhook-cancel-race\.spec\.ts$/,
       /tests\/styl-279-stripe-webhook-event-idempotency\.spec\.ts$/,
       /tests\/styl-274-failed-payment-state\.spec\.ts$/,

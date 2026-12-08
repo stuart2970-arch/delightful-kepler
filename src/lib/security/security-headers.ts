@@ -30,6 +30,8 @@ export function buildFrameAncestorsDirective(
       'http://styleflo.test:*',
       'http://styleflo.test',
       'http://*.styleflo.test:*',
+      'http://localhost:*',
+      'http://127.0.0.1:*',
     );
   }
 

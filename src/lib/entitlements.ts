@@ -5,7 +5,11 @@ import {
   resolveEntitlementCatalogTierId,
 } from './billing/plan-tier-catalog';
 import { resolveVoiceCatalogLimit } from './billing/voice-catalog-limit';
-import { buildVoiceMinuteGateBalance, resolveVoiceAllowance } from './telephony/voice-minute-gate';
+import {
+  buildVoiceGateBalance,
+  resolveVoiceGateAllowance,
+  type CatalogLimit,
+} from './telephony/voice-minute-gate';
 import { PLAN_VOICE_PREFIX } from './billing/credit-grant-keys';
 import {
   isPurchasedPackSectorTag,
@@ -342,6 +346,83 @@ export async function loadPlanVoiceAllocationInLedger(
   return { quantity, error: null };
 }
 
+export type TenantVoiceGateAllowanceSnapshot = {
+  balance: { allocated: number; consumed: number };
+  allowanceMinutes: number | null;
+  consumed: number;
+};
+
+/**
+ * Voice allowance and consumption aligned with evaluateTenantVoiceMinuteGate / dashboard meters.
+ */
+export async function loadTenantVoiceGateAllowance(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+): Promise<{ ok: true; snapshot: TenantVoiceGateAllowanceSnapshot } | { ok: false; error: string }> {
+  const balanceRead = await loadRolloverBalance(tenantId, supabase);
+  if (balanceRead.error) {
+    return { ok: false, error: balanceRead.error };
+  }
+
+  const { data: tenant } = await supabase.from('tenants').select('plan_tier').eq('id', tenantId).maybeSingle();
+  const planTier = tenant?.plan_tier || 'foundation';
+  const catalogTierId = resolveEntitlementCatalogTierId(planTier);
+  const { data: tierEnt, error: tierEntError } = await supabase
+    .from('tier_entitlements')
+    .select('limit_value')
+    .eq('tier_id', catalogTierId)
+    .eq('feature_id', 'voice_minutes')
+    .maybeSingle();
+  const catalogLimit: CatalogLimit = resolveVoiceCatalogLimit({
+    row: tierEnt ?? null,
+    lookupFailed: Boolean(tierEntError),
+    planTier,
+  });
+
+  let currentPeriodConsumed = balanceRead.balance.voice_minutes_consumed;
+  if (balanceRead.balance.voice_minutes_allocated <= 0 && catalogLimit !== undefined) {
+    const period = await loadCurrentPeriodVoiceConsumption(tenantId, supabase);
+    if (period.error) {
+      return { ok: false, error: period.error };
+    }
+    currentPeriodConsumed = period.consumed;
+  }
+
+  const planMinutes = typeof catalogLimit === 'number' ? catalogLimit : null;
+  let planVoiceInLedger = 0;
+  let purchasedPackInLedger = 0;
+  if (balanceRead.balance.voice_minutes_allocated > 0) {
+    const [planVoice, purchasedPack] = await Promise.all([
+      loadPlanVoiceAllocationInLedger(tenantId, supabase),
+      loadPurchasedPackVoiceAllocationInLedger(tenantId, supabase),
+    ]);
+    if (planVoice.error || purchasedPack.error) {
+      return { ok: false, error: planVoice.error || purchasedPack.error || 'usage_ledger read failed' };
+    }
+    planVoiceInLedger = planVoice.quantity;
+    purchasedPackInLedger = purchasedPack.quantity;
+  }
+
+  const resolved = resolveVoiceGateAllowance({
+    rolloverAllocated: balanceRead.balance.voice_minutes_allocated,
+    rolloverConsumed: balanceRead.balance.voice_minutes_consumed,
+    planMinutes,
+    currentPeriodConsumed,
+    catalogLimit,
+    planVoiceAllocatedInLedger: planVoiceInLedger,
+    purchasedPackAllocationInLedger: purchasedPackInLedger,
+  });
+
+  return {
+    ok: true,
+    snapshot: {
+      balance: resolved.balance,
+      allowanceMinutes: resolved.allowanceMinutes,
+      consumed: resolved.balance.consumed,
+    },
+  };
+}
+
 export async function loadCurrentPeriodVoiceConsumption(
   tenantId: string,
   supabase: { from: (table: string) => any } = createAdminClient(),
@@ -605,9 +686,11 @@ export async function checkFeatureEntitlement(
           loadPlanVoiceAllocationInLedger(tenantId, rollingClient),
           loadPurchasedPackVoiceAllocationInLedger(tenantId, rollingClient),
         ]);
-        const gateBalance = buildVoiceMinuteGateBalance({
+        const gateBalance = buildVoiceGateBalance({
           rolloverAllocated: balance.voice_minutes_allocated,
-          consumed: currentUsage,
+          rolloverConsumed: balance.voice_minutes_consumed,
+          planMinutes: typeof catalogLimit === 'number' ? catalogLimit : null,
+          currentPeriodConsumed: currentUsage,
           catalogLimit,
           planVoiceAllocatedInLedger: planVoice.quantity,
           purchasedPackAllocationInLedger: purchasedPack.quantity,
@@ -719,43 +802,24 @@ export async function checkCapacityThresholds(
   const catalogMap = new Map((catalogAddons || []).map((a: any) => [a.id, a]));
 
   for (const feature of meteredFeatures) {
-    const limit = await getTenantEffectiveLimit(tenantId, feature.id);
-    if (limit === null || limit === 0) continue;
-
+    let limit = await getTenantEffectiveLimit(tenantId, feature.id);
     let currentUsage = 0;
 
-    // For rolling features, use rollover balance
-    if (feature.id === 'voice_minutes' || feature.id === 'sms_messages') {
+    if (feature.id === 'voice_minutes') {
+      const gate = await loadTenantVoiceGateAllowance(tenantId, supabase);
+      if (!gate.ok || gate.snapshot.allowanceMinutes === null) continue;
+      limit = gate.snapshot.allowanceMinutes;
+      currentUsage = gate.snapshot.consumed;
+      if (limit <= 0) continue;
+    } else if (limit === null || limit === 0) {
+      continue;
+    }
+
+    if (feature.id === 'sms_messages') {
       const balance = await getRolloverBalance(tenantId);
-      if (feature.id === 'voice_minutes') {
-        const { consumed: monthVoice } = await loadCurrentPeriodVoiceConsumption(tenantId, supabase);
-        const { data: tenant } = await supabase.from('tenants').select('plan_tier').eq('id', tenantId).maybeSingle();
-        const planTier = tenant?.plan_tier || 'foundation';
-        const catalogTierId = resolveEntitlementCatalogTierId(planTier);
-        const { data: tierEnt } = await supabase
-          .from('tier_entitlements')
-          .select('limit_value')
-          .eq('tier_id', catalogTierId)
-          .eq('feature_id', 'voice_minutes')
-          .maybeSingle();
-        const resolvedCap = resolveVoiceCatalogLimit({
-          row: tierEnt ?? null,
-          lookupFailed: false,
-          planTier,
-        });
-        const planMinutes = typeof resolvedCap === 'number' ? resolvedCap : null;
-        const resolved = resolveVoiceAllowance({
-          rolloverAllocated: balance.voice_minutes_allocated,
-          rolloverConsumed: balance.voice_minutes_consumed,
-          planMinutes: planMinutes && planMinutes > 0 ? planMinutes : null,
-          currentPeriodConsumed: monthVoice,
-        });
-        currentUsage = resolved.consumed;
-      } else {
-        const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, supabase);
-        currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
-      }
-    } else {
+      const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, supabase);
+      currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
+    } else if (feature.id !== 'voice_minutes') {
       // Standard monthly count
       const { data: usageRows } = await supabase
         .from('usage_ledger')

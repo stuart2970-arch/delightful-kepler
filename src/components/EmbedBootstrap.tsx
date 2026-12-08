@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { ensureEmbedParentOriginCaptured } from '@/lib/embed/embed-parent-origin';
 import {
   initEmbedFromQuery,
   installEmbedHelloListener,
@@ -18,6 +19,7 @@ export default function EmbedBootstrap() {
 
     const params = new URLSearchParams(window.location.search);
     initEmbedFromQuery(params);
+    ensureEmbedParentOriginCaptured();
 
     const teardownHello = installEmbedHelloListener();
 

@@ -62,6 +62,7 @@
     ],
     "billing-stripe-entitlements": [
       "src/lib/billing/**",
+      "src/lib/entitlements.ts",
       "src/lib/addons/**",
       "src/app/api/billing/**",
       "src/app/api/webhooks/stripe/**",
@@ -121,7 +122,10 @@
       "scripts/ci-playwright-groups.mjs",
       "src/components/DashboardClient.tsx",
       "src/lib/ui/**",
+      "src/lib/embed/**",
       "tests/styl-mobile-drawer-scroll.spec.ts",
+      "tests/styl-embed-cross-origin-resize.spec.ts",
+      "tests/styl-440-embed-height-login.spec.ts",
       "tests/styl-341-352-343-app-security.spec.ts",
       "src/app/.well-known/**",
       "src/app/api/health/**",

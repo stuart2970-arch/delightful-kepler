@@ -1041,12 +1041,23 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
       {/* Sidebar Navigation */}
       <aside
         id={dashboardMobileDrawerDomId}
-        className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform duration-300 w-64 ${
-          embeddedChrome ? 'h-full max-h-full' : 'h-[100dvh] max-h-[100dvh]'
-        } md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden overscroll-y-contain`}
+        className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed max-md:top-0 max-md:bottom-auto md:inset-y-0 left-0 z-50 transition-transform duration-300 w-64 max-md:h-svh max-md:max-h-svh md:relative md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden max-md:overscroll-y-contain`}
       >
          <div className="flex-shrink-0 p-6 pb-3">
-             <div className="flex items-center justify-end mb-4 pl-2 md:mb-6">
+             <div className="flex items-center justify-between gap-2 mb-4 pl-2 md:mb-6">
+               {embeddedChrome ? (
+                 <button
+                   type="button"
+                   data-testid="dashboard-sign-out"
+                   className="md:hidden inline-flex items-center gap-2 rounded-xl border border-[var(--awb-color3)] bg-[var(--awb-color1)] px-3 py-2 text-sm font-semibold text-red-600 hover:bg-[var(--awb-color1)]/80"
+                   onClick={handleSignOut}
+                   aria-label="Log out"
+                 >
+                   Log out
+                 </button>
+               ) : (
+                 <span className="md:hidden" aria-hidden="true" />
+               )}
                <button type="button" className="md:hidden p-2 -mr-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={closeMobileMenu} aria-label="Close menu">
                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                </button>
@@ -1086,10 +1097,10 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
               ))}
             </nav>
          </div>
-         <div className="flex-shrink-0 p-4 border-t border-[var(--awb-color3)] bg-[var(--awb-color2)]">
+         <div className={`flex-shrink-0 p-4 border-t border-[var(--awb-color3)] bg-[var(--awb-color2)] ${embeddedChrome ? 'max-md:hidden' : ''}`}>
             <button
               type="button"
-              data-testid="dashboard-sign-out"
+              data-testid={embeddedChrome ? undefined : 'dashboard-sign-out'}
               className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-[var(--awb-color1)] transition-colors group cursor-pointer border border-transparent hover:border-[var(--awb-color3)] text-left"
               onClick={handleSignOut}
               aria-label="Log out"
