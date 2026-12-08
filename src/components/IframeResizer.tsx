@@ -46,12 +46,15 @@ export default function IframeResizer() {
     });
 
     resizeObserver.observe(document.body);
-    window.addEventListener('resize', sendHeight);
+    const onWindowResize = () => {
+      sendHeight(false);
+    };
+    window.addEventListener('resize', onWindowResize);
     window.addEventListener(STYLEFLO_IFRAME_RESIZE_REQUEST, onResizeRequest);
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener('resize', sendHeight);
+      window.removeEventListener('resize', onWindowResize);
       window.removeEventListener(STYLEFLO_IFRAME_RESIZE_REQUEST, onResizeRequest);
       document.documentElement.classList.remove('styleflo-embed-chrome');
       document.body.classList.remove('styleflo-embed-chrome');
