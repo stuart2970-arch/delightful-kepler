@@ -24,6 +24,12 @@ test.describe('STYL-290 OAuth callback state', () => {
   test.beforeAll(async () => {
     acmeOwner = await createTestUser({ tenantId: ACME, role: 'owner' });
     globexMember = await createTestUser({ tenantId: GLOBEX, role: 'member' });
+    await admin().from('tenant_active_addons').upsert({
+      tenant_id: ACME,
+      addon_catalog_id: 'microsoft_calendar_addon',
+      is_active: true,
+    });
+    await admin().from('tenants').update({ has_microsoft_calendar: true }).eq('id', ACME);
   });
 
   test.afterAll(async () => {

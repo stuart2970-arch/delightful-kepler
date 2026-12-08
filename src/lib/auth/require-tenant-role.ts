@@ -25,16 +25,43 @@ function adminClient() {
   });
 }
 
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function tenantIdFromUrl(url: URL): string | undefined {
+  for (const key of ['tenantId', 'tenant_id', 'targetTenantId']) {
+    const value = url.searchParams.get(key)?.trim();
+    if (value) return value;
+  }
+  const segments = url.pathname.split('/').filter(Boolean);
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    const segment = segments[i];
+    if (UUID_RE.test(segment)) return segment;
+  }
+  return undefined;
+}
+
+/** Superadmin audit target: query, path UUID, or JSON body ids. */
+export function peekSuperadminTargetTenantId(req: Request): string | undefined {
+  try {
+    const fromUrl = tenantIdFromUrl(new URL(req.url));
+    if (fromUrl) return fromUrl;
+  } catch {
+    // Invalid request URL.
+  }
+  return undefined;
+}
+
 /**
- * Body tenant ids are never a source of membership. Superadmin may name a
- * target tenant; anyone else sending a mismatched id is rejected.
+ * Body tenant ids are never a source of membership for salon users. Superadmin
+ * cross-tenant context is resolved separately via peekSuperadminTargetTenantId.
  */
 export async function peekClaimedTenantId(req: Request): Promise<string | undefined> {
   try {
     const body = await req.clone().json();
     if (!body || typeof body !== 'object') return undefined;
     const raw = (body as { tenantId?: unknown; tenant_id?: unknown }).tenantId
-      ?? (body as { tenant_id?: unknown }).tenant_id;
+      ?? (body as { tenant_id?: unknown }).tenant_id
+      ?? (body as { targetTenantId?: unknown }).targetTenantId;
     if (typeof raw === 'string' && raw.trim()) return raw.trim();
   } catch {
     // Missing or non-JSON body.
@@ -77,7 +104,10 @@ export async function requireTenantRole(
   const sessionTenantId = String(profile.tenant_id);
   const role = profile.role as TenantRole;
   const isSuperAdmin = profile.is_super_admin === true;
-  const claimedTenantId = await peekClaimedTenantId(req);
+  const bodyClaimedTenantId = await peekClaimedTenantId(req);
+  const claimedTenantId = isSuperAdmin
+    ? (peekSuperadminTargetTenantId(req) ?? bodyClaimedTenantId)
+    : bodyClaimedTenantId;
   const email = typeof userAuth.user?.email === 'string' && userAuth.user.email.trim()
     ? userAuth.user.email.trim()
     : null;
