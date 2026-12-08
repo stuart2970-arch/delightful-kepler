@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G2 embed height + login UX — STYL-440 / STYL-221 / STYL-223 — 8 Dec 2026)
+* **User / Stuart**: In the styleflo.ai/app iframe, mobile iframe height stayed tall after opening the menu and logging out (`min-h-screen` / `100dvh` vs auto-resize); password sign-in briefly showed the form again before `/dashboard`; sign-up success hid the sign-in form until “Sign In Now”.
+* **Agent**: `IframeResizer` intrinsic measure via `#styleflo-embed-measure-root`, allow-listed `postMessage`, route/logout/drawer resize pings; login embed `min-h-0` + redirecting state; dashboard drawer `h-full` when embedded; register success keeps sign-in form visible; `playwright-embed-host.html` WP-style resize handler; `tests/styl-440-embed-height-login.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-440-embed-height-login.spec.ts` (3 passed).
+
 ### Session (G5 STYL-341 / STYL-352 / STYL-343 — 7 Dec 2026)
 * **User / Stuart**: Dev-batch G5 — tighten app security headers (`poweredByHeader: false`, production `frame-ancestors` without `*.hosted.app` / `*.web.app`), add `/.well-known/security.txt` and `GET /api/health`, keep `styleflo.ai/app` and staging embed parents working; Playwright regressions; PR into `staging` only.
 * **Agent**: `src/lib/security/security-headers.ts` shared CSP builders; `next.config.ts` uses them (turnstile bridge stays `frame-ancestors *`); routes `src/app/.well-known/security.txt/route.ts`, `src/app/api/health/route.ts`; `tests/styl-341-352-343-app-security.spec.ts`.

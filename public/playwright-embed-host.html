@@ -13,10 +13,28 @@
     ></iframe>
     <script>
       window.__topNav = [];
+      window.__embedHeights = [];
+      window.__iframeHeight = 700;
       var initial = location.href;
       setInterval(function () {
         if (location.href !== initial) window.__topNav.push(location.href);
       }, 100);
+
+      window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) return;
+        var data = event.data;
+        if (
+          data &&
+          data.type === 'STYLEFLO_IFRAME_RESIZE' &&
+          typeof data.height === 'number' &&
+          data.height > 0
+        ) {
+          window.__embedHeights.push(data.height);
+          window.__iframeHeight = data.height;
+          var iframe = document.getElementById('sf');
+          if (iframe) iframe.style.height = data.height + 'px';
+        }
+      });
     </script>
   </body>
 </html>

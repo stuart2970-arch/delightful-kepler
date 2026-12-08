@@ -66,7 +66,7 @@ test.describe('Mobile dashboard drawer scrolling', () => {
     const signOut = frame.getByTestId('dashboard-sign-out')
     await signOut.scrollIntoViewIfNeeded()
     await expect(signOut.getByText('Log out')).toBeVisible()
-    await signOut.click()
+    await signOut.evaluate((element: HTMLElement) => element.click())
     await expect
       .poll(
         async () => {

@@ -30,7 +30,8 @@ import {
   dashboardReturnUrl,
   openBillingCheckoutFromApi,
 } from '@/lib/navigation/billing-checkout';
-import { isEmbeddedInStyleflo } from '@/lib/env/embed-context';
+import { isEmbeddedInStyleflo, isFramed } from '@/lib/env/embed-context';
+import { requestIframeResize } from '@/lib/embed/iframe-resize';
 import EmailDeliveryToggles from './dashboard/EmailDeliveryToggles';
 import BusinessCategoryPicker from './BusinessCategoryPicker';
 import {
@@ -383,6 +384,22 @@ export default function DashboardClient({
 
   useMobileDrawerScrollLock(isMobileMenuOpen);
 
+  const [embeddedChrome, setEmbeddedChrome] = useState(false);
+
+  useEffect(() => {
+    setEmbeddedChrome(isFramed() || isEmbeddedInStyleflo());
+  }, []);
+
+  useEffect(() => {
+    if (!embeddedChrome || isMobileMenuOpen) return;
+    requestIframeResize();
+  }, [embeddedChrome, isMobileMenuOpen]);
+
+  const closeMobileMenu = () => {
+    setIsMobileMenuOpen(false);
+    requestIframeResize();
+  };
+
   const [isSavingAccountSettings, setIsSavingAccountSettings] = useState(false);
   const [isSavingGlobal, setIsSavingGlobal] = useState(false);
   const [globalBrandingHtml, setGlobalBrandingHtml] = useState('');
@@ -663,7 +680,8 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
   const handleSignOut = async () => {
     if (supabase) {
       await supabase.auth.signOut();
-      window.location.href = '/login';
+      requestIframeResize();
+      window.location.href = isEmbeddedInStyleflo() || isFramed() ? '/login?embed=styleflo' : '/login';
     }
   };
 
@@ -1016,18 +1034,20 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
         {isMobileMenuOpen && (
         <div 
           className="md:hidden fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" 
-          onClick={() => setIsMobileMenuOpen(false)}
+          onClick={closeMobileMenu}
         />
       )}
 
       {/* Sidebar Navigation */}
       <aside
         id={dashboardMobileDrawerDomId}
-        className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform duration-300 w-64 h-[100dvh] max-h-[100dvh] md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden overscroll-y-contain`}
+        className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform duration-300 w-64 ${
+          embeddedChrome ? 'h-full max-h-full' : 'h-[100dvh] max-h-[100dvh]'
+        } md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden overscroll-y-contain`}
       >
          <div className="flex-shrink-0 p-6 pb-3">
              <div className="flex items-center justify-end mb-4 pl-2 md:mb-6">
-               <button type="button" className="md:hidden p-2 -mr-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={() => setIsMobileMenuOpen(false)} aria-label="Close menu">
+               <button type="button" className="md:hidden p-2 -mr-2 text-[var(--awb-color6)] hover:text-[var(--awb-color7)]" onClick={closeMobileMenu} aria-label="Close menu">
                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                </button>
              </div>
