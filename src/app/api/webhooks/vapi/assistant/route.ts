@@ -9,6 +9,7 @@ import { raiseVapiWebhookUnauthorizedAlert } from '@/lib/voice/vapi-webhook-auth
 import { voiceUnavailableAssistantResponse } from '@/lib/voice/unavailable-assistant';
 import { applyCustomLlmModelSecretHeader, VAPI_SERVER_MESSAGES, vapiEndOfCallServer } from '@/lib/voice/vapi-server';
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
+import { PHONE_ASSISTANT_MAX_DURATION_SECONDS } from '@/lib/voice/vapi-call-ingest-fields';
 import { buildDeepgramTranscriber, DEFAULT_VOICE_FALLBACK_ID } from '@/lib/voice/deepgram-transcriber';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
 
@@ -197,6 +198,7 @@ export async function POST(request: Request) {
     const overrides: any = applyVapiNoRecordingFlags({
       name: config.agent_name || 'Dynamic Assistant',
       firstMessage: config.welcome_message || 'Hello, how can I help you today?',
+      maxDurationSeconds: PHONE_ASSISTANT_MAX_DURATION_SECONDS,
       backgroundSound: resolvedBgSound,
       backchannelingEnabled: true,
       ...(callServer ? { server: callServer } : {}),

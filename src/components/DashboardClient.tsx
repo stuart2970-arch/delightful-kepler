@@ -1161,7 +1161,7 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                   <div>
                     <h3 className="text-lg font-bold text-[var(--awb-color8)]">
-                      {billingData?.ownership?.heading || 'Current plan = Foundation. Price unavailable'}
+                      {billingData?.ownership?.heading || 'Current plan: Foundation. Price unavailable'}
                     </h3>
                     <p className="text-xs text-[var(--awb-color6)] mt-1">
                       Manage your usage limits, active bolt-ons, and allowances.

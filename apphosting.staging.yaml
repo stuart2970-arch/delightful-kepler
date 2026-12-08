@@ -313,12 +313,13 @@ env:
   # A variable present only in the base file is kept, including a secret:
   # reference. There is no unset key. Replacing the variable with a plain
   # value drops the Secret Manager lookup. value: "" is rejected, so the
-  # secret stand-ins are three spaces. Routes that trim treat that as unset
-  # (tenant-created stays 401; the WordPress token is blank). Meta does not
-  # trim: a whitespace META_APP_SECRET is not the production secret, so token
-  # exchange and real X-Hub-Signature-256 checks fail and WhatsApp onboarding
-  # stays off. NEXT_PUBLIC_META_* ids are public and are intentionally not
-  # overridden here (see apphosting.yaml, STYL-254).
+  # secret stand-ins are three spaces (empty string is rejected by App Hosting).
+  # Some app routes trim env values and treat whitespace as unset (tenant-created
+  # webhook stays 401). Meta Graph does not trim client_secret: a whitespace-only
+  # META_APP_SECRET is still sent to token exchange, so it is not the production
+  # secret and real X-Hub-Signature-256 checks fail — WhatsApp onboarding stays
+  # off. NEXT_PUBLIC_META_* ids are public and are intentionally not overridden
+  # here (see apphosting.yaml, STYL-254).
   # ---------------------------------------------------------------------------
   - variable: TENANT_CREATED_WEBHOOK_SECRET
     value: "   "

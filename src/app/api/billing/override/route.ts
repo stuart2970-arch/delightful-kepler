@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { withSuperAdmin } from '@/lib/auth/require-superadmin';
+import { recordSuperadminAudit } from '@/lib/auth/superadmin-audit';
 
 export const dynamic = 'force-dynamic';
 
-export const POST = withSuperAdmin(async (request: NextRequest) => {
+export const POST = withSuperAdmin(async (request: NextRequest, _ctx, admin) => {
   try {
     const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -20,7 +21,7 @@ export const POST = withSuperAdmin(async (request: NextRequest) => {
       return NextResponse.json({ error: 'Missing targetTenantId' }, { status: 400 });
     }
 
-    const updates: Record<string, any> = {};
+    const updates: Record<string, string | boolean> = {};
 
     if (newTier !== undefined) {
       const validTiers = ['base_tier', 'foundation', 'basic', 'starter', 'premium', 'ultimate', 'trial', 'free'];
@@ -57,13 +58,21 @@ export const POST = withSuperAdmin(async (request: NextRequest) => {
       return NextResponse.json({ error: 'Failed to update tenant' }, { status: 500 });
     }
 
+    recordSuperadminAudit({
+      action: 'billing_override',
+      userId: admin.userId,
+      tenantId: targetTenantId,
+      claimedTenantId: targetTenantId,
+      detail: { updates },
+    });
+
     return NextResponse.json({ 
       success: true, 
       message: `Tenant ${targetTenantId} updated successfully`, 
       updates 
     });
 
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Billing Override] Unhandled error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

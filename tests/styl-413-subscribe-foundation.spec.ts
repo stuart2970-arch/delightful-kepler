@@ -344,7 +344,7 @@ test.describe('STYL-413 Subscribe to Foundation', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
     const ui = await openBillingTab(page);
     expect(ui.hasActiveFoundationSubscription).toBe(true);
-    await expect(page.getByRole('heading', { name: /Current plan =/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Current plan:/i })).toBeVisible();
     await expect(page.getByTestId('foundation-subscription-state')).toHaveAttribute('data-state', 'active');
     await expect(page.getByTestId('subscribe-foundation')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
@@ -406,7 +406,7 @@ test.describe('STYL-413 Subscribe to Foundation', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
     const ui = await openBillingTab(page);
     expect(ui.hasActiveFoundationSubscription).toBeNull();
-    await expect(page.getByRole('heading', { name: /Current plan =/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Current plan:/i })).toBeVisible();
     await expect(page.getByTestId('foundation-subscription-state')).toHaveAttribute('data-state', 'unknown');
     await expect(page.getByTestId('subscribe-foundation')).toHaveCount(0);
     expect(pageErrors).toEqual([]);

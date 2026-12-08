@@ -70,7 +70,7 @@ test.describe('STYL-194 monthly total, Already included, and one-off packs', () 
     expect(google?.catalogue_price_pence).toBe(499);
     expect(google?.price_label).toBe('£3.50/mo');
     expect(result.monthly_total_pence).toBe(999 + 350);
-    expect(result.heading).toBe('Current plan = Foundation + Google Calendar = £13.49');
+    expect(result.heading).toBe('Current plan: Foundation + Google Calendar, £13.49 a month');
     expect(result.heading).not.toContain('£4.99');
   });
 
@@ -97,7 +97,7 @@ test.describe('STYL-194 monthly total, Already included, and one-off packs', () 
   test('nothing owned leaves the total at Foundation, and a connected calendar is not an input', () => {
     const result = ownership({});
     expect(result.monthly_total_pence).toBe(999);
-    expect(result.heading).toBe('Current plan = Foundation = £9.99');
+    expect(result.heading).toBe('Current plan: Foundation, £9.99 a month');
     expect(result.monthly_bolt_ons.every((item) => item.already_included === false)).toBe(true);
     expect(result.active_bolt_ons).toEqual([]);
   });

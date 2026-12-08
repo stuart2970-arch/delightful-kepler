@@ -294,7 +294,7 @@ test.describe('STYL-182: Calendar Availability & Quick-Links Booking Flow', () =
       google_event_id: 'clash_evt_1',
     });
 
-    // Now a new customer attempts to book that exact slot via select_slot action
+    // Now a new customer attempts to book that exact slot after the confirm step
     const secondCustEmail = `styl182_second_${Date.now()}@example.com`;
     const res = await request.post('/api/chat/stream', {
       headers: {
@@ -304,14 +304,14 @@ test.describe('STYL-182: Calendar Availability & Quick-Links Booking Flow', () =
       data: {
         chatbotId: seedBotId,
         sessionId,
-        action: 'select_slot',
+        action: 'confirm_booking',
         start: clashSlotTime,
         staffId: testStaffId,
         serviceId: seedServiceId,
         clientName: 'Second Customer',
         clientEmail: secondCustEmail,
         clientPhone: '07700900004',
-        message: '14:00',
+        message: 'Confirm booking',
       },
     });
 
