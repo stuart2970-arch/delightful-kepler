@@ -9,8 +9,7 @@ import { resolveEntitlementCatalogTierId } from '@/lib/billing/plan-tier-catalog
 import { resolveVoiceCatalogLimit } from '@/lib/billing/voice-catalog-limit';
 import {
   decideVoiceMinuteGate,
-  buildVoiceMinuteGateBalance,
-  resolveVoiceAllowance,
+  buildVoiceGateBalance,
   type CatalogLimit,
   type VoiceMinuteGateDecision,
 } from '@/lib/telephony/voice-minute-gate';
@@ -112,13 +111,6 @@ export async function evaluateTenantVoiceMinuteGate(
     }
   }
 
-  const comparable = resolveVoiceAllowance({
-    rolloverAllocated: balanceRead.allocated,
-    rolloverConsumed: balanceRead.consumed,
-    planMinutes: typeof catalogLimit === 'number' ? catalogLimit : null,
-    currentPeriodConsumed,
-  });
-
   let planVoiceInLedger = 0;
   let purchasedPackInLedger = 0;
   let ledgerSplitError: string | null = null;
@@ -135,9 +127,11 @@ export async function evaluateTenantVoiceMinuteGate(
   const balance =
     balanceRead.error || periodError || ledgerSplitError
       ? null
-      : buildVoiceMinuteGateBalance({
+      : buildVoiceGateBalance({
           rolloverAllocated: balanceRead.allocated,
-          consumed: comparable.consumed,
+          rolloverConsumed: balanceRead.consumed,
+          planMinutes: typeof catalogLimit === 'number' ? catalogLimit : null,
+          currentPeriodConsumed,
           catalogLimit,
           planVoiceAllocatedInLedger: planVoiceInLedger,
           purchasedPackAllocationInLedger: purchasedPackInLedger,
