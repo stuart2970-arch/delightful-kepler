@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (G9 WhatsApp STYL-258 / STYL-260 — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G9 — fix WhatsApp onboard marking `connected` when Meta `/subscribed_apps` or `/register` fails; reuse the stored registration PIN on retry; reword `booking_link` starter template so fixed text follows `{{3}}` (Meta INVALID_FORMAT); Playwright regressions; PR into `staging` only.
+* **Agent**: `src/lib/channels/whatsapp-onboard.ts` (`resolveWhatsAppRegistrationPin`, `canMarkWhatsAppConnected`); onboard POST returns 502 and saves `error`/`verifying` (not `connected`) on Meta step failure; `booking_link` ends with “See you soon!” in `whatsapp-starter-templates.ts`; `starterTemplateBodyHasEdgeVariable` guard; STYL-258/260 regressions in `tests/unit/styl-256-whatsapp-templates.spec.ts`.
+* **Tests**: `npx playwright test tests/unit/styl-256-whatsapp-templates.spec.ts` (15 passed).
+
 ### Session (Mobile dashboard drawer scroll — 5 Dec 2026)
 * **User / Stuart**: On Android Chrome at `app.styleflo.ai/dashboard`, the mobile side menu did not scroll; swipes moved the background page so **Log out** below **Account Settings** was unreachable. Fix drawer scroll + background lock for standalone and `?embed=styleflo` iframe; British **Log out** label; Playwright regression at mobile viewport.
 * **Agent**: `useMobileDrawerScrollLock` + scrollable nav region with `100dvh` drawer height in `DashboardClient.tsx`; `tests/styl-mobile-drawer-scroll.spec.ts` (standalone + embed host).
