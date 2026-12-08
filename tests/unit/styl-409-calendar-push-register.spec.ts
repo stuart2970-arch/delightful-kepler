@@ -443,6 +443,16 @@ test.describe('STYL-409 calendar push registration lifecycle', () => {
         }
         if (table === 'tenant_integrations') {
           return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: { refresh_token: 'mock_refresh_token', access_token: 'mock_access_token' },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
             delete: () => ({
               eq: () => ({
                 eq: () => {
@@ -491,6 +501,16 @@ test.describe('STYL-409 calendar push registration lifecycle', () => {
         }
         if (table === 'tenant_integrations') {
           return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: { refresh_token: 'mock_ms_refresh_token', access_token: 'mock_ms_access_token' },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
             delete: () => ({
               eq: () => ({
                 eq: () => {
@@ -503,6 +523,11 @@ test.describe('STYL-409 calendar push registration lifecycle', () => {
         }
         if (table === 'tenants') {
           return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: { microsoft_refresh_token: null }, error: null }),
+              }),
+            }),
             update: () => ({
               eq: () => {
                 calls.push('clear-tenant-token')
