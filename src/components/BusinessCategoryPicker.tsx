@@ -77,7 +77,7 @@ export default function BusinessCategoryPicker({
         if (!response.ok || !Array.isArray(body.categories)) {
           setOptions([])
           setOpen(false)
-          setStatusText(typeof body.error === 'string' ? body.error : 'Category search is unavailable. Choose a common category, or try again.')
+          setStatusText(typeof body.error === 'string' ? body.error : 'Category search is unavailable. Choose a popular business category, or try again.')
           return
         }
         const next = body.categories.filter(
@@ -91,7 +91,7 @@ export default function BusinessCategoryPicker({
         if (requestRef.current !== requestId) return
         setOptions([])
         setOpen(false)
-        setStatusText('Category search is unavailable. Choose a common category, or try again.')
+        setStatusText('Category search is unavailable. Choose a popular business category, or try again.')
       }
     }, 200)
 
@@ -155,7 +155,7 @@ export default function BusinessCategoryPicker({
     <div className="space-y-3">
       <div>
         <label className={labelClass[variant]} htmlFor={commonId}>
-          Common categories
+          Popular business categories
         </label>
         <select
           id={commonId}
@@ -172,7 +172,7 @@ export default function BusinessCategoryPicker({
           }}
           className={fieldClass[variant]}
         >
-          <option value="">Choose a common category</option>
+          <option value="">Choose a popular business category</option>
           {FEATURED_BUSINESS_CATEGORIES.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}

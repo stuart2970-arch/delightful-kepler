@@ -5037,3 +5037,8 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: Production trial checkout showed paid copy (£9.99), fired Meta `Purchase`, and `invoice.payment_succeeded` on the £0 signup invoice set `subscription_status='active'` over `trialing`.
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
+
+### Session (popular business category register copy — 7 Dec 2026)
+* **User / Stuart**: On the business registration/sign-up form, replace “common category” wording with “popular business category” (British English). Do not change the Google Business Profile category list or logic. Branch from `staging`, PR into `staging` only; update tests.
+* **Changes**: `BusinessCategoryPicker` label, placeholder option, and search-unavailable fallback message. Playwright assertion on `/register` in `tests/styl-439-foundation-checkout-gate.spec.ts`.
+* **Verify**: Local Supabase; `npm run test:e2e:agent` for the new register copy test (passed).
