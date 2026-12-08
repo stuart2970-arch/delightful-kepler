@@ -3,7 +3,7 @@ import { createTestNormalUser, type TestUserSession } from './test-auth-helper'
 import {
   encodeSupabaseSessionCookies,
   resolveSupabaseAuthStorageKey,
-} from './billing-session-cookies'
+} from '@/lib/billing/playwright-session-cookies'
 
 test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
   let owner: TestUserSession

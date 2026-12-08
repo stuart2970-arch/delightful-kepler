@@ -1,3 +1,7 @@
+/**
+ * Playwright-only helpers for encoding Supabase SSR auth cookies in e2e tests.
+ * Not imported by production routes.
+ */
 import { createRequire } from 'node:module';
 
 const requireForCookies = createRequire(__filename);
