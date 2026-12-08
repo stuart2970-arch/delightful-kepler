@@ -7,7 +7,8 @@ const MOBILE_DRAWER_ID = 'dashboard-mobile-drawer'
 
 function isMobileViewport(): boolean {
   if (typeof window === 'undefined') return false
-  return window.matchMedia(MOBILE_DRAWER_QUERY).matches
+  const width = window.visualViewport?.width ?? window.innerWidth
+  return width <= 767 || window.matchMedia(MOBILE_DRAWER_QUERY).matches
 }
 
 function isInsideMobileDrawer(target: EventTarget | null): boolean {
