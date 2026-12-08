@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/require-superadmin';
 import { verifyOAuthState } from '@/lib/auth/oauth-state';
+import { consumeOAuthStateNonce } from '@/lib/auth/oauth-state-nonce';
 import { isMockOAuthCodeAllowed } from '@/lib/env/allow-mock-oauth';
 import { createAdminClient } from '@/utils/supabase-admin';
 
@@ -78,6 +79,14 @@ export async function requireOAuthCallback(
     return {
       ok: false,
       response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+
+  const nonceOk = await consumeOAuthStateNonce(claims.nonce, claims.exp);
+  if (!nonceOk) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'OAuth state already used' }, { status: 400 }),
     };
   }
 

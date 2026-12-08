@@ -37,14 +37,14 @@ test.describe('STYL-289 integration status auth', () => {
     const { error: googleError } = await db.from('tenant_integrations').upsert({
       tenant_id: ACME,
       provider: 'google_calendar',
-      refresh_token: 'styl289-google-refresh',
+      refresh_token: 'mock_styl289_google_refresh',
       updated_at: new Date().toISOString(),
     }, { onConflict: 'tenant_id,provider' });
     if (googleError) throw new Error(googleError.message);
 
     const { error: msError } = await db
       .from('tenants')
-      .update({ microsoft_refresh_token: 'styl289-ms-refresh' })
+      .update({ microsoft_refresh_token: 'mock_ms_refresh_token' })
       .eq('id', ACME);
     if (msError) throw new Error(msError.message);
   });
@@ -83,7 +83,7 @@ test.describe('STYL-289 integration status auth', () => {
       .eq('tenant_id', ACME)
       .eq('provider', 'google_calendar')
       .maybeSingle();
-    expect(data?.refresh_token).toBe('styl289-google-refresh');
+    expect(data?.refresh_token).toBe('mock_styl289_google_refresh');
   });
 
   test('a member can read status and cannot disconnect', async ({ request }) => {

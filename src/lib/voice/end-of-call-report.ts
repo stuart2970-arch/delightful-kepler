@@ -5,6 +5,8 @@ import { logMeteredUsage, VOICE_USAGE_FEATURE_ID } from '@/lib/entitlements';
 import { endOfCallReportContainsRecordingArtifact } from '@/lib/voice/vapi-recording-policy';
 import { voiceCallBillableMinutes } from '@/lib/voice/voice-call-billable-minutes';
 import { purgeSavedVapiCallAfterIngest } from '@/lib/voice/vapi-call-delete';
+import { resolveVapiCallCostUsd, resolveVapiEndedReason } from '@/lib/voice/vapi-call-ingest-fields';
+import { maybeRaiseVapiEndedReasonOpsAlerts } from '@/lib/voice/vapi-voice-ops-alert';
 
 type AdminClient = SupabaseClient;
 
@@ -162,6 +164,8 @@ export async function handleEndOfCallReport(
   const chatbotIdHint = metaValue(bags, 'chatbot_id');
   const sessionId = metaValue(bags, 'session_id') || callId;
   const transcript = callTranscript(message, call);
+  const endedReason = resolveVapiEndedReason(message, call);
+  const costUsd = resolveVapiCallCostUsd(message, call);
   const minutes = voiceCallBillableMinutes(message, call);
   const caller = callerNumber(message, call);
   const assistantId = text(call.assistantId) || text(call.assistant?.id) || text(message.assistant?.id);
@@ -193,7 +197,15 @@ export async function handleEndOfCallReport(
     return NextResponse.json({ error: 'Unable to resolve tenant' }, { status: 500 });
   }
 
+  if (endedReason) {
+    maybeRaiseVapiEndedReasonOpsAlerts(endedReason, { callId, tenantId, endedReason });
+  }
+
   const sectorTag = `Vapi Call ID: ${callId}`;
+  const ingestTelemetry = {
+    ended_reason: endedReason || null,
+    cost_usd: costUsd,
+  };
 
   const releaseClaim = async () => {
     await supabase.from('vapi_call_ingest').delete().eq('vapi_call_id', callId);
@@ -226,6 +238,7 @@ export async function handleEndOfCallReport(
   const { error: claimError } = await supabase.from('vapi_call_ingest').insert({
     vapi_call_id: callId,
     tenant_id: tenantId,
+    ...ingestTelemetry,
   });
   if (claimError) {
     if (claimError.code === '23505') {
@@ -240,9 +253,11 @@ export async function handleEndOfCallReport(
       }
       if (existing?.metered_at || (await hasConsumptionRow())) {
         if (!existing?.metered_at) await markIngestMetered();
+        await supabase.from('vapi_call_ingest').update(ingestTelemetry).eq('vapi_call_id', callId);
         await purgeSavedVapiCallAfterIngest({ admin: supabase, callId });
         return NextResponse.json({ success: true, duplicate: true });
       }
+      await supabase.from('vapi_call_ingest').update(ingestTelemetry).eq('vapi_call_id', callId);
       resumeIncompleteIngest = true;
     } else {
       console.error('[Vapi Webhook] Could not claim call', { callId, code: claimError.code });

@@ -50,6 +50,14 @@ async function createPendingOwner(slugPrefix: string) {
 }
 
 test.describe('STYL-439 Foundation checkout gate and 14-day trial', () => {
+  test('register form shows popular business category picker copy', async ({ page }) => {
+    await page.goto('/register')
+    await expect(page.getByLabel('Popular business categories')).toBeVisible()
+    const commonSelect = page.getByTestId('business-category-common')
+    await expect(commonSelect).toBeVisible()
+    await expect(commonSelect.locator('option').first()).toHaveText('Choose a popular business category')
+  })
+
   test('a new email sign-up opens mock Checkout as a 14-day trial subscription with no charge', async ({ page }) => {
     const stamp = `${Date.now()}`
     const email = `styl439-signup-${stamp}@test.styleflo.ai`

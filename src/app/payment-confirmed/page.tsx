@@ -134,23 +134,11 @@ function PaymentConfirmedContent() {
           }
         } else if (isMounted) {
           setLoading(false);
-          const fallbackAmount = amountPaid ?? 9.99;
-          fireMetaConversionEvents({
-            amount: fallbackAmount,
-            id: orderId,
-            isTrial: false,
-          });
         }
       } catch (err) {
         console.error('Failed to load session details', err);
         if (isMounted) {
           setLoading(false);
-          const fallbackAmount = amountPaid ?? 9.99;
-          fireMetaConversionEvents({
-            amount: fallbackAmount,
-            id: orderId,
-            isTrial: false,
-          });
         }
       }
     }

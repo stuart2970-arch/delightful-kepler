@@ -1,8 +1,25 @@
 import { test, expect } from '@playwright/test'
+import { createTestNormalUser, type TestUserSession } from './test-auth-helper'
+import {
+  encodeSupabaseSessionCookies,
+  resolveSupabaseAuthStorageKey,
+} from '@/lib/billing/playwright-session-cookies'
 
 test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
+  let owner: TestUserSession
+
+  test.beforeAll(async () => {
+    owner = await createTestNormalUser()
+  })
+
+  test.afterAll(async () => {
+    if (owner) await owner.cleanup()
+  })
+
   test('session-details mock exposes trial fields for trial checkout', async ({ request }) => {
-    const res = await request.get('/api/billing/session-details?session_id=cs_test_mock_trial')
+    const res = await request.get('/api/billing/session-details?session_id=cs_test_mock_trial', {
+      headers: { Authorization: `Bearer ${owner.token}` },
+    })
     expect(res.status()).toBe(200)
     const json = await res.json()
     expect(json.amount_paid).toBe(0)
@@ -13,6 +30,27 @@ test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
   })
 
   test('trial checkout shows £0 today and does not fire Purchase', async ({ page }) => {
+    const { createClient } = await import('@supabase/supabase-js')
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321'
+    const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+    const { data: login } = await anon.auth.signInWithPassword({
+      email: owner.user.email,
+      password: 'Password123!',
+    })
+    const storageKey = resolveSupabaseAuthStorageKey(supabaseUrl)
+    const cookieHeader = encodeSupabaseSessionCookies(storageKey, login.session!)
+    await page.context().addCookies(
+      cookieHeader.split('; ').map((pair) => {
+        const eq = pair.indexOf('=')
+        return {
+          name: pair.slice(0, eq),
+          value: pair.slice(eq + 1),
+          domain: 'localhost',
+          path: '/',
+        }
+      }),
+    )
+
     await page.addInitScript(() => {
       document.cookie = 'cookieyes-consent=action:yes,advertisement:yes; path=/'
       ;(window as any).getCkyConsent = () => ({
@@ -40,9 +78,31 @@ test.describe('STYL-441 payment-confirmed trial vs paid checkout', () => {
     expect(trialCalls.length).toBe(1)
     expect(trialCalls[0][2].currency).toBe('GBP')
     expect(trialCalls[0][2].value).toBe(0)
+    expect(trialCalls[0][2].predicted_ltv).toBe(9.99)
   })
 
   test('paid checkout shows amount paid and fires Purchase once', async ({ page }) => {
+    const { createClient } = await import('@supabase/supabase-js')
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321'
+    const anon = createClient(supabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+    const { data: login } = await anon.auth.signInWithPassword({
+      email: owner.user.email,
+      password: 'Password123!',
+    })
+    const storageKey = resolveSupabaseAuthStorageKey(supabaseUrl)
+    const cookieHeader = encodeSupabaseSessionCookies(storageKey, login.session!)
+    await page.context().addCookies(
+      cookieHeader.split('; ').map((pair) => {
+        const eq = pair.indexOf('=')
+        return {
+          name: pair.slice(0, eq),
+          value: pair.slice(eq + 1),
+          domain: 'localhost',
+          path: '/',
+        }
+      }),
+    )
+
     await page.addInitScript(() => {
       document.cookie = 'cookieyes-consent=action:yes,advertisement:yes; path=/'
       ;(window as any).getCkyConsent = () => ({
