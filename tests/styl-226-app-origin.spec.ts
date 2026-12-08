@@ -36,10 +36,9 @@ test.describe('STYL-226: public app origin helper', () => {
   // relative next, and fall back to /dashboard otherwise.
   test('login always navigates the iframe via location.assign', () => {
     const src = codeWithoutComments(readFileSync(join(root, 'src/app/login/page.tsx'), 'utf8'));
-    expect(src).toContain(
-      "const destination = isSafeRelativeAppPath(requestedNext) ? requestedNext : '/dashboard'",
-    );
-    expect(src).toContain('window.location.assign(destination)');
+    expect(src).toContain("const fallback = '/dashboard'");
+    expect(src).toContain('if (!isSafeRelativeAppPath(requestedNext)) return fallback');
+    expect(src).toContain('window.location.assign(publicAppPath(destination))');
     expect(src).not.toMatch(/window\.top\.location/);
   });
 

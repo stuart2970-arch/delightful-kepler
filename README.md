@@ -5097,6 +5097,11 @@ Highlighted adjustments in the modal:
 * **CI note**: Run `48000384890` hit ~46m on misc/booking with no uploaded logs (infra kill), not a spec assertion failure; the prior run had misc green in ~3m39s with 58 specs.
 * **Verify**: `node scripts/ci-playwright-paths.mjs print scripts/ci-playwright-groups.mjs`; Playwright `styl-408` glob test (passed).
 
+### Session (STYL-441 stale checkout next after reauth — 8 Dec 2026)
+* **User / Stuart**: After Embedded Checkout (PR 184), a `next=/billing/checkout…` link could survive sign-in as a different user and mint a live Foundation trial for a super admin or paid tenant. Gate checkout page and API with `tenantRequiresFoundationCheckout`; login drops stale checkout `next` via foundation-activation poll; Playwright regressions (STYL-441).
+* **Changes**: Server gate on `/billing/checkout`; `POST/GET /api/billing/checkout` return 409 or redirect when Foundation checkout not required; login `goToApp` resolves checkout `next` after sign-in; `tests/styl-441-stale-checkout-next.spec.ts`; mock `pk_test` in Playwright `webServer` env for embedded UI.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-441-stale-checkout-next.spec.ts` (4 passed); unit gate specs in `styl-420-421-signup-auth.spec.ts`.
+
 ### Session (embed iframe resize + mobile drawer logout — 8 Dec 2026)
 * **User / Stuart**: PR 197 regressions in the styleflo.ai/app iframe: iframe height stops updating after sign-in when `postMessage` targets the app origin from `document.referrer`; mobile Log out unreachable in a full-height embedded frame. Branch from `staging`, PR into `staging` only (do not merge).
 * **Changes**: `src/lib/embed/embed-parent-origin.ts` persists an allow-listed parent origin (referrer / `ancestorOrigins` / `STYLEFLO_EMBED_HELLO` / query params) in `sessionStorage` and uses it for `STYLEFLO_IFRAME_RESIZE` (no `*`, no in-frame app referrer). Mobile drawer uses `svh` + top-anchored panel; embedded mobile shows a header **Log out** control. Dev/test CSP adds `http://localhost:*` and `http://127.0.0.1:*` frame-ancestors. Playwright: cross-origin parent host on port 3002, updated `styl-440` / `styl-mobile-drawer-scroll` (390×844, `tap()`), unit allowlist spec.

@@ -9,9 +9,12 @@ import {
   resolveAuthCallbackNext,
   shouldPreferTokenHashOverPkceCode,
 } from '@/lib/auth/email-confirmation-redirect'
+import { shouldBlockEmbeddedFoundationCheckout } from '@/lib/billing/foundation-checkout-admission'
 import {
   buildSignupCheckoutPath,
   foundationSignupTrialDays,
+  isFoundationBillingCheckoutPath,
+  isFoundationPlanCheckoutRequest,
   resolvePostSignupCheckoutNext,
   signupAllowsBoltOnsAtCheckout,
   tenantRequiresFoundationCheckout,
@@ -72,6 +75,54 @@ test.describe('STYL-421 signup checkout gate', () => {
         subscription_status: 'incomplete',
       }),
     ).toBe(false)
+  })
+
+  test('embedded foundation admission blocks super admins and paid tenants only', () => {
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_super_admin: true,
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: false,
+      }),
+    ).toBe(true)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: true,
+      }),
+    ).toBe(true)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: false,
+        subscription_status: 'pending_checkout',
+        hasActiveFoundationSubscription: false,
+      }),
+    ).toBe(false)
+  })
+
+  test('foundation billing checkout path helper recognises signup checkout only', () => {
+    expect(isFoundationBillingCheckoutPath('/billing/checkout?plan=basic&return_url=/payment-confirmed')).toBe(
+      true,
+    )
+    expect(isFoundationBillingCheckoutPath('/billing/checkout?addonCatalogId=google_calendar_addon')).toBe(
+      false,
+    )
+    expect(isFoundationPlanCheckoutRequest({ plan: 'foundation' })).toBe(true)
+    expect(isFoundationPlanCheckoutRequest({})).toBe(false)
+    expect(isFoundationPlanCheckoutRequest({ addonCatalogId: 'landline_addon' })).toBe(false)
   })
 
   test('handle_new_user creates an inactive pending_checkout tenant for email sign-up', async () => {

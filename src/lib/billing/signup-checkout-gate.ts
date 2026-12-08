@@ -3,7 +3,7 @@
  * (14-day card-up-front trial) before using the dashboard.
  */
 
-import { BILLING_CHECKOUT_PAGE_PATH } from '@/lib/auth/safe-redirect'
+import { BILLING_CHECKOUT_PAGE_PATH, isSafeRelativeAppPath } from '@/lib/auth/safe-redirect'
 
 export const PENDING_FOUNDATION_CHECKOUT_STATUSES = new Set([
   'incomplete',
@@ -90,6 +90,38 @@ export function normalizeSubscriptionStatus(value: string | null | undefined): s
 }
 
 /** Owners/admins without a paid Foundation subscription must finish checkout (or trial setup). */
+const FOUNDATION_PLAN_ALIASES = new Set([
+  'foundation',
+  'basic',
+  'base_tier',
+])
+
+/** True when a relative app path targets embedded Foundation signup checkout (not bolt-on-only). */
+export function isFoundationBillingCheckoutPath(path: string | null | undefined): boolean {
+  if (!isSafeRelativeAppPath(path)) return false
+  const [pathname, query = ''] = path.split('?')
+  if (pathname !== BILLING_CHECKOUT_PAGE_PATH) return false
+  const params = new URLSearchParams(query)
+  if (params.get('addonCatalogId')) return false
+  const plan = (params.get('plan') || params.get('tier') || 'foundation').trim().toLowerCase()
+  return FOUNDATION_PLAN_ALIASES.has(plan)
+}
+
+export function isFoundationPlanCheckoutRequest(input: {
+  plan?: string | null
+  planTier?: string | null
+  tier?: string | null
+  priceId?: string | null
+  addonCatalogId?: string | null
+}): boolean {
+  if (input.addonCatalogId) return false
+  const candidates = [input.plan, input.planTier, input.tier, input.priceId].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0,
+  )
+  if (candidates.length === 0) return false
+  return candidates.some((raw) => FOUNDATION_PLAN_ALIASES.has(raw.trim().toLowerCase()))
+}
+
 export function tenantRequiresFoundationCheckout(input: SignupCheckoutGateInput): boolean {
   if (input.is_super_admin === true) return false
   const role = (input.role || '').trim().toLowerCase()
