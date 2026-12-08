@@ -140,11 +140,13 @@ function withCheckoutInvoicePresentation(
   return sessionParams;
 }
 
-async function foundationCheckoutBlocked(
+type FoundationCheckoutBlockReason = 'subscription_exists' | 'checkout_not_required';
+
+async function foundationCheckoutBlockReason(
   supabase: ReturnType<typeof getSupabase>,
   stripe: Stripe,
   auth: { userId: string; tenantId: string },
-): Promise<boolean> {
+): Promise<FoundationCheckoutBlockReason | null> {
   const { data: profile } = await supabase
     .from('profiles')
     .select('role, is_super_admin')
@@ -163,13 +165,29 @@ async function foundationCheckoutBlocked(
     stripe,
   });
 
-  return shouldBlockEmbeddedFoundationCheckout({
+  const admissionInput = {
     role: profile?.role,
     is_super_admin: profile?.is_super_admin,
     is_active: tenant?.is_active,
     subscription_status: tenant?.subscription_status,
     hasActiveFoundationSubscription,
-  });
+  };
+
+  if (!shouldBlockEmbeddedFoundationCheckout(admissionInput)) {
+    return null;
+  }
+  if (hasActiveFoundationSubscription === true) {
+    return 'subscription_exists';
+  }
+  return 'checkout_not_required';
+}
+
+async function foundationCheckoutBlocked(
+  supabase: ReturnType<typeof getSupabase>,
+  stripe: Stripe,
+  auth: { userId: string; tenantId: string },
+): Promise<boolean> {
+  return (await foundationCheckoutBlockReason(supabase, stripe, auth)) !== null;
 }
 
 async function foundationCheckoutNotRequiredResponse(
@@ -178,9 +196,19 @@ async function foundationCheckoutNotRequiredResponse(
   stripe: Stripe,
   auth: { userId: string; tenantId: string },
 ): Promise<NextResponse | null> {
-  const blocked = await foundationCheckoutBlocked(supabase, stripe, auth);
-  if (!blocked) {
+  const reason = await foundationCheckoutBlockReason(supabase, stripe, auth);
+  if (!reason) {
     return null;
+  }
+
+  if (reason === 'subscription_exists') {
+    return NextResponse.json(
+      {
+        error: 'This workspace already has a Foundation subscription.',
+        code: 'foundation_subscription_exists',
+      },
+      { status: 409, headers: corsHeaders(req) },
+    );
   }
 
   return NextResponse.json(
@@ -196,13 +224,24 @@ async function foundationCheckoutNotRequiredResponse(
 function getUrlFoundationCheckoutGate(req: Request): boolean {
   try {
     const url = new URL(req.url);
-    return isFoundationPlanCheckoutRequest({
+    const gateInput = {
       plan: url.searchParams.get('plan'),
       planTier: url.searchParams.get('planTier'),
       tier: url.searchParams.get('tier'),
       priceId: url.searchParams.get('priceId'),
       addonCatalogId: url.searchParams.get('addonCatalogId'),
-    });
+    };
+    if (isFoundationPlanCheckoutRequest(gateInput)) {
+      return true;
+    }
+    const hasCheckoutSelector = [
+      gateInput.plan,
+      gateInput.planTier,
+      gateInput.tier,
+      gateInput.priceId,
+      gateInput.addonCatalogId,
+    ].some((value) => typeof value === 'string' && value.trim().length > 0);
+    return !hasCheckoutSelector && !gateInput.addonCatalogId;
   } catch {
     return true;
   }

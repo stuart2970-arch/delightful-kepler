@@ -118,7 +118,7 @@ export function isFoundationPlanCheckoutRequest(input: {
   const candidates = [input.plan, input.planTier, input.tier, input.priceId].filter(
     (v): v is string => typeof v === 'string' && v.trim().length > 0,
   )
-  if (candidates.length === 0) return true
+  if (candidates.length === 0) return false
   return candidates.some((raw) => FOUNDATION_PLAN_ALIASES.has(raw.trim().toLowerCase()))
 }
 

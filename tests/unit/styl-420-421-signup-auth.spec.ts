@@ -121,6 +121,7 @@ test.describe('STYL-421 signup checkout gate', () => {
       false,
     )
     expect(isFoundationPlanCheckoutRequest({ plan: 'foundation' })).toBe(true)
+    expect(isFoundationPlanCheckoutRequest({})).toBe(false)
     expect(isFoundationPlanCheckoutRequest({ addonCatalogId: 'landline_addon' })).toBe(false)
   })
 
