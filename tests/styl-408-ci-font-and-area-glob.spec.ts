@@ -42,6 +42,19 @@ test.describe('STYL-408 CI fonts and area globs', () => {
 
     const shared = areasFor('src/lib/fonts/index.ts');
     expect(shared.forceAll).toBe(true);
+
+    for (const path of [
+      'scripts/ci-playwright-groups.mjs',
+      '.github/playwright-area-paths.json',
+    ]) {
+      const ciAreas = areasFor(path);
+      expect(ciAreas.forceAll, path).toBe(false);
+      expect(ciAreas.uncovered, path).toEqual([]);
+      expect(ciAreas.areas.sort(), path).toEqual(['admin-superadmin', 'misc'].sort());
+    }
+
+    const workflows = areasFor('.github/workflows/playwright.yml');
+    expect(workflows.forceAll).toBe(true);
   });
 
   test('deterministic fonts turn on for Playwright or CI and stay off for production builds', () => {

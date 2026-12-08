@@ -5090,3 +5090,9 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: On the business registration/sign-up form, replace “common category” wording with “popular business category” (British English). Do not change the Google Business Profile category list or logic. Branch from `staging`, PR into `staging` only; update tests.
 * **Changes**: `BusinessCategoryPicker` label, placeholder option, and search-unavailable fallback message. Playwright assertion on `/register` in `tests/styl-439-foundation-checkout-gate.spec.ts`.
 * **Verify**: Local Supabase; `npm run test:e2e:agent` for the new register copy test (passed).
+
+### Session (G5 CI misc grouping — 8 Dec 2026)
+* **User / Stuart**: Follow-up after G5 merge — move `styl-335-349-calendar-oauth-audit` from misc to admin-superadmin in `ci-playwright-groups.mjs` so the misc shard is not cancelled on long CI runs (PR #199).
+* **Changes**: Spec reassignment in `scripts/ci-playwright-groups.mjs`. Removed `ci-playwright-groups.mjs` from shared Playwright paths so grouping-only PRs run **misc + admin-superadmin** instead of all eight areas (`playwright-area-paths.json`). STYL-408 assertion for that path map.
+* **CI note**: Run `48000384890` hit ~46m on misc/booking with no uploaded logs (infra kill), not a spec assertion failure; the prior run had misc green in ~3m39s with 58 specs.
+* **Verify**: `node scripts/ci-playwright-paths.mjs print scripts/ci-playwright-groups.mjs`; Playwright `styl-408` glob test (passed).
