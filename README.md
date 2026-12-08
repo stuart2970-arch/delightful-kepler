@@ -5096,3 +5096,8 @@ Highlighted adjustments in the modal:
 * **Changes**: Spec reassignment in `scripts/ci-playwright-groups.mjs`. Removed `ci-playwright-groups.mjs` from shared Playwright paths so grouping-only PRs run **misc + admin-superadmin** instead of all eight areas (`playwright-area-paths.json`). STYL-408 assertion for that path map.
 * **CI note**: Run `48000384890` hit ~46m on misc/booking with no uploaded logs (infra kill), not a spec assertion failure; the prior run had misc green in ~3m39s with 58 specs.
 * **Verify**: `node scripts/ci-playwright-paths.mjs print scripts/ci-playwright-groups.mjs`; Playwright `styl-408` glob test (passed).
+
+### Session (STYL-441 stale checkout next after reauth — 8 Dec 2026)
+* **User / Stuart**: After Embedded Checkout (PR 184), a `next=/billing/checkout…` link could survive sign-in as a different user and mint a live Foundation trial for a super admin or paid tenant. Gate checkout page and API with `tenantRequiresFoundationCheckout`; login drops stale checkout `next` via foundation-activation poll; Playwright regressions (STYL-441).
+* **Changes**: Server gate on `/billing/checkout`; `POST/GET /api/billing/checkout` return 409 or redirect when Foundation checkout not required; login `goToApp` resolves checkout `next` after sign-in; `tests/styl-441-stale-checkout-next.spec.ts`; mock `pk_test` in Playwright `webServer` env for embedded UI.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-441-stale-checkout-next.spec.ts` (4 passed); unit gate specs in `styl-420-421-signup-auth.spec.ts`.

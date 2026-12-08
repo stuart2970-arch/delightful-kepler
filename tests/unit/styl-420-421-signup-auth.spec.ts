@@ -9,6 +9,7 @@ import {
   resolveAuthCallbackNext,
   shouldPreferTokenHashOverPkceCode,
 } from '@/lib/auth/email-confirmation-redirect'
+import { shouldBlockEmbeddedFoundationCheckout } from '@/lib/billing/foundation-checkout-admission'
 import {
   buildSignupCheckoutPath,
   foundationSignupTrialDays,
@@ -72,6 +73,42 @@ test.describe('STYL-421 signup checkout gate', () => {
         is_super_admin: true,
         is_active: false,
         subscription_status: 'incomplete',
+      }),
+    ).toBe(false)
+  })
+
+  test('embedded foundation admission blocks super admins and paid tenants only', () => {
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_super_admin: true,
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: false,
+      }),
+    ).toBe(true)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: true,
+      }),
+    ).toBe(true)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: true,
+        subscription_status: 'active',
+        hasActiveFoundationSubscription: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldBlockEmbeddedFoundationCheckout({
+        role: 'owner',
+        is_active: false,
+        subscription_status: 'pending_checkout',
+        hasActiveFoundationSubscription: false,
       }),
     ).toBe(false)
   })

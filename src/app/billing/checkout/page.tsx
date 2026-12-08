@@ -1,10 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
+import { createClient } from '@supabase/supabase-js'
+import Stripe from 'stripe'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import {
-  isFoundationBillingCheckoutPath,
-  tenantRequiresFoundationCheckout,
-} from '@/lib/billing/signup-checkout-gate'
+import { shouldBlockEmbeddedFoundationCheckout } from '@/lib/billing/foundation-checkout-admission'
+import { lookupHasActiveFoundationSubscription } from '@/lib/billing/foundation-subscription'
+import { isFoundationBillingCheckoutPath } from '@/lib/billing/signup-checkout-gate'
 import BillingCheckoutClient from './BillingCheckoutClient'
 
 export const dynamic = 'force-dynamic'
@@ -29,6 +30,17 @@ async function createSupabaseServerClient() {
         }
       },
     },
+  })
+}
+
+function adminSupabase() {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error('Missing Supabase service role configuration')
+  }
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   })
 }
 
@@ -74,18 +86,28 @@ export default async function BillingCheckoutPage(props: {
       .maybeSingle()
 
     if (profile?.tenant_id) {
-      const { data: tenant } = await supabase
+      const admin = adminSupabase()
+      const { data: tenant } = await admin
         .from('tenants')
-        .select('is_active, subscription_status')
+        .select('is_active, subscription_status, stripe_customer_id')
         .eq('id', profile.tenant_id)
         .maybeSingle()
 
+      const apiKey = process.env.STRIPE_SECRET_KEY || 'sk_test_mock'
+      const stripe = new Stripe(apiKey, { apiVersion: '2023-10-16' as any })
+      const hasActiveFoundationSubscription = await lookupHasActiveFoundationSubscription({
+        supabase: admin,
+        stripeCustomerId: tenant?.stripe_customer_id,
+        stripe,
+      })
+
       if (
-        !tenantRequiresFoundationCheckout({
+        shouldBlockEmbeddedFoundationCheckout({
           role: profile.role,
           is_super_admin: profile.is_super_admin,
           is_active: tenant?.is_active,
           subscription_status: tenant?.subscription_status,
+          hasActiveFoundationSubscription,
         })
       ) {
         redirect('/dashboard')
