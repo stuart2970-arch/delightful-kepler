@@ -5059,6 +5059,7 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: Cloud-agent batch G4 from triage: stop selecting dropped `tenants.business_address` / `postcode`; add widget/chat confirm-details step before booking creates an appointment.
 * **Changes**: Metadata route and FloBot auto-save use `trading_address_*` only; settings route stops destructuring legacy fields; demo seed script updated. `select_slot` returns `[QUICK_CONFIRM_BOOKING: …]`; new `confirm_booking` action performs the book (blocked in owner preview). Widget renders name, email, mobile and **Confirm booking**. Tests: `tests/styl-214-390-address-booking-confirm.spec.ts`; STYL-182/293 updated for `confirm_booking`.
 * **Verify**: `bash scripts/agent-supabase-up.sh`, `npm run build:widget`, Playwright G4 specs on local CLI (passed).
+* **CI note (8 Dec)**: After merging `origin/staging`, run 48006835286 failed `Playwright (misc)` with exit 143 (runner SIGTERM, no failing spec line); `booking-calendar` and `chat-widget` passed.
 
 ### Session (G7 small tech debt and copy — 7 Dec 2026)
 * **User / Stuart**: Dev-batch triage group G7 (STYL-283, 285, 297, 320, 321, 314, 286, 220, 387) in one PR into `staging`. British English, iframe-safe billing, Playwright regression per fix, no `--no-verify`.
