@@ -31,6 +31,7 @@ import {
   openBillingCheckoutFromApi,
 } from '@/lib/navigation/billing-checkout';
 import { isEmbeddedInStyleflo, isFramed } from '@/lib/env/embed-context';
+import { useEmbeddedLayout } from '@/lib/embed/use-embedded-layout';
 import { requestIframeResize } from '@/lib/embed/iframe-resize';
 import EmailDeliveryToggles from './dashboard/EmailDeliveryToggles';
 import BusinessCategoryPicker from './BusinessCategoryPicker';
@@ -38,6 +39,7 @@ import {
   dashboardMobileDrawerDomId,
   useMobileDrawerScrollLock,
 } from '@/lib/ui/use-mobile-drawer-scroll-lock';
+import { useEmbedVisualViewportBox } from '@/lib/ui/use-embed-visual-viewport-box';
 
 const BILLING_CATEGORIES: AddOnCategory[] = [
   'landline', 'mobile', 'whatsapp', 'voice_pack', 'sms_pack', 'data_pack', 'google_calendar', 'microsoft_calendar', 'remove_branding',
@@ -384,11 +386,8 @@ export default function DashboardClient({
 
   useMobileDrawerScrollLock(isMobileMenuOpen);
 
-  const [embeddedChrome, setEmbeddedChrome] = useState(false);
-
-  useEffect(() => {
-    setEmbeddedChrome(isFramed() || isEmbeddedInStyleflo());
-  }, []);
+  const embeddedChrome = useEmbeddedLayout();
+  const embedViewportBox = useEmbedVisualViewportBox(isMobileMenuOpen);
 
   useEffect(() => {
     if (!embeddedChrome || isMobileMenuOpen) return;
@@ -1032,8 +1031,13 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
       <div className="flex flex-1">
         {/* Mobile Menu Backdrop */}
         {isMobileMenuOpen && (
-        <div 
-          className="md:hidden fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" 
+        <div
+          className={`md:hidden fixed left-0 right-0 z-40 bg-black/40 backdrop-blur-sm ${embedViewportBox ? '' : 'inset-0'}`}
+          style={
+            embedViewportBox
+              ? { top: embedViewportBox.offsetTop, height: embedViewportBox.height }
+              : undefined
+          }
           onClick={closeMobileMenu}
         />
       )}
@@ -1041,7 +1045,19 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
       {/* Sidebar Navigation */}
       <aside
         id={dashboardMobileDrawerDomId}
+        data-testid="dashboard-mobile-drawer-aside"
+        data-embed-vv-height={embedViewportBox?.height}
         className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed max-md:top-0 max-md:bottom-auto md:inset-y-0 left-0 z-50 transition-transform duration-300 w-64 max-md:h-svh max-md:max-h-svh md:relative md:h-full md:max-h-none flex-shrink-0 border-r border-[var(--awb-color3)] bg-[var(--awb-color2)] flex flex-col overflow-hidden max-md:overscroll-y-contain`}
+        style={
+          embedViewportBox
+            ? {
+                top: embedViewportBox.offsetTop,
+                height: embedViewportBox.height,
+                maxHeight: embedViewportBox.height,
+                bottom: 'auto',
+              }
+            : undefined
+        }
       >
          <div className="flex-shrink-0 p-6 pb-3">
              <div className="flex items-center justify-between gap-2 mb-4 pl-2 md:mb-6">

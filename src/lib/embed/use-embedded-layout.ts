@@ -9,7 +9,7 @@ function readEmbeddedLayout(): boolean {
 }
 
 export function useEmbeddedLayout(): boolean {
-  const [embedded, setEmbedded] = useState(readEmbeddedLayout);
+  const [embedded, setEmbedded] = useState(false);
 
   useEffect(() => {
     setEmbedded(readEmbeddedLayout());
