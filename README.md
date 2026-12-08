@@ -5055,6 +5055,11 @@ Highlighted adjustments in the modal:
 * **Changes**: `subscriptionStatusAfterSuccessfulInvoice` keeps trialing on £0 `subscription_create` invoices; session-details returns trial fields; payment-confirmed uses British trial copy, £0 today, first payment date, `StartTrial` vs `Purchase`, and hides the receipt line on trials. Tests: `tests/styl-441-payment-confirmed-trial.spec.ts`, `tests/unit/styl-441-trial-invoice-status.spec.ts`; meta-pixel copy assertion updated.
 * **Verify**: Local Supabase. Playwright STYL-441 + meta-pixel specs passed.
 
+### Session (G6 voice reliability and monitoring — 7 Dec 2026)
+* **User / Stuart**: Dev-batch triage group G6 — STYL-340 rate limits, STYL-344 phone `maxDurationSeconds`, STYL-431 connected-accounts Vapi balance UX, STYL-433 pipeline-401 ops alerts and release checklist. PR into `staging` only.
+* **Changes**: Per-IP and per-bot rate limits on both custom LLM completion routes; phone assistant `maxDurationSeconds` 600 (widget parity); superadmin Vapi card shows balance unavailable + MTD ingest spend and assumed concurrency; end-of-call stores `ended_reason` / `cost_usd` and raises `[Vapi Voice] ALERT` for custom-LLM-401 and insufficient-credit ended reasons; `docs/release-checklist.md` landline smoke step.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-g6-voice-reliability.spec.ts` — 8 passed. No Vapi API calls or prod number changes.
+
 ### Session (G11 Tests and CI — STYL-302, STYL-206, STYL-372 — 7 Dec 2026)
 * **User / Stuart**: Dev-ready G11 from triage: fixed-clock UK DST slot coverage, Playwright against deployed staging in CI, and manual read-only production smoke.
 * **Changes**: `tests/unit/availability.spec.ts` STYL-302 for 28 Mar and 31 Oct 2027 (and adjacent Sat/Mon). `playwright.config.ts` honours `PLAYWRIGHT_BASE_URL` (no local `webServer`; remote ignore list for localhost-only specs). `.github/workflows/playwright-staging-deploy.yml` runs Chromium suite on push to `staging` with HTML report and traces (7 days). `tests/styl-372-prod-smoke.spec.ts` + `playwright.prod-smoke.config.ts` + `playwright-prod-smoke.yml` (`workflow_dispatch`).
