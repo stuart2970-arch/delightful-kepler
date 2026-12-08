@@ -134,7 +134,10 @@ function adminClient(): AdminClient {
   });
 }
 
-export async function handleEndOfCallReport(body: unknown): Promise<NextResponse> {
+export async function handleEndOfCallReport(
+  body: unknown,
+  options?: { supabase?: AdminClient },
+): Promise<NextResponse> {
   const message = unwrapVapiMessage(body);
   if (!message || message.type !== 'end-of-call-report') {
     return NextResponse.json({ success: true, ignored: true });
@@ -167,7 +170,7 @@ export async function handleEndOfCallReport(body: unknown): Promise<NextResponse
   const caller = callerNumber(message, call);
   const assistantId = text(call.assistantId) || text(call.assistant?.id) || text(message.assistant?.id);
 
-  const supabase = adminClient();
+  const supabase = options?.supabase ?? adminClient();
   let tenantId = rawTenantId;
   let resolvedChatbotId = chatbotIdHint;
 

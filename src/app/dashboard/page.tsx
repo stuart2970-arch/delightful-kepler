@@ -20,6 +20,10 @@ import {
   missingPostgresColumnName,
   MINIMAL_TENANT_ACTIVE_ADDON_COLUMNS,
 } from '@/lib/postgres/missing-column-error';
+import {
+  countMessagesExcludingPreviewSessions,
+  NON_PREVIEW_CONVERSATION_OR,
+} from '@/lib/metrics/preview-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -376,10 +380,14 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
       chunksCount = count || 0;
     }
 
-    // Metrics (Messages)
+    // Metrics (Messages) — exclude dashboard preview sessions (STYL-286)
     let msgsCount = 0;
-    if (queryFilter && queryFilter.value) {
-      const { count } = await queryClient.from('messages').select('*', { count: 'estimated', head: true }).eq(queryFilter.key, queryFilter.value);
+    const nonPreviewConversationIds = conversations.map((conversation: { id: string }) => conversation.id);
+    if (nonPreviewConversationIds.length > 0) {
+      const { count } = await queryClient
+        .from('messages')
+        .select('*', { count: 'estimated', head: true })
+        .in('conversation_id', nonPreviewConversationIds);
       msgsCount = count || 0;
     }
 
@@ -753,8 +761,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         const [
           tenantsRes,
           usageRes,
-          globalMsgsRes,
-          monthlyMsgsRes,
+          globalMsgsCount,
+          monthlyMsgsCount,
           globalConvsRes,
           monthlyConvsRes,
           globalVoiceRes,
@@ -763,10 +771,10 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
         ] = await Promise.all([
           adminSupabase.from('tenants').select('id, company_name, plan_tier, slug').order('created_at', { ascending: false }),
           adminSupabase.from('usage_ledger').select('quantity, feature_id, tenant_id, actual_cost, usage_type').gte('recorded_at', firstDay.toISOString()).limit(2000),
-          adminSupabase.from('messages').select('*', { count: 'estimated', head: true }),
-          adminSupabase.from('messages').select('*', { count: 'estimated', head: true }).gte('created_at', firstDay.toISOString()),
-          adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', false),
-          adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', false).gte('created_at', firstDay.toISOString()),
+          countMessagesExcludingPreviewSessions(adminSupabase),
+          countMessagesExcludingPreviewSessions(adminSupabase, { gteCreatedAt: firstDay.toISOString() }),
+          adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', false).or(NON_PREVIEW_CONVERSATION_OR),
+          adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', false).or(NON_PREVIEW_CONVERSATION_OR).gte('created_at', firstDay.toISOString()),
           adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', true),
           adminSupabase.from('conversations').select('*', { count: 'estimated', head: true }).eq('is_voice_call', true).gte('created_at', firstDay.toISOString()),
           adminSupabase.from('usage_ledger').select('quantity').eq('usage_type', 'consumption').in('feature_id', [...VOICE_CONSUMPTION_FEATURE_IDS]).limit(1000)
@@ -774,8 +782,8 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
 
         allTenantsList = tenantsRes.data || [];
         allUsage = usageRes.data || [];
-        globalChatMessages = globalMsgsRes.count || 0;
-        monthlyChatMessages = monthlyMsgsRes.count || 0;
+        globalChatMessages = globalMsgsCount || 0;
+        monthlyChatMessages = monthlyMsgsCount || 0;
         globalChatConversations = globalConvsRes.count || 0;
         monthlyChatConversations = monthlyConvsRes.count || 0;
         globalVoiceCalls = globalVoiceRes.count || 0;
