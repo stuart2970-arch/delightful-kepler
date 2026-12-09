@@ -73,6 +73,20 @@
       "src/components/**/BillingView.tsx",
       "src/components/**/Subscription*.tsx"
     ],
+    "embed-dashboard-shell": [
+      "src/lib/embed/**",
+      "src/lib/ui/use-embed-visual-viewport-box.ts",
+      "src/lib/ui/use-mobile-drawer-scroll-lock.ts",
+      "src/components/DashboardClient.tsx",
+      "src/components/IframeResizer.tsx",
+      "src/components/EmbedBootstrap.tsx",
+      "public/playwright-embed-host.html",
+      "tests/styl-mobile-drawer-scroll.spec.ts",
+      "tests/styl-440-embed-height-login.spec.ts",
+      "tests/styl-embed-cross-origin-resize.spec.ts",
+      "tests/unit/embed-visible-viewport.spec.ts",
+      "tests/unit/embed-parent-origin.spec.ts"
+    ],
     "auth": [
       "src/lib/auth/**",
       "src/app/api/auth/**",
@@ -121,12 +135,7 @@
     "misc": [
       ".github/playwright-area-paths.json",
       "scripts/ci-playwright-groups.mjs",
-      "src/components/DashboardClient.tsx",
       "src/lib/ui/**",
-      "src/lib/embed/**",
-      "tests/styl-mobile-drawer-scroll.spec.ts",
-      "tests/styl-embed-cross-origin-resize.spec.ts",
-      "tests/styl-440-embed-height-login.spec.ts",
       "tests/styl-341-352-343-app-security.spec.ts",
       "src/app/.well-known/**",
       "src/app/api/health/**",

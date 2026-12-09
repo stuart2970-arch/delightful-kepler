@@ -42,8 +42,9 @@ export function measureEmbedContentHeight(): number {
 
 export function postIframeResizeToParent(height: number): void {
   if (typeof window === 'undefined' || !shouldRunIframeResizer()) return;
+  const rounded = Math.max(1, Math.ceil(height));
   const targetOrigin = resolveIframeResizePostMessageTarget();
-  window.parent.postMessage({ type: STYLEFLO_IFRAME_RESIZE, height }, targetOrigin);
+  window.parent.postMessage({ type: STYLEFLO_IFRAME_RESIZE, height: rounded }, targetOrigin);
 }
 
 export function requestIframeResize(): void {

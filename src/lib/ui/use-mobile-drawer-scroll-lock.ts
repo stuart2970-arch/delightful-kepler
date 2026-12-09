@@ -30,6 +30,7 @@ export function useMobileDrawerScrollLock(isOpen: boolean): void {
     const previousHtmlOverflow = html.style.overflow
     const previousBodyOverflow = body.style.overflow
     const previousBodyTouchAction = body.style.touchAction
+    const previousBodyOverscroll = body.style.overscrollBehavior
     const scrollY = window.scrollY
 
     html.style.overflow = 'hidden'
@@ -46,6 +47,8 @@ export function useMobileDrawerScrollLock(isOpen: boolean): void {
       event.preventDefault()
     }
 
+    body.style.overscrollBehavior = 'none'
+
     document.addEventListener('touchmove', preventBackgroundTouchMove, { passive: false })
 
     return () => {
@@ -58,6 +61,7 @@ export function useMobileDrawerScrollLock(isOpen: boolean): void {
       body.style.left = ''
       body.style.right = ''
       body.style.width = ''
+      body.style.overscrollBehavior = previousBodyOverscroll
       window.scrollTo(0, scrollY)
     }
   }, [isOpen])

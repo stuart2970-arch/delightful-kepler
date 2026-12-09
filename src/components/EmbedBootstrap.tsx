@@ -5,6 +5,7 @@ import { ensureEmbedParentOriginCaptured } from '@/lib/embed/embed-parent-origin
 import {
   initEmbedFromQuery,
   installEmbedHelloListener,
+  installEmbedParentViewportListener,
   normalizedAppPathSearch,
   resolveSfPathRedirect,
   STYLEFLO_AUTH_DONE,
@@ -22,6 +23,7 @@ export default function EmbedBootstrap() {
     ensureEmbedParentOriginCaptured();
 
     const teardownHello = installEmbedHelloListener();
+    const teardownParentViewport = installEmbedParentViewportListener();
 
     // Email `code` / `token_hash` links navigate once from the login page.
     // Applying sf_path here as well races that navigation.
@@ -62,6 +64,7 @@ export default function EmbedBootstrap() {
 
     return () => {
       teardownHello();
+      teardownParentViewport();
       window.removeEventListener('message', onMessage);
     };
   }, []);
