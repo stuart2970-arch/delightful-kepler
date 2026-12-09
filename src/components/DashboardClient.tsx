@@ -32,7 +32,11 @@ import {
 } from '@/lib/navigation/billing-checkout';
 import { isEmbeddedInStyleflo, isFramed } from '@/lib/env/embed-context';
 import { useEmbeddedLayout } from '@/lib/embed/use-embedded-layout';
-import { requestIframeResize } from '@/lib/embed/iframe-resize';
+import {
+  dispatchEmbedMobileDrawerState,
+  getEmbedVisibleHeightCap,
+} from '@/lib/embed/embed-visible-viewport';
+import { postIframeResizeToParent, requestIframeResize } from '@/lib/embed/iframe-resize';
 import EmailDeliveryToggles from './dashboard/EmailDeliveryToggles';
 import BusinessCategoryPicker from './BusinessCategoryPicker';
 import {
@@ -390,8 +394,19 @@ export default function DashboardClient({
   const embedViewportBox = useEmbedVisualViewportBox(isMobileMenuOpen);
 
   useEffect(() => {
-    if (!embeddedChrome || isMobileMenuOpen) return;
-    requestIframeResize();
+    if (!embeddedChrome) return;
+    dispatchEmbedMobileDrawerState(isMobileMenuOpen);
+    if (typeof window === 'undefined') return;
+    const mobile =
+      (window.visualViewport?.width ?? window.innerWidth) <= 767 ||
+      window.matchMedia('(max-width: 767px)').matches;
+    if (isMobileMenuOpen && mobile) {
+      postIframeResizeToParent(getEmbedVisibleHeightCap());
+      return;
+    }
+    if (!isMobileMenuOpen) {
+      requestIframeResize();
+    }
   }, [embeddedChrome, isMobileMenuOpen]);
 
   const closeMobileMenu = () => {
@@ -1079,7 +1094,10 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
                </button>
              </div>
          </div>
-         <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain styleflo-scrollbar px-6 pb-4 md:px-6 md:pb-6">
+         <div
+           data-testid="dashboard-mobile-drawer-nav-scroll"
+           className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y styleflo-scrollbar px-6 pb-4 md:px-6 md:pb-6"
+         >
             <nav className="space-y-1.5" aria-label="Dashboard">
               {(role === 'member' 
                  ? [

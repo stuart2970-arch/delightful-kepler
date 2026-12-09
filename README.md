@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Embed mobile drawer viewport — 9 Dec 2026)
+* **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
+* **Agent**: `embed-visible-viewport.ts` caps overlay height using optional parent `STYLEFLO_PARENT_VISIBLE_VIEWPORT` postMessages and device `screen` fallback when layout viewport is inflated; mobile drawer open shrinks `STYLEFLO_IFRAME_RESIZE` to that cap; Playwright parent host simulates WordPress scroll + viewport push; `embed-dashboard-shell` Playwright area; updated `tests/styl-mobile-drawer-scroll.spec.ts` and `styl-440-embed-height-login.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/styl-mobile-drawer-scroll.spec.ts tests/styl-440-embed-height-login.spec.ts tests/unit/embed-visible-viewport.spec.ts` (7 passed).
+
 ### Session (G2 embed height + login UX — STYL-440 / STYL-221 / STYL-223 — 8 Dec 2026)
 * **User / Stuart**: In the styleflo.ai/app iframe, mobile iframe height stayed tall after opening the menu and logging out (`min-h-screen` / `100dvh` vs auto-resize); password sign-in briefly showed the form again before `/dashboard`; sign-up success hid the sign-in form until “Sign In Now”.
 * **Agent**: `IframeResizer` intrinsic measure via `#styleflo-embed-measure-root`, allow-listed `postMessage`, route/logout/drawer resize pings; login embed `min-h-0` + redirecting state; dashboard drawer `h-full` when embedded; register success keeps sign-in form visible; `playwright-embed-host.html` WP-style resize handler; `tests/styl-440-embed-height-login.spec.ts`.
