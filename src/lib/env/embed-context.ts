@@ -4,6 +4,10 @@ import {
   isAllowedEmbedParentOriginForResize,
   persistEmbedParentOrigin,
 } from '@/lib/embed/embed-parent-origin';
+import {
+  persistParentVisibleViewport,
+  STYLEFLO_PARENT_VISIBLE_VIEWPORT,
+} from '@/lib/embed/embed-visible-viewport';
 import { getPublicAppOrigin, publicAppPath } from './public-app-url';
 import { resolveEmbedParentOrigins, embedParentAppEntryUrl } from './embed-parent';
 import { resolveSafeSfPathRedirect } from './sf-path';
@@ -96,6 +100,24 @@ export function installEmbedHelloListener(): () => void {
     } catch {
       // ignore
     }
+  };
+  window.addEventListener('message', onMessage);
+  return () => window.removeEventListener('message', onMessage);
+}
+
+/** Optional parent → iframe updates for visible viewport slice (WordPress /app shell). */
+export function installEmbedParentViewportListener(): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const onMessage = (event: MessageEvent) => {
+    if (!event.data || event.data.type !== STYLEFLO_PARENT_VISIBLE_VIEWPORT) return;
+    if (!isAllowedEmbedParentOrigin(event.origin)) return;
+    const height = event.data.height;
+    const offsetTop = event.data.offsetTop;
+    if (typeof height !== 'number' || height <= 0 || typeof offsetTop !== 'number' || offsetTop < 0) {
+      return;
+    }
+    persistParentVisibleViewport({ height, offsetTop });
+    window.dispatchEvent(new Event('resize'));
   };
   window.addEventListener('message', onMessage);
   return () => window.removeEventListener('message', onMessage);

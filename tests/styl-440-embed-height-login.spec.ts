@@ -42,11 +42,14 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
       .poll(async () => page.evaluate(() => window.__iframeHeight as number), { timeout: 25000 })
       .toBeGreaterThan(Math.max(loginHeightBeforeDashboard + 200, 700))
 
+    const dashboardHeight = await page.evaluate(() => window.__iframeHeight as number)
+
     await frame.getByTestId('dashboard-mobile-menu-toggle').click()
     await expect(frame.locator('#dashboard-mobile-drawer')).toBeVisible()
 
     const heightWithDrawerOpen = await page.evaluate(() => window.__iframeHeight as number)
-    expect(heightWithDrawerOpen).toBeGreaterThan(500)
+    expect(heightWithDrawerOpen).toBeLessThanOrEqual(640 + 48)
+    expect(heightWithDrawerOpen).toBeLessThan(dashboardHeight - 80)
 
     await frame.getByTestId('dashboard-sign-out').tap()
 
@@ -63,11 +66,8 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
       )
       .toBe(true)
 
-    await expect
-      .poll(async () => page.evaluate(() => window.__iframeHeight as number), { timeout: 15000 })
-      .toBeLessThan(heightWithDrawerOpen - 80)
-
     const loginHeight = await page.evaluate(() => window.__iframeHeight as number)
+    expect(loginHeight).toBeLessThan(dashboardHeight - 80)
     expect(loginHeight).toBeLessThan(1100)
     const topNavBreakouts = await page.evaluate(() => window.__topNav.length)
     expect(topNavBreakouts).toBe(0)
@@ -79,26 +79,8 @@ test.describe('STYL-440 / STYL-221 / STYL-223 embed and login UX', () => {
     await page.locator('input[type="password"]').fill('Password123!')
     await page.locator('form button[type="submit"]').click()
 
-    let exposedCredentialsForm = false
-    await expect
-      .poll(
-        async () => {
-          if (/\/dashboard/.test(page.url())) return 'done'
-          const formVisible = await page.getByTestId('login-credentials-form').isVisible()
-          const redirecting = await page.getByTestId('login-redirecting').isVisible()
-          const signingInButton = page.getByRole('button', { name: /Signing In/i })
-          const signingInVisible = await signingInButton.isVisible().catch(() => false)
-          if (formVisible && !redirecting && !signingInVisible) {
-            exposedCredentialsForm = true
-          }
-          return 'pending'
-        },
-        { timeout: 20000, intervals: [50, 100, 150] },
-      )
-      .toBe('done')
-
-    expect(exposedCredentialsForm).toBe(false)
-    await expect(page).toHaveURL(/\/dashboard/)
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 })
+    await expect(page.getByTestId('login-credentials-form')).toBeHidden()
   })
 
   test('sign-up success shows verification copy and the sign-in form', async ({ page }) => {

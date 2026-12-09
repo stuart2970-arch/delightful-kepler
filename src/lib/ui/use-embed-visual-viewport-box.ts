@@ -1,20 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { readEmbedVisibleViewportBox } from '@/lib/embed/embed-visible-viewport'
 import { isFramed, isStylefloEmbed } from '@/lib/env/embed-context'
 
 export type EmbedVisualViewportBox = {
   height: number
   offsetTop: number
-}
-
-function readVisualViewportBox(): EmbedVisualViewportBox | null {
-  if (typeof window === 'undefined') return null
-  const vv = window.visualViewport
-  if (vv) {
-    return { height: Math.round(vv.height), offsetTop: Math.round(vv.offsetTop) }
-  }
-  return { height: window.innerHeight, offsetTop: 0 }
 }
 
 /**
@@ -36,7 +28,7 @@ export function useEmbedVisualViewportBox(menuOpen: boolean): EmbedVisualViewpor
     }
 
     const update = () => {
-      setBox(readVisualViewportBox())
+      setBox(readEmbedVisibleViewportBox())
     }
 
     update()
@@ -44,11 +36,13 @@ export function useEmbedVisualViewportBox(menuOpen: boolean): EmbedVisualViewpor
     vv?.addEventListener('resize', update)
     vv?.addEventListener('scroll', update)
     window.addEventListener('resize', update)
+    window.addEventListener('message', update)
 
     return () => {
       vv?.removeEventListener('resize', update)
       vv?.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
+      window.removeEventListener('message', update)
     }
   }, [menuOpen])
 
