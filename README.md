@@ -5131,6 +5131,12 @@ Highlighted adjustments in the modal:
 * **Follow-up (19:30)**: Stuart approved un-hiding one-off SMS packs to match prod sliding catalogue (£5.99–£14.99, £1 steps); no catalogue row changes.
 * **Changes**: Removed `HIDDEN_PURCHASE_CATEGORIES` from `public-catalogue.ts`; `isAddonVisibleInPurchaseUi` always true; account ownership includes SMS in `one_off_packs`. Playwright: API + billing “One-off packs” / `AddOnUpsellModal` regression for SMS pricing; updated STYL-194/200 expectations.
 
+### Session (AddOnUpsellModal embedded checkout bounce — 10 Dec 2026)
+* **User / Stuart (21:24)**: After PR #215, bolt-on/pack Purchase in `AddOnUpsellModal` sent active tenants to `/dashboard` instead of Stripe Embedded Checkout in the styleflo.ai/app iframe.
+* **Root cause**: Client navigates to `/billing/checkout?session_id=…` after POST; `isFoundationBillingCheckoutPath` treated missing `plan` as Foundation signup, so `billing/checkout/page.tsx` ran `shouldBlockEmbeddedFoundationCheckout` and `redirect('/dashboard')` for paying workspaces. Not caused by slider tier prices (PR #215); latent gate mis-classification.
+* **Changes**: `session_id` query excludes Foundation signup path in `signup-checkout-gate.ts`. Playwright `tests/styl-addon-upsell-embedded-checkout.spec.ts` (all four categories in embed iframe).
+* **Verify**: `npm run test:e2e:agent -- tests/styl-addon-upsell-embedded-checkout.spec.ts` (5 passed).
+
 ### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
