@@ -41,6 +41,12 @@ import {
   isFoundationPlanCheckoutRequest,
 } from '@/lib/billing/signup-checkout-gate';
 import {
+  applyResolvedSignupAddonTierToSessionMetadata,
+  parseSignupAddonPricesFromRequestBody,
+  resolveSignupAddonTierForCheckout,
+} from '@/lib/billing/signup-addon-tier-params';
+import { slidingCatalogReady } from '@/lib/billing/sliding-addon-tiers';
+import {
   applyEmbeddedCheckoutMode,
   buildEmbeddedCheckoutApiResponse,
   checkoutAfterSuccessPath,
@@ -686,11 +692,23 @@ export async function POST(req: Request) {
       // Modular addon IDs (google_calendar_addon, data_pack_500, landline_addon, mobile_addon, etc.)
       const rawAddons = body.addons || body.addonCatalogIds;
       const selectedAddonIds = parseAddonIds(rawAddons);
+      const signupAddonPrices = parseSignupAddonPricesFromRequestBody(
+        body && typeof body === 'object' ? (body as Record<string, unknown>) : {},
+      );
+
+      const sessionMetadata: Record<string, string> = {
+        tenant_id: tenantId || '',
+        plan_tier: 'base_tier',
+        plan: 'foundation',
+      };
+      if (selectedAddonIds.length > 0) {
+        sessionMetadata.selected_addons = selectedAddonIds.join(',');
+      }
 
       if (selectedAddonIds.length > 0) {
         const { data: dbAddons, error: addonError } = await supabase
           .from('addon_catalog')
-          .select('id, name, description, monthly_price_pence, category, is_active, is_sliding, stripe_price_id, stripe_product_id')
+          .select('id, name, description, monthly_price_pence, category, is_active, is_sliding, stripe_price_id, stripe_product_id, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes, included_sms, max_sms')
           .in('id', selectedAddonIds);
 
         if (addonError || !dbAddons) {
@@ -713,10 +731,33 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'This pack can be bought from your dashboard after you sign up' }, { status: 400, headers: corsHeaders(req) });
           }
 
+          let unitAmountPence = addon.monthly_price_pence;
+          let voiceMinutes = addon.included_voice_minutes || 0;
+          let smsCount = addon.included_sms || 0;
+
+          if (addon.is_sliding && slidingCatalogReady(addon)) {
+            const tier = resolveSignupAddonTierForCheckout(addon, signupAddonPrices[addonId]);
+            unitAmountPence = tier.pricePence;
+            if (addon.max_voice_minutes != null || addon.included_voice_minutes != null) {
+              voiceMinutes = tier.voiceMinutes;
+            }
+            if (addon.max_sms != null || addon.included_sms != null) {
+              smsCount = tier.sms;
+            }
+            applyResolvedSignupAddonTierToSessionMetadata(sessionMetadata, addonId, tier);
+          }
+
+          if (addon.category === 'mobile' || addon.id === 'mobile_addon') {
+            voiceMinutes = 0;
+          }
+
           const built = buildAddonCheckoutLineItem({
             addon,
-            unitAmountPence: addon.monthly_price_pence,
-            description: buildCheckoutLineDescription(addon),
+            unitAmountPence,
+            description: buildCheckoutLineDescription(addon, {
+              voiceMinutes,
+              sms: smsCount,
+            }),
             recurring: true,
             metadata: {
               addon_catalog_id: addon.id,
@@ -729,15 +770,6 @@ export async function POST(req: Request) {
           }
           lineItems.push(built.lineItem);
         }
-      }
-
-      const sessionMetadata: Record<string, string> = {
-        tenant_id: tenantId || '',
-        plan_tier: 'base_tier',
-        plan: 'foundation',
-      };
-      if (selectedAddonIds.length > 0) {
-        sessionMetadata.selected_addons = selectedAddonIds.join(',');
       }
 
       const afterSuccessPath = checkoutAfterSuccessPath(returnUrl);
@@ -784,6 +816,11 @@ export async function POST(req: Request) {
 
       if (isPlaywrightStripeMock(apiKey)) {
         const trialDays = foundationCheckoutTrialPeriodDays();
+        const checkoutLineItemAmountsPence = lineItems.map((item) => {
+          if (item.price_data?.unit_amount != null) return item.price_data.unit_amount;
+          if (typeof item.price === 'string') return 'stripe_price';
+          return null;
+        });
         return NextResponse.json({
           ...mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath),
           mode: 'subscription',
@@ -795,6 +832,7 @@ export async function POST(req: Request) {
           customer_email: sessionParams.customer_email ?? null,
           invoice_creation: sessionParams.invoice_creation,
           customer_invoice_settings: buildStripeCustomerInvoiceSettings(),
+          checkout_line_item_amounts_pence: checkoutLineItemAmountsPence,
         }, { headers: corsHeaders(req) });
       }
 

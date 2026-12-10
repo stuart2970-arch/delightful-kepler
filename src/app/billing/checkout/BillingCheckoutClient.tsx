@@ -11,6 +11,7 @@ import {
 } from '@/lib/navigation/embedded-checkout-nav'
 import { dashboardFetch } from '@/lib/auth/dashboard-auth-headers'
 import { publicAppPath } from '@/lib/env/public-app-url'
+import { parseSignupAddonPriceParamsFromSearchParams } from '@/lib/billing/signup-addon-tier-params'
 
 const publishableKey = (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').trim()
 
@@ -48,6 +49,12 @@ function BillingCheckoutInner() {
     } else if (plan) {
       body.plan = plan
       if (addonsRaw) body.addons = addonsRaw
+      const signupPrices = parseSignupAddonPriceParamsFromSearchParams(searchParams)
+      if (Object.keys(signupPrices).length > 0) {
+        body.addonPrices = Object.fromEntries(
+          Object.entries(signupPrices).map(([id, raw]) => [id, Number(raw)]),
+        )
+      }
     } else {
       body.plan = 'foundation'
     }

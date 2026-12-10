@@ -34,6 +34,7 @@ import {
   resolveFoundationCheckoutTenantStatus,
 } from '@/lib/billing/foundation-checkout-session';
 import { maybeSendServerFirstChargeConversion } from '@/lib/billing/tracking/server-first-charge';
+import { signupActivationMetadataFromCheckoutSession } from '@/lib/billing/signup-addon-tier-params';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {
@@ -1823,12 +1824,24 @@ async function processStripeBillingEventBody(
     const selectedAddonsStr = dataObject.metadata?.selected_addons;
     if (selectedAddonsStr && targetTenantId) {
       const addonIds = selectedAddonsStr.split(',').map((s: string) => s.trim()).filter(Boolean);
+      const sessionMetadata =
+        dataObject.metadata && typeof dataObject.metadata === 'object'
+          ? (dataObject.metadata as Record<string, string>)
+          : {};
       for (const addonId of addonIds) {
+        const { data: catalogAddon } = await supabaseAdmin
+          .from('addon_catalog')
+          .select('id, category, monthly_price_pence, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes, included_sms, max_sms, is_sliding')
+          .eq('id', addonId)
+          .maybeSingle();
+        const activationMetadata = catalogAddon
+          ? signupActivationMetadataFromCheckoutSession(catalogAddon, sessionMetadata)
+          : {};
         const activated = await activateBoltOnByCatalogId({
           supabaseAdmin,
           tenantId: targetTenantId,
           addonCatalogId: addonId,
-          metadata: {},
+          metadata: activationMetadata,
           allocateRollingCredits,
         });
         if (activated.retry) {

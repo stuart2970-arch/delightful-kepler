@@ -314,7 +314,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
       data: {
         addonCatalogId: 'landline_addon',
         tenantId: '10000000-0000-0000-0000-000000000001',
-        customPricePence: 99999, // max is 1999p
+        customPricePence: 99999, // max is 1899p (landline catalogue)
       },
     });
     expect(res.status()).toBe(400);
