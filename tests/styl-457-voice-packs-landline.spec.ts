@@ -79,6 +79,35 @@ test.describe('STYL-457 voice packs and landline monthly allowance', () => {
     }
   });
 
+  test('sms pack catalogue and billing One-off section show £5.99–£14.99 sliding tiers (STYL-457)', async ({ page, request }) => {
+    const res = await request.get('/api/billing/addons?category=sms_pack');
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    const list = Array.isArray(body) ? body : body.addons || [];
+    const smsPack = list.find((item: { id?: string }) => item.id === 'sms_pack_100');
+    expect(smsPack).toBeTruthy();
+    expect(smsPack.price_step_pence).toBe(100);
+    const tiers = listSlidingTiers(smsPack);
+    expect(tiers.length).toBe(10);
+    expect(tiers[0].pricePence).toBe(599);
+    expect(tiers[tiers.length - 1].pricePence).toBe(1499);
+    expect(tiers[0].sms).toBe(100);
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(session.user.email);
+    await page.locator('input[type="password"]').fill('Password123!');
+    await page.locator('form button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
+    await page.goto('/dashboard?tab=billing');
+    await expect(page.getByRole('heading', { name: 'One-off packs' })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('heading', { name: 'SMS Text Pack' })).toBeVisible();
+    await expect(page.getByText('From £5.99').first()).toBeVisible();
+    await page.getByRole('button', { name: /Purchase SMS Credits/i }).click();
+    await expect(page.getByRole('heading', { name: 'SMS Credit Pack' })).toBeVisible();
+    await expect(page.getByText('£5.99').first()).toBeVisible();
+    await expect(page.getByText(/Purchase 100 messages for £5\.99/i)).toBeVisible();
+  });
+
   test('landline invoice_addon minutes appear on billing and match monthly allowance', async ({ page }) => {
     await admin.from('usage_ledger').delete().eq('tenant_id', ISOLATED_TENANT);
     const now = new Date();
