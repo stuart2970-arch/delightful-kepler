@@ -58,6 +58,7 @@ test.describe('STYL-312 legacy plan tier voice cap', () => {
         loadPeriodConsumption: async () => ({ consumed: 10, error: null }),
         loadPlanVoiceInLedger: async () => ({ quantity: 0, error: null }),
         loadPurchasedPackInLedger: async () => ({ quantity: 0, error: null }),
+        loadMonthlyVoiceInLedger: async () => ({ quantity: 0, error: null }),
       },
     );
     expect(result.catalogLimit).toBe(foundationVoiceMinutesCap());

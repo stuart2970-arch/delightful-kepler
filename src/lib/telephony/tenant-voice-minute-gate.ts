@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   loadCurrentPeriodVoiceConsumption,
+  loadMonthlyVoiceAllowanceInLedger,
   loadPlanVoiceAllocationInLedger,
   loadPurchasedPackVoiceAllocationInLedger,
   loadRolloverBalance,
@@ -23,6 +24,7 @@ export type TenantVoiceMinuteSources = {
   loadPeriodConsumption: (tenantId: string) => Promise<{ consumed: number; error: string | null }>;
   loadPlanVoiceInLedger: (tenantId: string) => Promise<{ quantity: number; error: string | null }>;
   loadPurchasedPackInLedger: (tenantId: string) => Promise<{ quantity: number; error: string | null }>;
+  loadMonthlyVoiceInLedger: (tenantId: string) => Promise<{ quantity: number; error: string | null }>;
 };
 
 function defaultSources(supabase: SupabaseClient): TenantVoiceMinuteSources {
@@ -48,6 +50,7 @@ function defaultSources(supabase: SupabaseClient): TenantVoiceMinuteSources {
     loadPeriodConsumption: (tenantId) => loadCurrentPeriodVoiceConsumption(tenantId, supabase),
     loadPlanVoiceInLedger: (tenantId) => loadPlanVoiceAllocationInLedger(tenantId, supabase),
     loadPurchasedPackInLedger: (tenantId) => loadPurchasedPackVoiceAllocationInLedger(tenantId, supabase),
+    loadMonthlyVoiceInLedger: (tenantId) => loadMonthlyVoiceAllowanceInLedger(tenantId, supabase),
   };
 }
 
@@ -97,16 +100,28 @@ export async function evaluateTenantVoiceMinuteGate(
     planTier,
   });
 
+  let monthlyVoiceInLedger = 0;
+  let monthlyReadError: string | null = null;
+  if (!balanceRead.error) {
+    const monthly = await sources.loadMonthlyVoiceInLedger(tenantId);
+    monthlyVoiceInLedger = monthly.quantity;
+    monthlyReadError = monthly.error;
+    if (logPrefix && monthly.error) {
+      console.error(`${logPrefix} monthly voice allowance read failed for tenant ${tenantId}; allowing the call.`, monthly.error);
+    }
+  }
+
   let periodError: string | null = null;
   let currentPeriodConsumed = balanceRead.consumed;
-  if (!balanceRead.error && balanceRead.allocated <= 0 && catalogLimit !== undefined) {
+  const usesMonthlyWindow = !balanceRead.error && balanceRead.allocated <= 0 && monthlyVoiceInLedger > 0;
+  if (!balanceRead.error && ((balanceRead.allocated <= 0 && catalogLimit !== undefined) || usesMonthlyWindow)) {
     const period = await sources.loadPeriodConsumption(tenantId);
     if (period.error) {
       periodError = period.error;
       if (logPrefix) {
         console.error(`${logPrefix} usage_ledger read failed for tenant ${tenantId}; allowing the call.`, period.error);
       }
-    } else {
+    } else if (balanceRead.allocated <= 0 || usesMonthlyWindow) {
       currentPeriodConsumed = period.consumed;
     }
   }
@@ -125,7 +140,7 @@ export async function evaluateTenantVoiceMinuteGate(
   }
 
   const balance =
-    balanceRead.error || periodError || ledgerSplitError
+    balanceRead.error || periodError || ledgerSplitError || monthlyReadError
       ? null
       : buildVoiceGateBalance({
           rolloverAllocated: balanceRead.allocated,
@@ -135,6 +150,7 @@ export async function evaluateTenantVoiceMinuteGate(
           catalogLimit,
           planVoiceAllocatedInLedger: planVoiceInLedger,
           purchasedPackAllocationInLedger: purchasedPackInLedger,
+          monthlyAllowanceInLedger: monthlyVoiceInLedger,
         });
 
   const decision = decideVoiceMinuteGate({ balance, catalogLimit });

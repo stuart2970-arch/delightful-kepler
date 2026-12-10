@@ -2,8 +2,8 @@ import disabledAddonsList from './disabled-addons.json';
 
 export const EXPECTED_DISABLED_ADDON_IDS: readonly string[] = disabledAddonsList;
 
-/** One-off voice/SMS slider packs are retired from customer purchase surfaces (STYL-367). */
-export const HIDDEN_PURCHASE_CATEGORIES = new Set(['voice_pack', 'sms_pack']);
+/** One-off SMS packs stay off customer purchase surfaces. Voice packs are sellable (STYL-457). */
+export const HIDDEN_PURCHASE_CATEGORIES = new Set(['sms_pack']);
 
 /**
  * Shared filter for "publicly sellable" add-ons.

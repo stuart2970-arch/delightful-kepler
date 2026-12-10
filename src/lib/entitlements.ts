@@ -12,6 +12,7 @@ import {
 } from './telephony/voice-minute-gate';
 import { PLAN_VOICE_PREFIX } from './billing/credit-grant-keys';
 import {
+  isMonthlyAllowanceSectorTag,
   isPurchasedPackSectorTag,
   resolveAllocationExpiresAt,
 } from './billing/credit-allocation-policy';
@@ -322,6 +323,28 @@ export async function loadPurchasedPackVoiceAllocationInLedger(
   return { quantity, error: null };
 }
 
+export async function loadMonthlyVoiceAllowanceInLedger(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+  now = new Date(),
+): Promise<{ quantity: number; error: string | null }> {
+  const result = await supabase
+    .from('usage_ledger')
+    .select('quantity, sector_tag')
+    .eq('tenant_id', tenantId)
+    .eq('usage_type', 'allocation')
+    .eq('feature_id', 'voice_minutes')
+    .gte('expires_at', now.toISOString());
+  if (result?.error) {
+    return { quantity: 0, error: result.error.message || 'usage_ledger read failed' };
+  }
+  const quantity = (result?.data ?? []).reduce((sum: number, row: { quantity?: number | null; sector_tag?: string | null }) => {
+    if (!isMonthlyAllowanceSectorTag(row.sector_tag)) return sum;
+    return sum + Number(row.quantity || 0);
+  }, 0);
+  return { quantity, error: null };
+}
+
 export async function loadPlanVoiceAllocationInLedger(
   tenantId: string,
   supabase: { from: (table: string) => any } = createAdminClient(),
@@ -379,13 +402,22 @@ export async function loadTenantVoiceGateAllowance(
     planTier,
   });
 
+  const monthlyVoiceRead = await loadMonthlyVoiceAllowanceInLedger(tenantId, supabase);
+  if (monthlyVoiceRead.error) {
+    return { ok: false, error: monthlyVoiceRead.error };
+  }
+
   let currentPeriodConsumed = balanceRead.balance.voice_minutes_consumed;
-  if (balanceRead.balance.voice_minutes_allocated <= 0 && catalogLimit !== undefined) {
+  const usesMonthlyWindow =
+    balanceRead.balance.voice_minutes_allocated <= 0 && monthlyVoiceRead.quantity > 0;
+  if ((balanceRead.balance.voice_minutes_allocated <= 0 && catalogLimit !== undefined) || usesMonthlyWindow) {
     const period = await loadCurrentPeriodVoiceConsumption(tenantId, supabase);
     if (period.error) {
       return { ok: false, error: period.error };
     }
-    currentPeriodConsumed = period.consumed;
+    if (balanceRead.balance.voice_minutes_allocated <= 0 || usesMonthlyWindow) {
+      currentPeriodConsumed = period.consumed;
+    }
   }
 
   const planMinutes = typeof catalogLimit === 'number' ? catalogLimit : null;
@@ -411,6 +443,7 @@ export async function loadTenantVoiceGateAllowance(
     catalogLimit,
     planVoiceAllocatedInLedger: planVoiceInLedger,
     purchasedPackAllocationInLedger: purchasedPackInLedger,
+    monthlyAllowanceInLedger: monthlyVoiceRead.quantity,
   });
 
   return {

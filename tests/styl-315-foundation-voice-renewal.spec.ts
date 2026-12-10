@@ -280,7 +280,7 @@ test.describe('STYL-315 Foundation voice renewal', () => {
       const body = await response.text();
       expect(body).toContain('https://api.vapi.ai/twilio/inbound_call');
       expect(body).not.toContain("We can't take your call right now");
-      expect(logs.join('\n')).toContain('reason: plan_default');
+      expect(logs.join('\n')).toContain('reason: under_allowance');
       expect(logs.join('\n')).toContain('consumed: 0');
     } finally {
       console.log = original;
