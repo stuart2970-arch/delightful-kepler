@@ -5141,3 +5141,8 @@ Highlighted adjustments in the modal:
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
 * **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).
+
+### Session (Embedded checkout purchase vs subscription copy — 10 Dec 2026)
+* **User / Stuart**: On `/billing/checkout?session_id=…`, one-off SMS/voice packs showed “Complete your subscription”. Should follow Stripe Checkout `mode` (payment vs subscription).
+* **Changes**: Checkout API embeds `mode`; session stash carries `checkoutMode`; `session-details` returns `mode` and `addon_catalog_id`; checkout page heading and `document.title` from `embedded-checkout-page-copy.ts`. Playwright `tests/styl-embedded-checkout-heading.spec.ts`; addon embed spec asserts pack vs bolt-on headings.
+* **Verify**: `npm run test:e2e:agent` — `styl-embedded-checkout-heading`, `styl-addon-upsell-embedded-checkout`, unit copy spec (9 passed).

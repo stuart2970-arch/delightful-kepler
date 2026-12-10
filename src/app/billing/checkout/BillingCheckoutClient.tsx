@@ -1,9 +1,15 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js'
 import { EmbeddedCheckoutProvider, EmbeddedCheckout } from '@stripe/react-stripe-js'
+import type { EmbeddedCheckoutMode } from '@/lib/billing/embedded-checkout'
+import {
+  embeddedCheckoutDocumentTitle,
+  embeddedCheckoutPageHeading,
+  resolveEmbeddedCheckoutMode,
+} from '@/lib/billing/embedded-checkout-page-copy'
 import {
   clearEmbeddedCheckoutPayload,
   readEmbeddedCheckoutPayload,
@@ -14,10 +20,26 @@ import { publicAppPath } from '@/lib/env/public-app-url'
 
 const publishableKey = (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').trim()
 
+async function fetchCheckoutModeFromSession(
+  sessionId: string,
+): Promise<EmbeddedCheckoutMode | null> {
+  const res = await dashboardFetch(
+    `/api/billing/session-details?session_id=${encodeURIComponent(sessionId)}`,
+  )
+  if (!res.ok) return null
+  const data = await res.json().catch(() => ({}))
+  return resolveEmbeddedCheckoutMode({
+    mode: data.mode,
+    addonCatalogId: data.addon_catalog_id,
+    sessionId,
+  })
+}
+
 function BillingCheckoutInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [clientSecret, setClientSecret] = useState<string | null>(null)
+  const [checkoutMode, setCheckoutMode] = useState<EmbeddedCheckoutMode>('subscription')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -26,11 +48,46 @@ function BillingCheckoutInner() {
     return loadStripe(publishableKey)
   }, [])
 
+  const applyCheckoutMode = useCallback((mode: EmbeddedCheckoutMode) => {
+    setCheckoutMode(mode)
+  }, [])
+
+  const resolveAndApplyMode = useCallback(
+    async (input: {
+      mode?: unknown
+      addonCatalogId?: unknown
+      sessionId: string
+      cachedMode?: EmbeddedCheckoutMode
+    }) => {
+      if (input.cachedMode) {
+        applyCheckoutMode(input.cachedMode)
+        return
+      }
+      const fromPayload = resolveEmbeddedCheckoutMode({
+        mode: input.mode,
+        addonCatalogId: input.addonCatalogId,
+        sessionId: input.sessionId,
+      })
+      if (input.mode === 'payment' || input.mode === 'subscription') {
+        applyCheckoutMode(fromPayload)
+        return
+      }
+      const fromApi = await fetchCheckoutModeFromSession(input.sessionId)
+      applyCheckoutMode(fromApi ?? fromPayload)
+    },
+    [applyCheckoutMode],
+  )
+
   const createSession = useCallback(async () => {
     const cached = readEmbeddedCheckoutPayload()
     const sessionIdParam = searchParams.get('session_id')
     if (cached?.clientSecret && (!sessionIdParam || cached.sessionId === sessionIdParam)) {
       setClientSecret(cached.clientSecret)
+      await resolveAndApplyMode({
+        mode: cached.checkoutMode,
+        sessionId: cached.sessionId,
+        cachedMode: cached.checkoutMode,
+      })
       setLoading(false)
       return
     }
@@ -84,17 +141,45 @@ function BillingCheckoutInner() {
       setLoading(false)
       return
     }
-    stashEmbeddedCheckoutPayload({ clientSecret: secret, sessionId, returnUrl: data.returnUrl })
+    const resolvedMode = resolveEmbeddedCheckoutMode({
+      mode: data.mode,
+      addonCatalogId:
+        addonCatalogId ||
+        (typeof data.metadata === 'object' && data.metadata !== null
+          ? (data.metadata as Record<string, string>).addon_catalog_id
+          : undefined),
+      sessionId,
+    })
+    stashEmbeddedCheckoutPayload({
+      clientSecret: secret,
+      sessionId,
+      returnUrl: data.returnUrl,
+      checkoutMode: resolvedMode,
+    })
     setClientSecret(secret)
+    applyCheckoutMode(resolvedMode)
     setLoading(false)
-  }, [router, searchParams])
+  }, [router, searchParams, resolveAndApplyMode, applyCheckoutMode])
 
   useEffect(() => {
-    void createSession()
+    let cancelled = false
+    const boot = async () => {
+      await createSession()
+      if (cancelled) return
+    }
+    void boot()
     return () => {
+      cancelled = true
       clearEmbeddedCheckoutPayload()
     }
   }, [createSession])
+
+  useLayoutEffect(() => {
+    if (loading || error || !clientSecret) return
+    document.title = embeddedCheckoutDocumentTitle(checkoutMode)
+  }, [loading, error, clientSecret, checkoutMode])
+
+  const pageHeading = embeddedCheckoutPageHeading(checkoutMode)
 
   if (!publishableKey) {
     return (
@@ -136,7 +221,7 @@ function BillingCheckoutInner() {
   return (
     <main className="min-h-screen bg-[#FAF9FC] py-8 px-4">
       <div className="mx-auto w-full max-w-xl">
-        <h1 className="mb-6 text-center text-xl font-semibold text-[#260475]">Complete your subscription</h1>
+        <h1 className="mb-6 text-center text-xl font-semibold text-[#260475]">{pageHeading}</h1>
         <EmbeddedCheckoutProvider stripe={stripePromise} options={{ clientSecret }}>
           <EmbeddedCheckout />
         </EmbeddedCheckoutProvider>

@@ -587,7 +587,12 @@ export async function POST(req: Request) {
 
       if (isPlaywrightStripeMock(apiKey)) {
         return NextResponse.json({
-          ...mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath),
+          ...mockEmbeddedCheckoutApiResponse(
+            isOneOff ? 'cs_test_mock_payment' : 'cs_test_mock',
+            afterSuccessPath,
+            process.env,
+            isOneOff ? 'payment' : 'subscription',
+          ),
           cataloguePricePence: finalPricePence,
           metadata: sessionConfig.metadata,
           subscription_data: sessionConfig.subscription_data,

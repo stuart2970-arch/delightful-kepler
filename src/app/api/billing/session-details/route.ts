@@ -102,6 +102,8 @@ export async function GET(req: Request) {
       amountPaid === 0 &&
       (subscriptionStatus === 'trialing' || trialEndUnix != null);
 
+    const checkoutMode = session.mode === 'payment' ? 'payment' : 'subscription';
+
     return NextResponse.json({
       success: true,
       amount_paid: amountPaid,
@@ -109,6 +111,8 @@ export async function GET(req: Request) {
       order_id: orderOrSubscriptionId,
       payment_status: session.payment_status,
       status: session.status,
+      mode: checkoutMode,
+      addon_catalog_id: session.metadata?.addon_catalog_id || '',
       plan_tier: session.metadata?.plan_tier || 'base_tier',
       selected_addons: session.metadata?.selected_addons || '',
       subscription_status: subscriptionStatus,
