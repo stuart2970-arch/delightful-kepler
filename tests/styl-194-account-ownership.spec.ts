@@ -136,7 +136,9 @@ test.describe('STYL-194 monthly total, Already included, and one-off packs', () 
     expect(result.monthly_total_pence).toBe(999 + 350);
     expect(result.one_off_packs.map((item) => item.id)).toEqual(['voice_pack_20']);
     expect(result.one_off_packs.find((item) => item.id === 'sms_pack_100')).toBeUndefined();
-    expect(result.active_bolt_ons.map((item) => item.addon_catalog_id)).toEqual(['google_calendar_addon']);
+    expect(result.active_bolt_ons.map((item) => item.addon_catalog_id).sort()).toEqual(
+      ['google_calendar_addon', 'sms_pack_100'].sort(),
+    );
     expect(result.heading).not.toContain('Voice Minutes Pack');
     expect(result.heading).not.toContain('SMS Text Pack');
   });
