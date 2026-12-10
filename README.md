@@ -5122,3 +5122,11 @@ Highlighted adjustments in the modal:
 * **Root cause**: `HIDDEN_PURCHASE_CATEGORIES` in `public-catalogue.ts`; monthly ledger grants excluded from `loadRolloverBalance` / `resolveVoiceAllowance` (only `one_off` packs rolled in). Repo seed/migrations had £15–£50 and 20–100 minutes vs prod £14.99–£39.99 and 30–130.
 * **Changes**: Voice packs visible again; SMS packs stay hidden. `loadMonthlyVoiceAllowanceInLedger` + gate/dashboard wiring. Migration `20261210120000_styl457_voice_pack_catalogue.sql`. Playwright `tests/styl-457-voice-packs-landline.spec.ts`; billing CI group updates.
 * **Verify**: `npm run typecheck`; Playwright unit + e2e specs for STYL-457 (local Supabase).
+
+### Session (STYL-457 voice pack £1 steps — 10 Dec 2026)
+* **Follow-up**: Production `voice_pack_20` uses `price_step_pence = 100`; migration `20261210120000_styl457_voice_pack_catalogue.sql` had incorrectly used 500 before apply anywhere.
+* **Changes**: Set `price_step_pence = 100` in that migration; tightened STYL-457 Playwright and STYL-434 unit tests for 26 tiers at £1 increments.
+
+### Session (STYL-457 SMS packs visible — 10 Dec 2026)
+* **Follow-up (19:30)**: Stuart approved un-hiding one-off SMS packs to match prod sliding catalogue (£5.99–£14.99, £1 steps); no catalogue row changes.
+* **Changes**: Removed `HIDDEN_PURCHASE_CATEGORIES` from `public-catalogue.ts`; `isAddonVisibleInPurchaseUi` always true; account ownership includes SMS in `one_off_packs`. Playwright: API + billing “One-off packs” / `AddOnUpsellModal` regression for SMS pricing; updated STYL-194/200 expectations.
