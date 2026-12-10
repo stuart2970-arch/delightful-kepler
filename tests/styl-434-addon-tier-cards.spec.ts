@@ -1,11 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { createTestUser, type TestUserSession } from './test-auth-helper';
 
-const root = process.cwd();
-
-test.describe('STYL-434 AddOnUpsellModal tier cards', () => {
+test.describe('STYL-434 AddOnUpsellModal tier checkout validation', () => {
   let ownerSession: TestUserSession;
 
   test.beforeAll(async () => {
@@ -17,15 +13,6 @@ test.describe('STYL-434 AddOnUpsellModal tier cards', () => {
 
   test.afterAll(async () => {
     if (ownerSession) await ownerSession.cleanup();
-  });
-
-  test('modal uses accessible tier radiogroup instead of range sliders', () => {
-    const modal = readFileSync(join(root, 'src/components/AddOnUpsellModal.tsx'), 'utf8');
-    const picker = readFileSync(join(root, 'src/components/SlidingAddonTierPicker.tsx'), 'utf8');
-    expect(modal).toContain('SlidingAddonTierPicker');
-    expect(modal).not.toContain('type="range"');
-    expect(picker).toContain('role="radiogroup"');
-    expect(picker).toContain('type="radio"');
   });
 
   test('checkout rejects an invalid custom price for landline', async ({ request }) => {

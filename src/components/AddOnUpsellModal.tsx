@@ -141,21 +141,6 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
     }
   };
 
-  const getCategoryTitle = () => {
-    switch (category) {
-      case 'landline': return 'Add a Landline Number';
-      case 'mobile': return 'Add a Mobile Number';
-      case 'whatsapp': return 'WhatsApp Integration (Unavailable)';
-      case 'voice_pack': return 'Voice Minutes Bolt-on';
-      case 'sms_pack': return 'SMS Messages Bolt-on';
-      case 'data_pack': return 'Knowledge Base Capacity';
-      case 'google_calendar': return 'Google Calendar Integration Bolt-on';
-      case 'microsoft_calendar': return 'Microsoft Outlook Calendar Integration Bolt-on';
-      case 'remove_branding': return 'Remove StyleFlo branding';
-      default: return 'Upgrade Feature';
-    }
-  };
-
   // Extract catalog items
   const activeAddOns = addOns.filter((a: any) => a.is_active !== false);
   const landlineItem = activeAddOns.find((a) => a.id === 'landline_addon') || activeAddOns.find((a) => a.category === 'landline');
@@ -186,6 +171,21 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
   const smsMaxSteps = Math.max(0, smsTiers.length - 1);
   const safeSmsStep = Math.min(smsStep, smsMaxSteps);
   const smsSelection = smsItem ? tierAtStep(smsItem, safeSmsStep) : null;
+
+  const getCategoryTitle = () => {
+    switch (category) {
+      case 'landline': return 'Add a Landline Number';
+      case 'mobile': return 'Add a Mobile Number';
+      case 'whatsapp': return 'WhatsApp Integration (Unavailable)';
+      case 'voice_pack': return voiceItem?.name || 'Voice Minutes Pack';
+      case 'sms_pack': return smsItem?.name || 'SMS Pack';
+      case 'data_pack': return 'Knowledge Base Capacity';
+      case 'google_calendar': return 'Google Calendar Integration Bolt-on';
+      case 'microsoft_calendar': return 'Microsoft Outlook Calendar Integration Bolt-on';
+      case 'remove_branding': return 'Remove StyleFlo branding';
+      default: return 'Upgrade Feature';
+    }
+  };
 
   if (!isOpen) return null;
 
