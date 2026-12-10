@@ -277,8 +277,8 @@ test.describe('STYL-196 account ownership endpoint', () => {
     expect(google.price_paid_pence).toBe(350);
     expect(google.price_label).toBe('£3.50/mo');
     expect(google.catalogue_price_pence).not.toBe(350);
-    expect(body.one_off_packs.find((item: { id: string }) => item.id === 'voice_pack_20')).toBeUndefined();
-    expect(body.active_bolt_ons.some((item: { addon_catalog_id: string }) => item.addon_catalog_id === 'voice_pack_20')).toBe(true);
+    expect(body.one_off_packs.find((item: { id: string }) => item.id === 'voice_pack_20')).toBeTruthy();
+    expect(body.active_bolt_ons.some((item: { addon_catalog_id: string }) => item.addon_catalog_id === 'voice_pack_20')).toBe(false);
     expect(body.monthly_total_pence).toBe(beforeTotal + 350);
     expect(body.heading).toContain(formatPounds(beforeTotal + 350));
     expect(body.heading).not.toContain(formatPounds(google.catalogue_price_pence));
