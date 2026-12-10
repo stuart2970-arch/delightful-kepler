@@ -192,7 +192,12 @@ test.describe('AddOnUpsellModal catalogue tier sliders', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ clientSecret: 'cs_test_slider', url: 'https://checkout.stripe.test/cs' }),
+          body: JSON.stringify({
+            clientSecret: 'cs_test_slider_secret_mock',
+            sessionId: 'cs_test_slider',
+            embedded: true,
+            returnUrl: 'http://localhost:3001/billing/return?session_id={CHECKOUT_SESSION_ID}',
+          }),
         });
       });
 
