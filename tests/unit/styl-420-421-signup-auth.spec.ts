@@ -120,6 +120,9 @@ test.describe('STYL-421 signup checkout gate', () => {
     expect(isFoundationBillingCheckoutPath('/billing/checkout?addonCatalogId=google_calendar_addon')).toBe(
       false,
     )
+    expect(
+      isFoundationBillingCheckoutPath('/billing/checkout?session_id=cs_test_embedded_addon_session'),
+    ).toBe(false)
     expect(isFoundationPlanCheckoutRequest({ plan: 'foundation' })).toBe(true)
     expect(isFoundationPlanCheckoutRequest({})).toBe(false)
     expect(isFoundationPlanCheckoutRequest({ addonCatalogId: 'landline_addon' })).toBe(false)

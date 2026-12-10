@@ -103,6 +103,9 @@ export function isFoundationBillingCheckoutPath(path: string | null | undefined)
   if (pathname !== BILLING_CHECKOUT_PAGE_PATH) return false
   const params = new URLSearchParams(query)
   if (params.get('addonCatalogId')) return false
+  // After POST /api/billing/checkout, the client navigates with only session_id while the
+  // client_secret lives in sessionStorage — not Foundation signup checkout.
+  if (params.get('session_id')) return false
   const plan = (params.get('plan') || params.get('tier') || 'foundation').trim().toLowerCase()
   return FOUNDATION_PLAN_ALIASES.has(plan)
 }
