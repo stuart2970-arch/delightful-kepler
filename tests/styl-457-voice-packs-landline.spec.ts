@@ -52,12 +52,14 @@ test.describe('STYL-457 voice packs and landline monthly allowance', () => {
     const list = Array.isArray(body) ? body : body.addons || [];
     const voicePack = list.find((item: { id?: string }) => item.id === 'voice_pack_20');
     expect(voicePack).toBeTruthy();
+    expect(voicePack.price_step_pence).toBe(100);
     const tiers = listSlidingTiers(voicePack);
-    expect(tiers.length).toBeGreaterThan(1);
-    expect(tiers[0].pricePence).toBeGreaterThanOrEqual(1499);
-    expect(tiers[tiers.length - 1].pricePence).toBeLessThanOrEqual(3999);
-    expect(tiers[0].voiceMinutes).toBeGreaterThanOrEqual(30);
-    expect(tiers[tiers.length - 1].voiceMinutes).toBeLessThanOrEqual(130);
+    expect(tiers.length).toBe(26);
+    expect(tiers[0].pricePence).toBe(1499);
+    expect(tiers[1].pricePence).toBe(1599);
+    expect(tiers[tiers.length - 1].pricePence).toBe(3999);
+    expect(tiers[0].voiceMinutes).toBe(30);
+    expect(tiers[tiers.length - 1].voiceMinutes).toBe(130);
 
     const checkoutProbe = await request.post('/api/billing/checkout', {
       headers: {

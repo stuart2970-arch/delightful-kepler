@@ -93,8 +93,11 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     const list = Array.isArray(data) ? data : data.addons || [];
     const voicePack = list.find((item: { id?: string }) => item.id === 'voice_pack_20');
     expect(voicePack).toBeTruthy();
-    expect(voicePack.monthly_price_pence).toBeGreaterThanOrEqual(1499);
-    expect(voicePack.max_price_pence).toBeGreaterThanOrEqual(3999);
+    expect(voicePack.monthly_price_pence).toBe(1499);
+    expect(voicePack.max_price_pence).toBe(3999);
+    expect(voicePack.price_step_pence).toBe(100);
+    expect(voicePack.included_voice_minutes).toBe(30);
+    expect(voicePack.max_voice_minutes).toBe(130);
   });
 
   test('GET /api/billing/addons?category=sms_pack still hides SMS packs (STYL-457)', async ({ request }) => {
