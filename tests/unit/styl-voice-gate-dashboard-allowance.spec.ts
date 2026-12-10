@@ -59,6 +59,30 @@ test.describe('voice gate allowance matches dashboard banner and usage card', ()
     expect(display.cardRemaining).toBe(18);
   });
 
+  test('landline invoice_addon monthly grant is counted in gate and dashboard', () => {
+    const input: VoiceGateBalanceInput = {
+      rolloverAllocated: 0,
+      rolloverConsumed: 0,
+      planMinutes: 10,
+      currentPeriodConsumed: 5,
+      catalogLimit: 10,
+      planVoiceAllocatedInLedger: 0,
+      purchasedPackAllocationInLedger: 0,
+      monthlyAllowanceInLedger: 25,
+    };
+    const display = dashboardVoiceDisplay(input);
+    expect(display.gateAllowance).toBe(25);
+    expect(display.bannerLimit).toBe(25);
+    expect(display.cardAllocated).toBe(25);
+    expect(display.cardRemaining).toBe(20);
+    expect(
+      decideVoiceMinuteGate({
+        balance: resolveVoiceGateAllowance(input).balance,
+        catalogLimit: 10,
+      }).allowed,
+    ).toBe(true);
+  });
+
   test('no pack falls back to plan catalogue minutes', () => {
     const input: VoiceGateBalanceInput = {
       rolloverAllocated: 0,

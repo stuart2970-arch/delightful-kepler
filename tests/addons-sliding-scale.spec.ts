@@ -86,12 +86,23 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect([200, 409]).toContain(res.status());
   });
 
-  test('GET /api/billing/addons?category=voice_pack hides retired one-off packs (STYL-367)', async ({ request }) => {
+  test('GET /api/billing/addons?category=voice_pack returns sellable voice packs (STYL-457)', async ({ request }) => {
     const res = await request.get('/api/billing/addons?category=voice_pack');
     expect(res.status()).toBe(200);
     const data = await res.json();
     const list = Array.isArray(data) ? data : data.addons || [];
-    expect(list.find((item: any) => item.id === 'voice_pack_20')).toBeUndefined();
+    const voicePack = list.find((item: { id?: string }) => item.id === 'voice_pack_20');
+    expect(voicePack).toBeTruthy();
+    expect(voicePack.monthly_price_pence).toBeGreaterThanOrEqual(1499);
+    expect(voicePack.max_price_pence).toBeGreaterThanOrEqual(3999);
+  });
+
+  test('GET /api/billing/addons?category=sms_pack still hides SMS packs (STYL-457)', async ({ request }) => {
+    const res = await request.get('/api/billing/addons?category=sms_pack');
+    expect(res.status()).toBe(200);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : data.addons || [];
+    expect(list.find((item: { id?: string }) => item.id === 'sms_pack_100')).toBeUndefined();
   });
 
   test('PATCH /api/tenants/settings updates voice auto top-up configuration', async ({ request }) => {

@@ -125,7 +125,7 @@ test.describe('STYL-194 monthly total, Already included, and one-off packs', () 
     expect(result.monthly_total_pence).toBe(999 + 350);
   });
 
-  test('one-off voice and SMS packs stay out of the monthly total and are hidden from purchase catalogue (STYL-367)', () => {
+  test('one-off packs stay out of the monthly total; voice is purchasable, SMS stays hidden (STYL-457)', () => {
     const result = ownership({
       purchases: [
         { addon_catalog_id: 'google_calendar_addon', is_active: true, price_paid_pence: 350 },
@@ -134,10 +134,9 @@ test.describe('STYL-194 monthly total, Already included, and one-off packs', () 
       ],
     });
     expect(result.monthly_total_pence).toBe(999 + 350);
-    expect(result.one_off_packs).toEqual([]);
-    expect(result.active_bolt_ons.map((item) => item.addon_catalog_id).sort()).toEqual(
-      ['google_calendar_addon', 'sms_pack_100', 'voice_pack_20'].sort(),
-    );
+    expect(result.one_off_packs.map((item) => item.id)).toEqual(['voice_pack_20']);
+    expect(result.one_off_packs.find((item) => item.id === 'sms_pack_100')).toBeUndefined();
+    expect(result.active_bolt_ons.map((item) => item.addon_catalog_id)).toEqual(['google_calendar_addon']);
     expect(result.heading).not.toContain('Voice Minutes Pack');
     expect(result.heading).not.toContain('SMS Text Pack');
   });
