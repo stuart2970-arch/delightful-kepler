@@ -698,7 +698,7 @@ export default function ChatbotManagerView() {
                               🎧 Background Ambient Sound (Room Atmosphere)
                             </label>
                             <p className="text-[11px] text-[var(--awb-color6)]">
-                              Eliminates dead silence during voice calls by playing subtle ambient room sound while the caller speaks or listens. Mastered at a 30% reduced level to protect speech clarity.
+                              Eliminates dead silence during voice calls by playing subtle ambient room sound while the caller speaks or listens. Louder presets (office, salon, barber, coffee shop) are mastered near −52 dBFS RMS with peaks capped around −20 dBFS so speech stays clear; restaurant and diner are quieter room beds.
                             </p>
                             <div className="flex items-center gap-2">
                               <select
