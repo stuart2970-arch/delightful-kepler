@@ -304,6 +304,7 @@ export async function createEvent(
     try {
       insertRes = await calendar.events.insert({
         calendarId,
+        sendUpdates: 'all',
         requestBody: {
           ...requestBody,
           attendees: details.attendeeEmail ? [{ email: details.attendeeEmail }] : undefined,
@@ -312,7 +313,11 @@ export async function createEvent(
     } catch (withGuest) {
       if (!details.attendeeEmail) throw withGuest;
       console.warn('[Calendar] Google event with guest failed; retrying without a guest.');
-      insertRes = await calendar.events.insert({ calendarId, requestBody });
+      insertRes = await calendar.events.insert({
+        calendarId,
+        sendUpdates: 'all',
+        requestBody,
+      });
     }
 
     if (!insertRes.data?.id) {
@@ -351,7 +356,7 @@ export async function deleteCalendarEvent(params: DeleteCalendarEventParams): Pr
     }
     const calendarId = staff.google_calendar_id || 'primary';
     try {
-      await calendar.events.delete({ calendarId, eventId });
+      await calendar.events.delete({ calendarId, eventId, sendUpdates: 'all' });
       return true;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
