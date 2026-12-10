@@ -239,20 +239,35 @@ export async function applyExternalEventStateToAppointment(params: {
     if (row.status && row.status !== APPOINTMENT_STATUS_BOOKED) {
       return
     }
-    let query = params.admin
+    const googleEventId = row.google_event_id?.trim()
+    const microsoftEventId = row.microsoft_event_id?.trim()
+    const updates = { status: APPOINTMENT_STATUS_CANCELLED }
+    if (googleEventId) {
+      await params.admin
+        .from('appointments')
+        .update(updates)
+        .eq('id', row.id)
+        .eq('tenant_id', params.tenantId)
+        .eq('status', APPOINTMENT_STATUS_BOOKED)
+        .eq('google_event_id', googleEventId)
+      return
+    }
+    if (microsoftEventId) {
+      await params.admin
+        .from('appointments')
+        .update(updates)
+        .eq('id', row.id)
+        .eq('tenant_id', params.tenantId)
+        .eq('status', APPOINTMENT_STATUS_BOOKED)
+        .eq('microsoft_event_id', microsoftEventId)
+      return
+    }
+    await params.admin
       .from('appointments')
-      .update({ status: APPOINTMENT_STATUS_CANCELLED })
+      .update(updates)
       .eq('id', row.id)
       .eq('tenant_id', params.tenantId)
       .eq('status', APPOINTMENT_STATUS_BOOKED)
-    const googleEventId = row.google_event_id?.trim()
-    const microsoftEventId = row.microsoft_event_id?.trim()
-    if (googleEventId) {
-      query = query.eq('google_event_id', googleEventId)
-    } else if (microsoftEventId) {
-      query = query.eq('microsoft_event_id', microsoftEventId)
-    }
-    await query
     return
   }
   if (state.kind === 'active' && state.startIso && state.endIso) {
