@@ -27,7 +27,7 @@ test.describe('Vapi Deepgram transcriber payload', () => {
       provider: 'deepgram',
       model: 'nova-3',
       language: 'en-GB',
-      endpointing: 150,
+      endpointing: 400,
     });
   });
 });
