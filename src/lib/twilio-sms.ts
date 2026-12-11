@@ -8,6 +8,8 @@ export interface OutboundSmsPayload {
   to: string;
   body: string;
   region?: string; // Optional: 'us1' or 'ie1' to handle regional routing
+  /** Twilio delivery callback. Reminders set this; other sends omit it. */
+  statusCallback?: string;
 }
 
 export type OutboundSmsMetering = {
@@ -18,7 +20,12 @@ export type OutboundSmsMetering = {
 };
 
 export type TwilioSmsSendDeps = {
-  createMessage?: (input: { from: string; to: string; body: string }) => Promise<{ sid: string; numSegments?: string | number }>;
+  createMessage?: (input: {
+    from: string;
+    to: string;
+    body: string;
+    statusCallback?: string;
+  }) => Promise<{ sid: string; numSegments?: string | number }>;
   checkAllowance?: typeof checkSmsAllowance;
   recordUsage?: typeof recordOutboundSmsUsage;
   adminClient?: ReturnType<typeof createAdminClient>;
@@ -87,6 +94,7 @@ export async function sendDirectTwilioSms(
       from,
       to,
       body: normalisedBody,
+      ...(payload.statusCallback ? { statusCallback: payload.statusCallback } : {}),
     });
 
     const segmentsFromTwilio = Number(message.numSegments);

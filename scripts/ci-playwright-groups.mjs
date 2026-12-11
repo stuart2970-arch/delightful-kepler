@@ -211,6 +211,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/twilio-sms\.spec\.ts$/,
       /tests\/sms-reminders-settings\.spec\.ts$/,
       /tests\/sms-reminder-message\.spec\.ts$/,
+      /tests\/sms-reminders-sweep\.spec\.ts$/,
       /tests\/unit\/sms-reminder-schedule\.spec\.ts$/,
       /tests\/twilio-whatsapp-verification\.spec\.ts$/,
       /tests\/whatsapp-onboard-webhook\.spec\.ts$/,

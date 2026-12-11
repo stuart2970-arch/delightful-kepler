@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-466 SMS reminder sweep — 11 Dec 2026)
+* **User / Stuart**: Secured cron sweep that creates missing reminder rows and sends due ones. Check reminders are on, a StyleFlo number is present, the customer is not opted out, the SMS allowance passes, and the time is outside 21:00–08:00 UK. Otherwise skip with a reason. Claim rows so a reminder is never sent twice. Kill switch `SMS_REMINDERS_ENABLED` is `true` on staging and `false` in production. Do not create the Cloud Scheduler job; document it.
+* **Agent**: `POST /api/reminders/sweep` uses `isInternalCronRequest`. `runSmsReminderSweep` claims `pending` rows as `claimed`. Opt-out goes through the `isSmsOptedOut` / `recordSmsOptOut` stub in `src/lib/sms/sms-opt-out.ts` so STYL-462 can replace those functions. Migration `20261211142000_styl466_reminder_claim_status.sql`. Scheduler steps are in `docs/sms-reminders.md`. Removed the unused `openclaw-outbound.ts` stub.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminders-sweep.spec.ts` (15 passed; Twilio mocked, local Supabase only).
+
 ### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
 * **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
 * **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
