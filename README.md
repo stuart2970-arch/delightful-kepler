@@ -148,7 +148,7 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session (Land SMS reminder stack — STYL-469 misc runner — 11 Dec 2026)
 * **User / Stuart**: The misc suite on #231 failed. Read the job log, fix a real cause, or rerun if the runner hung.
-* **Agent**: Job `150024602799` ran about 48 minutes and ended with "The hosted runner lost communication with the server." No failing assertion was in the annotations. `gh run rerun` is not permitted for this token, so this note retriggers CI. No migration was applied.
+* **Agent**: Job `150024602799` ran about 48 minutes and ended with "The hosted runner lost communication with the server." No failing assertion was in the annotations. `gh run rerun` is not permitted for this token, so this note retriggers CI. No migration was applied. The first push did not start a workflow because the pull request was closed, so this follow-up is pushed while it is open.
 
 ### Session (STYL-469 SMS auto top-up — 11 Dec 2026)
 * **User / Stuart**: Tenants opt in to an SMS pack size. When texts fall below a threshold, buy that pack off-session with the saved card. One buy per threshold crossing. A monthly cap. On failure, email and turn auto top-up off. Stripe test mode only. Stack on STYL-468.
