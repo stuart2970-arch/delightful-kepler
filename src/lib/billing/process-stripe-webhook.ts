@@ -1125,8 +1125,9 @@ export function shouldAcknowledgeNonSubscriptionInvoice(
   invoice: Record<string, unknown>,
 ): boolean {
   const billingReason = String(invoice.billing_reason ?? '');
-  if (billingReason === 'manual') return true;
   const subscriptionId = stripeSubscriptionIdFrom(invoice);
+  // One-off pack checkouts emit manual invoices with no subscription.
+  if (billingReason === 'manual' && !subscriptionId) return true;
   if (
     !subscriptionId
     && billingReason !== 'subscription_create'
@@ -1300,9 +1301,13 @@ async function processStripeBillingEventBody(
     }
 
     const billingReason = String(dataObject.billing_reason ?? '');
+    const stripeSubId = stripeSubscriptionIdFrom(dataObject);
     const isRenewalInvoice = isSubscriptionRenewalInvoice(dataObject);
-    const isSubscriptionInvoice =
-      isRenewalInvoice || billingReason === 'subscription_create';
+    const isSubscriptionInvoice = Boolean(stripeSubId) && (
+      isRenewalInvoice
+      || billingReason === 'subscription_create'
+      || billingReason === 'manual'
+    );
 
     let tenantId = dataObject.subscription_details?.metadata?.tenant_id
       || dataObject.metadata?.tenant_id;
