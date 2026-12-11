@@ -13,6 +13,8 @@ export interface OutboundSmsPayload {
   region?: string; // Optional: 'us1' or 'ie1' to handle regional routing
   /** Business that owns the From number. Used so a number change still honours an opt-out. */
   tenantId?: string;
+  /** Twilio delivery callback. Reminders set this; other sends omit it. */
+  statusCallback?: string;
 }
 
 export type OutboundSmsMetering = {
@@ -40,6 +42,7 @@ export type TwilioSmsSendDeps = {
     from: string;
     to: string;
     body: string;
+    statusCallback?: string;
   }) => Promise<{ sid: string; numSegments?: string | number }>;
   checkAllowance?: typeof checkSmsAllowance;
   recordUsage?: typeof recordOutboundSmsUsage;
@@ -162,7 +165,7 @@ export async function sendDirectTwilioSms(
   try {
     const createMessage =
       deps?.createMessage ??
-      (async (input: { from: string; to: string; body: string }) => {
+      (async (input: { from: string; to: string; body: string; statusCallback?: string }) => {
         const clientOpts: { region?: string } = {};
         if (region) clientOpts.region = region;
         const client = twilio(accountSid, authToken, clientOpts);
@@ -170,7 +173,12 @@ export async function sendDirectTwilioSms(
         return { sid: message.sid, numSegments: message.numSegments };
       });
 
-    const message = await createMessage({ from, to, body: normalisedBody });
+    const message = await createMessage({
+      from,
+      to,
+      body: normalisedBody,
+      ...(payload.statusCallback ? { statusCallback: payload.statusCallback } : {}),
+    });
     const segmentsFromTwilio = Number(message.numSegments);
     const billedSegments =
       Number.isFinite(segmentsFromTwilio) && segmentsFromTwilio > 0 ? segmentsFromTwilio : estimatedSegments;

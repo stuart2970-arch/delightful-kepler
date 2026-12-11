@@ -213,6 +213,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /styl-462-sms-opt-out\.spec\.ts$/,
       /tests\/sms-reminders-settings\.spec\.ts$/,
       /tests\/sms-reminder-message\.spec\.ts$/,
+      /tests\/sms-reminders-sweep\.spec\.ts$/,
       /tests\/unit\/sms-reminder-schedule\.spec\.ts$/,
       /tests\/twilio-whatsapp-verification\.spec\.ts$/,
       /tests\/whatsapp-onboard-webhook\.spec\.ts$/,
