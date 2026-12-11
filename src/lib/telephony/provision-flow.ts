@@ -11,8 +11,10 @@ import {
   matchIncomingNumberForTenant,
   saveReservationPhoneNumber,
   recordOrphanedPhonePurchase,
+  reclaimOrphanPurchaseForRetry,
   releaseTwilioIncomingNumber,
   reserveTenantPhonePurchase,
+  TELEPHONY_PROVISION_USER_ERROR,
   tenantHasExistingNumber,
   tenantHasPaidPhoneAddon,
   vendorTimeoutMs,
@@ -151,6 +153,7 @@ export async function handleProvisionPost(
       return NextResponse.json({ error: reserved.error }, { status: reserved.status });
     }
     const reconcileExisting = reserved.reconcile === true;
+    const reconcileOrphanExisting = 'reconcileOrphan' in reserved && reserved.reconcileOrphan === true;
 
     const releaseReservation = async () => {
       const cleared = await clearTenantPhonePurchase(deps.adminSupabase, tenant_id);
@@ -198,6 +201,32 @@ export async function handleProvisionPost(
 
       const client = deps.createTwilio(accountSid, authToken);
       twilioClient = client;
+
+      if (reconcileOrphanExisting && 'reservation' in reserved) {
+        const orphanNumber = (reserved.reservation.phone_number || '').trim();
+        if (!orphanNumber) {
+          return NextResponse.json({ error: TELEPHONY_PROVISION_USER_ERROR }, { status: 502 });
+        }
+        const owned = await withVendorTimeout(
+          client.incomingPhoneNumbers.list({ phoneNumber: orphanNumber, limit: 1 }),
+          'Twilio list incoming',
+          vendorTimeoutMs(env),
+        );
+        const stillOwned = matchIncomingNumberForTenant(owned, { phoneNumber: orphanNumber });
+        if (stillOwned) {
+          return NextResponse.json(
+            { error: TELEPHONY_PROVISION_USER_ERROR },
+            { status: 409 },
+          );
+        }
+        const reclaimed = await reclaimOrphanPurchaseForRetry(deps.adminSupabase, tenant_id);
+        if (reclaimed.error || !reclaimed.reclaimed) {
+          return NextResponse.json(
+            { error: TELEPHONY_PROVISION_USER_ERROR },
+            { status: 502 },
+          );
+        }
+      }
 
       let isMobile = number_type === 'mobile';
       if (!number_type) {
@@ -507,14 +536,24 @@ async function unwindPaidNumber(input: {
   console.error('[Telephony Provisioning] Unwinding paid number', {
     sid: input.purchasedNumber.sid,
     tenantId: input.tenantId,
+    reason: input.reason,
   });
 
-  const vapiDeleted = await deleteVapiPhoneNumber({
-    apiKey: input.vapiPrivateKey,
-    phoneId: input.vapiPhoneId,
-    phoneNumber: input.purchasedNumber.phoneNumber,
-    fetchImpl: input.fetchImpl,
-  });
+  const vapiPhoneId = (input.vapiPhoneId || '').trim();
+  if (vapiPhoneId) {
+    const vapiDeleted = await deleteVapiPhoneNumber({
+      apiKey: input.vapiPrivateKey,
+      phoneId: vapiPhoneId,
+      phoneNumber: input.purchasedNumber.phoneNumber,
+      fetchImpl: input.fetchImpl,
+    });
+    if (!vapiDeleted.ok) {
+      console.error('[Telephony Provisioning] Vapi delete failed during unwind', {
+        tenantId: input.tenantId,
+        message: vapiDeleted.error,
+      });
+    }
+  }
 
   let twilioReleased = false;
   try {
@@ -524,18 +563,11 @@ async function unwindPaidNumber(input: {
     twilioReleased = false;
   }
 
-  if (!vapiDeleted.ok || !twilioReleased) {
-    const parts = [input.reason];
-    if (!vapiDeleted.ok) {
-      parts.push(`Vapi delete failed (${vapiDeleted.error}).`);
-    }
-    if (!twilioReleased) {
-      parts.push(`The Twilio number was NOT released. Orphan SID ${input.purchasedNumber.sid} needs clean-up.`);
-    } else {
-      parts.push('The Twilio number was released.');
-    }
-    const orphanError = parts.join(' ');
-    // TODO(STYL-227): persist orphan alerts to an ops channel; console.error is temporary.
+  if (!twilioReleased) {
+    const orphanError = [
+      input.reason,
+      `The Twilio number was NOT released. Orphan SID ${input.purchasedNumber.sid} needs clean-up.`,
+    ].join(' ');
     console.error('[Telephony Provisioning] ORPHANED paid number', {
       sid: input.purchasedNumber.sid,
       tenantId: input.tenantId,
@@ -553,12 +585,15 @@ async function unwindPaidNumber(input: {
         tenantId: input.tenantId,
       });
     }
-    return NextResponse.json({ error: orphanError }, { status: 502 });
+    return NextResponse.json({ error: TELEPHONY_PROVISION_USER_ERROR }, { status: 502 });
   }
 
   const cleared = await clearTenantPhonePurchase(input.adminSupabase, input.tenantId);
-  const releasedText = cleared.error
-    ? `${input.reason} The Twilio number was released, but the reservation could not be cleared.`
-    : `${input.reason} The Twilio number was released.`;
-  return NextResponse.json({ error: releasedText }, { status: 502 });
+  if (cleared.error) {
+    console.error('[Telephony Provisioning] Twilio number released but reservation not cleared', {
+      tenantId: input.tenantId,
+      message: cleared.error.message,
+    });
+  }
+  return NextResponse.json({ error: TELEPHONY_PROVISION_USER_ERROR }, { status: 502 });
 }

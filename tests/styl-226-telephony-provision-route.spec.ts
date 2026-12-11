@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { handleProvisionPost } from '../src/app/api/telephony/provision/route';
 import type { ProvisionDeps, ProvisionTwilioClient } from '../src/lib/telephony/provision-flow';
+import { TELEPHONY_PROVISION_USER_ERROR } from '../src/lib/telephony/provision-safety';
 
 const TENANT = '10000000-0000-0000-0000-000000000002';
 const USER = 'user-provision-1';
@@ -309,18 +310,16 @@ test.describe('STYL-226: provision route with mocked Twilio and Vapi', () => {
     const res = await handleProvisionPost(provisionRequest(), deps);
     expect(res.status).toBe(502);
     const body = await res.json();
-    expect(body.error).toMatch(/released/i);
-    expect(body.error).not.toMatch(/was NOT released/i);
+    expect(body.error).toBe(TELEPHONY_PROVISION_USER_ERROR);
     expect(purchases).toHaveLength(0);
   });
 
-  test('failed Twilio release returns an honest error and records an orphan', async () => {
+  test('failed Twilio release returns a generic error and records an orphan', async () => {
     const { deps, purchases } = createHarness({ failTenantSave: true, failTwilioRelease: true });
     const res = await handleProvisionPost(provisionRequest(), deps);
     expect(res.status).toBe(502);
     const body = await res.json();
-    expect(body.error).toMatch(/was NOT released/i);
-    expect(body.error).toMatch(/PN1/);
+    expect(body.error).toBe(TELEPHONY_PROVISION_USER_ERROR);
     expect(purchases).toHaveLength(1);
     expect(purchases[0].status).toBe('orphan');
     expect(purchases[0].twilio_sid).toBe('PN1');
@@ -369,19 +368,17 @@ test.describe('STYL-226: provision route with mocked Twilio and Vapi', () => {
     const res = await handleProvisionPost(provisionRequest(), deps);
     expect(res.status).toBe(502);
     const body = await res.json();
-    expect(body.error).toMatch(/boom after Twilio buy/i);
-    expect(body.error).toMatch(/released/i);
+    expect(body.error).toBe(TELEPHONY_PROVISION_USER_ERROR);
     expect(purchases).toHaveLength(0);
   });
 
-  test('failed Vapi delete during unwind is reported and recorded as an orphan', async () => {
+  test('failed Vapi delete during unwind clears the reservation when Twilio release succeeds', async () => {
     const { deps, purchases } = createHarness({ failTenantSave: true, failVapiDelete: true });
     const res = await handleProvisionPost(provisionRequest(), deps);
     expect(res.status).toBe(502);
     const body = await res.json();
-    expect(body.error).toMatch(/Vapi delete failed/i);
-    expect(purchases).toHaveLength(1);
-    expect(purchases[0].status).toBe('orphan');
+    expect(body.error).toBe(TELEPHONY_PROVISION_USER_ERROR);
+    expect(purchases).toHaveLength(0);
   });
 
   test('Twilio purchase timeout that later succeeds does not buy a second number on retry', async () => {
