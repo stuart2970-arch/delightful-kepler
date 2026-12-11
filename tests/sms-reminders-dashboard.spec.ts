@@ -19,6 +19,7 @@ function daysAhead(days: number): string {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 }
 
+// CI retrigger: the misc shard was SIGTERM'd (exit 143) with no failing assertion.
 test.describe('STYL-470 SMS reminders dashboard card', () => {
   test.skip(!serviceKey, 'Requires the local Supabase service role key');
 

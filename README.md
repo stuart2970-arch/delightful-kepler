@@ -5305,3 +5305,6 @@ Highlighted adjustments in the modal:
 * **Choice**: The repo sends with `from` set to the business number and does not use a Messaging Service, so Advanced Opt-Out is not in use. Twilio's built-in long-code STOP filtering (Help Center 223134027) already texts the confirmation and then forwards the keyword. The webhook stores the opt-out and returns empty TwiML, so the customer gets one confirmation, not two. REVOKE and OPTOUT are included because Twilio treats them as STOP.
 * **Changes**: `sms_opt_outs` migration `20261211141000_styl462_sms_opt_outs.sql` (tenant read, service-role write). `isSmsOptedOut(tenantId or businessNumber, customerPhone)`. Inbound STOP-family and START/UNSTOP/YES run before the assistant and the lead email. `sendDirectTwilioSms` skips opted-out numbers with reason `sms_opt_out`. Twilio 21610 records the opt-out. Playwright `tests/styl-462-sms-opt-out.spec.ts` and `tests/unit/styl-462-sms-opt-out.spec.ts` (Twilio mocked).
 * **Verify**: `npm run typecheck`. Local Supabase. `npx playwright test` for STYL-462, STYL-463 metering, and STYL-461 helpers (20 passed). Merged `origin/staging` so STOP handling and SMS metering both stay.
+
+### Session (STYL-470 CI — 11 Dec 2026)
+* The misc Playwright job on `06cf1b9` was killed with exit 143 while the suite was still running. No assertion failed. This note starts a new run.
