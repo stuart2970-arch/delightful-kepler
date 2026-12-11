@@ -1826,7 +1826,7 @@ euseExistingServer: false in playwright.config.ts so Playwright always spawns a 
 
 ### Session 26 — Modular Add-On Checkout Error Fix & Comprehensive Sliding Scale Pricing (2026-09-18)
 
-**Context**: User reported that clicking the "Subscribe" button in the `AddOnUpsellModal` threw `initiating checkout: Error: Checkout failed` in the browser console. Additionally, requirements were clarified for a sliding scale with £1 multiples across **Local Landline Numbers** (£8.99 – £19.99/mo for 10–30 shared voice mins), **Mobile Phone Numbers** (£10.99 – £14.99/mo for 50–250 SMS), **Sliding Voice Packs** (£15.00 to £50.00 for 20–100 mins with 3-month rollover), and **Sliding SMS Packs** (£5.99 to £14.99 for 100–500 SMS with 3-month rollover).
+**Context**: User reported that clicking the "Subscribe" button in the `AddOnUpsellModal` threw `initiating checkout: Error: Checkout failed` in the browser console. Additionally, requirements were clarified for a sliding scale with £1 multiples across **Local Landline Numbers** (£8.99 – £18.99/mo for 10–30 shared voice mins), **Mobile Phone Numbers** (£10.99 – £14.99/mo for 100–500 texts), **Sliding Voice Packs** (£15.00 to £50.00 for 20–100 mins with 3-month rollover), and **Sliding SMS Packs** (£5.99 to £14.99 for 100–500 SMS with 3-month rollover).
 
 1. **Root Cause of Checkout Failure**:
    - In `/api/billing/checkout/route.ts`, Mode 2 (Add-on checkout) strictly checked `if (addonError || !addon?.stripe_price_id) return 404`. Because bolt-ons in `addon_catalog` did not have pre-created static Stripe price IDs, every add-on checkout failed with a 404 error.
@@ -5136,6 +5136,12 @@ Highlighted adjustments in the modal:
 * **Root cause**: Client navigates to `/billing/checkout?session_id=…` after POST; `isFoundationBillingCheckoutPath` treated missing `plan` as Foundation signup, so `billing/checkout/page.tsx` ran `shouldBlockEmbeddedFoundationCheckout` and `redirect('/dashboard')` for paying workspaces. Not caused by slider tier prices (PR #215); latent gate mis-classification.
 * **Changes**: `session_id` query excludes Foundation signup path in `signup-checkout-gate.ts`. Playwright `tests/styl-addon-upsell-embedded-checkout.spec.ts` (all four categories in embed iframe).
 * **Verify**: `npm run test:e2e:agent -- tests/styl-addon-upsell-embedded-checkout.spec.ts` (5 passed).
+
+### Session (STYL-458 WordPress signup addon tiers — 10 Dec 2026)
+* **User / Stuart**: WordPress homepage/pricing links send sign-ups with `addons=mobile_addon` (and/or landline) but no tier, so entry catalogue prices always applied. Carry marketing-selected tiers through register → embedded Foundation checkout → Stripe provisioning.
+* **Contract**: Query param `addon_price_<catalogId>=<monthly pence>` (e.g. `addon_price_mobile_addon=1199`). Catalogue ids: `mobile_addon`, `landline_addon`. Server validates against `sliding-addon-tiers.ts`; invalid/missing values fall back to entry tier only.
+* **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
+* **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
 
 ### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.

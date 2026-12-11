@@ -4,6 +4,7 @@
  */
 
 import { BILLING_CHECKOUT_PAGE_PATH, isSafeRelativeAppPath } from '@/lib/auth/safe-redirect'
+import { appendSignupAddonPriceSearchParams } from '@/lib/billing/signup-addon-tier-params'
 
 export const PENDING_FOUNDATION_CHECKOUT_STATUSES = new Set([
   'incomplete',
@@ -68,11 +69,13 @@ export function applyFoundationCheckoutTrial<T>(params: T): T {
 export function buildGoogleSignupCheckoutCallbackPath(options?: {
   plan?: string | null
   addons?: string | string[] | null
+  addonPrices?: Record<string, number | undefined | null>
 }): string {
   const addons = signupAllowsBoltOnsAtCheckout() ? options?.addons : undefined
   const checkoutNext = buildSignupCheckoutPath({
     plan: options?.plan || 'foundation',
     addons,
+    addonPrices: options?.addonPrices,
     returnUrl: '/payment-confirmed',
   })
   return `/auth/callback?next=${encodeURIComponent(checkoutNext)}`
@@ -143,6 +146,7 @@ export function tenantRequiresFoundationCheckout(input: SignupCheckoutGateInput)
 export function buildSignupCheckoutPath(options?: {
   plan?: string | null
   addons?: string | string[] | null
+  addonPrices?: Record<string, number | undefined | null>
   returnUrl?: string | null
 }): string {
   const plan = (options?.plan || 'foundation').trim() || 'foundation'
@@ -152,6 +156,9 @@ export function buildSignupCheckoutPath(options?: {
     params.set('addons', addons.join(','))
   } else if (typeof addons === 'string' && addons.trim()) {
     params.set('addons', addons.trim())
+  }
+  if (options?.addonPrices) {
+    appendSignupAddonPriceSearchParams(params, options.addonPrices)
   }
   const returnUrl = options?.returnUrl
   if (typeof returnUrl === 'string' && returnUrl.trim()) {
@@ -173,6 +180,20 @@ export function resolvePostSignupCheckoutNext(metadata: Record<string, unknown> 
   ) {
     addons = addonsRaw.trim()
   }
+  const addonPricesRaw = metadata?.selected_addon_prices
+  let addonPrices: Record<string, number> | undefined
+  if (
+    signupAllowsBoltOnsAtCheckout() &&
+    addonPricesRaw &&
+    typeof addonPricesRaw === 'object' &&
+    !Array.isArray(addonPricesRaw)
+  ) {
+    addonPrices = {}
+    for (const [key, value] of Object.entries(addonPricesRaw as Record<string, unknown>)) {
+      const num = Number(value)
+      if (key && Number.isFinite(num)) addonPrices[key] = Math.round(num)
+    }
+  }
   void promo
-  return buildSignupCheckoutPath({ plan, addons, returnUrl: '/payment-confirmed' })
+  return buildSignupCheckoutPath({ plan, addons, addonPrices, returnUrl: '/payment-confirmed' })
 }
