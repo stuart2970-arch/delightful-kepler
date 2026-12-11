@@ -50,8 +50,7 @@ export function isSmsReplyBlockEnabled(env: NodeJS.ProcessEnv = process.env): bo
   const raw = (env.SMS_REPLY_BLOCK_ENABLED ?? '').trim().toLowerCase();
   if (raw === 'true' || raw === '1') return true;
   if (raw === 'false' || raw === '0') return false;
-  const appEnv = (env.APP_ENV || env.NODE_ENV || '').toLowerCase();
-  return appEnv === 'staging' || appEnv === 'test';
+  return (env.APP_ENV || '').toLowerCase() === 'staging';
 }
 
 export function smsCapacityAlert(input: { allocated: number; consumed: number }): {
