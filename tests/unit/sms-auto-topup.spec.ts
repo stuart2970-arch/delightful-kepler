@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { autoTopupTenantPatch } from '../../src/lib/billing/bolt-on';
 import {
   clampSmsAutoTopupCap,
+  smsAutoTopupAcceptsStripeKey,
   smsAutoTopupCrossingKey,
   smsAutoTopupHardCeilingPence,
+  smsAutoTopupLiveChargesEnabled,
   smsAutoTopupPatchFromBody,
   smsPackTier,
 } from '../../src/lib/sms/sms-auto-topup';
@@ -94,4 +98,56 @@ test('an SMS checkout preference does not write voice auto top-up columns', () =
   });
   expect(voice?.voice_auto_topup).toBe(true);
   expect(voice && 'sms_auto_topup' in voice).toBe(false);
+});
+
+const productionHost = {
+  NODE_ENV: 'production',
+  NEXT_PUBLIC_APP_URL: 'https://app.styleflo.ai',
+  SMS_AUTO_TOPUP_LIVE_CHARGES: 'true',
+};
+
+test('live auto top-up charges only on the production app when the switch is on', () => {
+  expect(smsAutoTopupAcceptsStripeKey('sk_test_example', {})).toBe('test');
+  expect(smsAutoTopupAcceptsStripeKey('rk_test_example', {})).toBe('test');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', productionHost)).toBe('live');
+  expect(smsAutoTopupAcceptsStripeKey('rk_live_example', productionHost)).toBe('live');
+  expect(smsAutoTopupLiveChargesEnabled({
+    ...productionHost,
+    APP_ENV: 'staging',
+  })).toBe(true);
+
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    SMS_AUTO_TOPUP_LIVE_CHARGES: '',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    NODE_ENV: 'development',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    NEXT_PUBLIC_APP_URL: 'https://staging.styleflo.ai',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    PLAYWRIGHT_TEST: 'true',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    CI: 'true',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_live_example', {
+    ...productionHost,
+    APP_ENV: 'test',
+  })).toBe('refuse');
+  expect(smsAutoTopupAcceptsStripeKey('sk_test_mock', { PLAYWRIGHT_TEST: 'true' })).toBe('mock');
+  expect(smsAutoTopupAcceptsStripeKey('', { PLAYWRIGHT_TEST: 'true' })).toBe('mock');
+});
+
+test('App Hosting config does not turn on live text auto top-up', () => {
+  const root = process.cwd();
+  for (const file of ['apphosting.yaml', 'apphosting.staging.yaml']) {
+    const text = readFileSync(join(root, file), 'utf8');
+    expect(text, file).not.toMatch(/SMS_AUTO_TOPUP_LIVE_CHARGES\s*[:=]\s*["']?true/);
+  }
 });

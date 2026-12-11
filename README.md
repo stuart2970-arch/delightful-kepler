@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-469 live auto top-up switch — 11 Dec 2026)
+* **User / Stuart**: At launch, text auto top-up may charge a real card after each business opts in, with a monthly cap of 1 to 3 packs. `defaultCharge` must gain an environment switch so production can use the live key. Staging and Playwright stay on test keys and the mock charger. Do not turn the live key on, deploy, or merge until a later yes.
+* **Agent**: `SMS_AUTO_TOPUP_LIVE_CHARGES=true` accepts `sk_live_` / `rk_live_` only when `NODE_ENV` is production, Playwright and CI are off, and the public app host is `app.styleflo.ai`. The flag is unset in App Hosting config. A live key anywhere else is refused and Stripe is not called.
+
 ### Session (Land SMS reminder stack — STYL-469 misc runner — 11 Dec 2026)
 * **User / Stuart**: The misc suite on #231 failed. Read the job log, fix a real cause, or rerun if the runner hung.
 * **Agent**: Job `150024602799` ran about 48 minutes and ended with "The hosted runner lost communication with the server." No failing assertion was in the annotations. `gh run rerun` is not permitted for this token, so this note retriggers CI. No migration was applied. The first push did not start a workflow because the pull request was closed, so this follow-up is pushed while it is open.
