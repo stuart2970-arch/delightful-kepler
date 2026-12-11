@@ -6,7 +6,6 @@ import { ensureSmsConversation } from '@/lib/twilio-sms/session';
 import { runSmsAssistantTurn } from '@/lib/twilio-sms/run-turn';
 import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
 import { stripLeadTags } from '@/lib/lead-notification/tags';
-import { getActiveGeminiModel } from '@/lib/gemini-config';
 import { resolveMockModelReply } from '@/lib/env/allow-mock-reply';
 import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
