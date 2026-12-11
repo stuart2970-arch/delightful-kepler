@@ -146,10 +146,17 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+<<<<<<< HEAD
 ### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
 * **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
 * **Agent**: Migration `20261211131000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
 * **Tests**: `npm run test:e2e:agent -- tests/unit/sms-reminder-schedule.spec.ts tests/sms-reminders-settings.spec.ts` (11 passed).
+=======
+### Session (STYL-463 SMS metering — 11 Dec 2026)
+* **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
+* **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
+* **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+>>>>>>> origin/staging
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
@@ -5147,6 +5154,11 @@ Highlighted adjustments in the modal:
 * **Contract**: Query param `addon_price_<catalogId>=<monthly pence>` (e.g. `addon_price_mobile_addon=1199`). Catalogue ids: `mobile_addon`, `landline_addon`. Server validates against `sliding-addon-tiers.ts`; invalid/missing values fall back to entry tier only.
 * **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
 * **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
+
+### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
+* **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
+* **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-460-trial-end-payment-failure.spec.ts` (STYL-460) (trial-end vs renewal + bolt-on pause conflict checks).
+* **Bolt-on check**: Bolt-on `invoice.payment_failed` only sets `tenant_active_addons.subscription_status` past_due; `customer.subscription.deleted` deactivates the row and runs `sync_tenant_channel_flags` but does not call `releaseHeldNumbers` or open `account_closures`. Number release stays on account closure sweep only (`account-closure/sweep.ts` day 68 path).
 
 ### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.

@@ -42,6 +42,12 @@ import {
   recordInitialFailedPayment,
   settleFailedPaymentOnInvoicePaid,
 } from '@/lib/billing/failed-payment/machine';
+import {
+  closeFoundationAccountForTrialEndPaymentFailure,
+  isTrialEndFoundationPaymentFailure,
+  tenantHasPaidFoundationCycleGrant,
+} from '@/lib/billing/failed-payment/trial-end-failure';
+import { resolveFailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-client';
 import type { FailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-types';
 
 export type AddonLineItemContext = {
@@ -1428,19 +1434,62 @@ async function processStripeBillingEventBody(
       || dataObject.metadata?.tenant_id;
 
     if (tenantId) {
+      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
+      const firstFailedAt = stripeEventCreatedToIso(event.created) ?? (deps.now ?? new Date()).toISOString();
+      const failureAt = new Date(firstFailedAt);
+      const customer = dataObject.customer;
+      const stripeSubscriptionId = stripeSubscriptionIdFrom(dataObject);
+      const stripeCustomerId = typeof customer === 'string' ? customer : null;
+
+      const { data: tenantRow } = await supabaseAdmin
+        .from('tenants')
+        .select('subscription_status, trial_ends_at')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      let trialEndFailure = false;
+      if (invoiceId) {
+        const hasPaidFoundationCycleGrant = await tenantHasPaidFoundationCycleGrant(supabaseAdmin, tenantId);
+        trialEndFailure = isTrialEndFoundationPaymentFailure({
+          invoice: dataObject,
+          tenant: tenantRow ?? {},
+          failureAt,
+          hasPaidFoundationCycleGrant,
+        });
+      }
+
+      if (trialEndFailure && invoiceId) {
+        const stripe = deps.failedPaymentStripe ?? resolveFailedPaymentStripeClient();
+        await runFailedPaymentFlow('trial end close', () => closeFoundationAccountForTrialEndPaymentFailure(
+          supabaseAdmin,
+          {
+            tenantId,
+            stripeInvoiceId: invoiceId,
+            stripeSubscriptionId,
+            stripeCustomerId,
+            firstFailedAt,
+            now: deps.now ?? failureAt,
+            stripe,
+            onTransition: deps.onFailedPaymentTransition,
+          },
+        ), null);
+        return {
+          status: 200,
+          body: { success: true, message: `Tenant ${tenantId} closed after trial-end payment failure` },
+        };
+      }
+
       await supabaseAdmin
         .from('tenants')
         .update({ subscription_status: 'past_due' })
         .eq('id', tenantId);
-      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
       if (invoiceId) {
-        const customer = dataObject.customer;
         await runFailedPaymentFlow('record failed', () => recordInitialFailedPayment(supabaseAdmin, {
           tenantId,
           stripeInvoiceId: invoiceId,
-          stripeSubscriptionId: stripeSubscriptionIdFrom(dataObject),
-          stripeCustomerId: typeof customer === 'string' ? customer : null,
-          firstFailedAt: stripeEventCreatedToIso(event.created) ?? new Date().toISOString(),
+          stripeSubscriptionId,
+          stripeCustomerId,
+          firstFailedAt,
         }), null);
       }
       return { status: 200, body: { success: true, message: `Tenant ${tenantId} marked past_due` } };

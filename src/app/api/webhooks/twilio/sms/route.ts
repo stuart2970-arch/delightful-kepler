@@ -9,6 +9,7 @@ import { stripLeadTags } from '@/lib/lead-notification/tags';
 import { getActiveGeminiModel } from '@/lib/gemini-config';
 import { CUSTOMER_UNFINISHED_REPLY, sanitiseForTranscript } from '@/lib/chat/customer-output-guard';
 import { verifyTwilioWebhookRequest } from '@/lib/env/twilio-webhook-auth';
+import { countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
 
 export const dynamic = 'force-dynamic';
 
@@ -413,6 +414,20 @@ ${businessLeadNotificationPromptRules(tenant.booking_mode || 'single_calendar', 
       role: 'assistant',
       text: smsBody,
     });
+
+    // Meter outbound segment(s) for the AI reply. Do not block the reply when allowance is exhausted
+    // (voice blocks new inbound calls, not SMS responses to a customer who already texted in).
+    try {
+      await recordOutboundSmsUsage(
+        supabaseAdmin,
+        tenantId,
+        countSmsSegments(smsBody),
+        'Inbound SMS AI reply',
+        smsBody,
+      );
+    } catch (meterErr: unknown) {
+      console.error('[Twilio SMS] Outbound reply metering failed:', (meterErr as Error)?.message || meterErr);
+    }
 
     // 6. Return TwiML XML Response directly to Twilio
     return twimlResponse(smsBody);
