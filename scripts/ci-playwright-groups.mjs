@@ -206,6 +206,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
     matchers: [
       /tests\/twilio-sms\.spec\.ts$/,
       /tests\/styl-461-sms-booking\.spec\.ts$/,
+      /styl-462-sms-opt-out\.spec\.ts$/,
       /tests\/twilio-whatsapp-verification\.spec\.ts$/,
       /tests\/whatsapp-onboard-webhook\.spec\.ts$/,
       /tests\/whatsapp-purge\.spec\.ts$/,

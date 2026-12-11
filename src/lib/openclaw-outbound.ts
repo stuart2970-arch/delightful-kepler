@@ -51,6 +51,9 @@ export async function sendOutboundAppointmentReminder(details: BookingNotificati
     });
 
     if (!result.success) {
+      if (result.skipped || result.reason === 'sms_opt_out' || result.reason === 'twilio_21610') {
+        return { success: false, reason: result.reason, error: result.error };
+      }
       throw new Error(`Direct Twilio SMS failed: ${result.error}`);
     }
 
