@@ -149,7 +149,24 @@ test.describe('STYL-465 reminder message builder', () => {
       },
       undefined,
       {
-        adminClient: { from() { return {}; } } as never,
+        adminClient: {
+          from() {
+            const query = {
+              select() {
+                return query;
+              },
+              eq() {
+                return query;
+              },
+              is() {
+                return query;
+              },
+              limit: async () => ({ data: [], error: null }),
+              maybeSingle: async () => ({ data: null, error: null }),
+            };
+            return query;
+          },
+        } as never,
         createMessage: async (input) => {
           sent = input.body;
           return { sid: 'SM_gsm7', numSegments: 1 };

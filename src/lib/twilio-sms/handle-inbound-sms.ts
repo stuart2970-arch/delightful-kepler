@@ -2,6 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { embed } from 'ai';
 import { google } from '@ai-sdk/google';
 import { findTenantByDialledTwilioNumber, normalizeDialledE164 } from '@/lib/telephony/tenant-by-twilio-number';
+import {
+  classifySmsComplianceKeyword,
+  liftSmsOptOut,
+  normaliseSmsPhone,
+  recordSmsOptOut,
+} from '@/lib/twilio-sms/opt-out';
 import { ensureSmsConversation } from '@/lib/twilio-sms/session';
 import { runSmsAssistantTurn } from '@/lib/twilio-sms/run-turn';
 import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
@@ -23,7 +29,7 @@ export type HandleInboundSmsOptions = {
 };
 
 export type HandleInboundSmsResult =
-  | { kind: 'twiml'; message: string }
+  | { kind: 'twiml'; message: string; tenantId?: string }
   | { kind: 'error'; message: string };
 
 async function insertMessage(
@@ -55,8 +61,39 @@ export async function handleInboundTwilioSms(
     return { kind: 'twiml', message: 'Thank you for reaching out. Please send a valid text message.' };
   }
 
-  const senderE164 = normalizeDialledE164(fromNumber) || fromNumber;
+  const senderE164 = normaliseSmsPhone(fromNumber) || normalizeDialledE164(fromNumber) || fromNumber;
   const tenantStub = await findTenantByDialledTwilioNumber(supabase, toNumber);
+  const complianceKeyword = classifySmsComplianceKeyword(messageBody);
+
+  if (complianceKeyword) {
+    if (tenantStub?.id) {
+      try {
+        if (complianceKeyword === 'opt_out') {
+          await recordSmsOptOut(supabase, {
+            tenantId: tenantStub.id,
+            businessNumber: toNumber,
+            customerPhone: senderE164,
+            reason: 'stop',
+          });
+        } else {
+          await liftSmsOptOut(supabase, {
+            tenantId: tenantStub.id,
+            customerPhone: senderE164,
+          });
+        }
+      } catch {
+        console.error('[Twilio SMS] Compliance keyword was not stored');
+      }
+    } else {
+      console.warn('[Twilio SMS] Compliance keyword for an unknown business number', {
+        toTail: toNumber.slice(-4),
+      });
+    }
+    // Twilio long-code STOP filtering already sends the confirmation, then
+    // forwards the keyword. Empty TwiML keeps the customer to a single text.
+    // This project does not use a Messaging Service or Advanced Opt-Out.
+    return { kind: 'twiml', message: '' };
+  }
 
   if (!tenantStub?.id) {
     console.warn('[Twilio SMS] No tenant for inbound To number', { toTail: toNumber.slice(-4) });
@@ -287,5 +324,5 @@ export async function handleInboundTwilioSms(
     );
   }
 
-  return { kind: 'twiml', message: smsBody };
+  return { kind: 'twiml', message: smsBody, tenantId };
 }
