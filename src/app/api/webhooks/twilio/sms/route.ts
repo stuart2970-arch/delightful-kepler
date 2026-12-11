@@ -7,6 +7,7 @@ import {
   verifyTwilioWebhookRequest,
 } from '@/lib/env/twilio-webhook-auth';
 import { handleInboundTwilioSms } from '@/lib/twilio-sms/handle-inbound-sms';
+
 export const dynamic = 'force-dynamic';
 
 function phoneLast4(value: string): string {

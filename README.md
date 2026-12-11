@@ -146,9 +146,14 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-463 SMS metering — 11 Dec 2026)
+* **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
+* **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
+* **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+
 ### Session (STYL-461 SMS booking CI — 11 Dec 2026)
 * **User / Stuart**: Re-run CI on PR #220 after misc Playwright runner communication loss; keep branch stable for STYL-462 stack (no force-push).
-* **Agent**: Confirmed latest failure was infra (hosted runner lost communication), not a remaining assertion after STYL-359 prompt path fix; pre-push specs (STYL-316/359/461) pass locally with local Supabase; pushed `a84c863` empty CI retrigger commit.
+* **Agent**: Merged `staging` into the branch; kept twilio-sms booking pipeline and wired STYL-463 outbound reply metering on `handle-inbound-sms.ts`.
 * **Tests**: `npm run test:e2e:agent --` STYL-316, STYL-359, STYL-461 e2e + unit (14 passed).
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
@@ -5153,6 +5158,11 @@ Highlighted adjustments in the modal:
 * **Root cause**: `src/app/api/webhooks/twilio/sms/route.ts` was plain `generateText` with no calendar tools, eternal session key, `web_chat`-less storage, all-tenant scan + random chatbot fallback.
 * **Changes**: `src/lib/twilio-sms/*` mirrors voice/chat tool tags (`[CHECK_AVAILABILITY]` / `[BOOK_MEETING]`), 30-minute idle conversation reset (same as web chat), `findTenantByDialledTwilioNumber`, channel `sms`, migration `20261211120000_styl461_conversations_sms_channel.sql`. Playwright `tests/styl-461-sms-booking.spec.ts` + unit `tests/unit/styl-461-sms-booking.spec.ts`.
 * **Verify**: `npm run test:e2e:agent -- tests/styl-461-sms-booking.spec.ts tests/unit/styl-461-sms-booking.spec.ts` (8 passed); `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`.
+
+### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
+* **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
+* **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-460-trial-end-payment-failure.spec.ts` (STYL-460) (trial-end vs renewal + bolt-on pause conflict checks).
+* **Bolt-on check**: Bolt-on `invoice.payment_failed` only sets `tenant_active_addons.subscription_status` past_due; `customer.subscription.deleted` deactivates the row and runs `sync_tenant_channel_flags` but does not call `releaseHeldNumbers` or open `account_closures`. Number release stays on account closure sweep only (`account-closure/sweep.ts` day 68 path).
 
 ### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
