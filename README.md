@@ -148,7 +148,7 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
 * **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
-* **Agent**: Migration `20261211120000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
+* **Agent**: Migration `20261211130000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
 * **Tests**: `npm run test:e2e:agent -- tests/unit/sms-reminder-schedule.spec.ts tests/sms-reminders-settings.spec.ts` (11 passed).
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
