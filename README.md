@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-466 misc retry — 11 Dec 2026)
+* **Agent**: Misc Playwright exited 143 (SIGTERM) during the area suite, with no failing assertion. Retrigger CI.
+
+
 ### Session (STYL-466 CI rerun — 11 Dec 2026)
 * **User / Stuart**: Poll CI and fix failures. Do not merge.
 * **Agent**: The misc Playwright job was cancelled when its runner received a shutdown signal. The channels job, which runs the sweep spec, had already passed. Noted on the sweep route that a repeated scheduler tick is safe because each reminder is claimed before send, and pushed that so Playwright runs again.
