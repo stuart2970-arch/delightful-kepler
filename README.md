@@ -5145,7 +5145,7 @@ Highlighted adjustments in the modal:
 
 ### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
 * **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
-* **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-451-trial-end-payment-failure.spec.ts` (trial-end vs renewal + bolt-on pause conflict checks).
+* **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-460-trial-end-payment-failure.spec.ts` (STYL-460) (trial-end vs renewal + bolt-on pause conflict checks).
 * **Bolt-on check**: Bolt-on `invoice.payment_failed` only sets `tenant_active_addons.subscription_status` past_due; `customer.subscription.deleted` deactivates the row and runs `sync_tenant_channel_flags` but does not call `releaseHeldNumbers` or open `account_closures`. Number release stays on account closure sweep only (`account-closure/sweep.ts` day 68 path).
 
 ### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)

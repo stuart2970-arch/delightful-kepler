@@ -83,7 +83,7 @@ async function cleanupTenant(admin: SupabaseClient, tenantId: string) {
   await admin.from('failed_payment_cases').delete().eq('tenant_id', tenantId);
   await admin.from('tenant_active_addons').delete().eq('tenant_id', tenantId);
   await admin.from('usage_ledger').delete().eq('tenant_id', tenantId);
-  await admin.from('stripe_webhook_processed_events').delete().like('event_id', 'evt_styl451%');
+  await admin.from('stripe_webhook_processed_events').delete().like('event_id', 'evt_styl460%');
   await admin
     .from('tenants')
     .update({
@@ -96,7 +96,7 @@ async function cleanupTenant(admin: SupabaseClient, tenantId: string) {
     .eq('id', tenantId);
 }
 
-test.describe('STYL-451 trial-end payment failure detection', () => {
+test.describe('STYL-460 trial-end payment failure detection', () => {
   test('flags first post-trial cycle invoice before any plan_voice grant', () => {
     const trialEnd = '2026-03-15T00:00:00.000Z';
     const failureAt = new Date('2026-03-15T09:00:00.000Z');
@@ -132,7 +132,7 @@ test.afterAll(async () => {
   await cleanupTenant(admin, TENANT_PAUSE);
 });
 
-test.describe('STYL-451 trial-end payment failure webhook', () => {
+test.describe('STYL-460 trial-end payment failure webhook', () => {
   test.beforeAll(async () => {
     if (!serviceKey) throw new Error('Local Supabase service role key is required');
     process.env.FAILED_PAYMENT_FLOW_ENABLED = 'true';
@@ -195,15 +195,15 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
       quantity: 1,
       is_active: true,
       subscription_status: 'active',
-      stripe_subscription_id: 'sub_styl451_bolton',
+      stripe_subscription_id: 'sub_styl460_bolton',
     });
 
     const hooks: FailedPaymentTransitionEvent[] = [];
-    const invoiceId = 'in_styl451_trial_end';
+    const invoiceId = 'in_styl460_trial_end';
     const failedAt = new Date('2026-03-15T09:00:00.000Z');
     const response = await handleStripeBillingEvent(
       {
-        id: 'evt_styl451_trial_end',
+        id: 'evt_styl460_trial_end',
         type: 'invoice.payment_failed',
         created: Math.floor(failedAt.getTime() / 1000),
         data: {
@@ -211,8 +211,8 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
             id: invoiceId,
             billing_reason: 'subscription_cycle',
             amount_due: 2900,
-            customer: 'cus_styl451',
-            subscription: 'sub_styl451_foundation',
+            customer: 'cus_styl460',
+            subscription: 'sub_styl460_foundation',
             subscription_details: { metadata: { tenant_id: TENANT_TRIAL } },
           },
         },
@@ -221,8 +221,8 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(cancel).toContain('sub_styl451_bolton');
-    expect(cancel).toContain('sub_styl451_foundation');
+    expect(cancel).toContain('sub_styl460_bolton');
+    expect(cancel).toContain('sub_styl460_foundation');
     expect(writeOff).toEqual([invoiceId]);
     expect(hooks.map((h) => h.kind)).toEqual(['cancel', 'write_off']);
 
@@ -268,12 +268,12 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
     const admin = adminClient();
     const { client } = trackingStripe();
       setFailedPaymentStripeClientForTests(client);
-    const invoiceId = 'in_styl451_renewal';
+    const invoiceId = 'in_styl460_renewal';
     const failedAt = new Date();
 
     const response = await handleStripeBillingEvent(
       {
-        id: 'evt_styl451_renewal',
+        id: 'evt_styl460_renewal',
         type: 'invoice.payment_failed',
         created: Math.floor(failedAt.getTime() / 1000),
         data: {
@@ -281,7 +281,7 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
             id: invoiceId,
             billing_reason: 'subscription_cycle',
             amount_due: 2900,
-            subscription: 'sub_styl451_renewal',
+            subscription: 'sub_styl460_renewal',
             subscription_details: { metadata: { tenant_id: TENANT_RENEWAL } },
           },
         },
@@ -305,7 +305,7 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
   });
 });
 
-test.describe('STYL-451 bolt-on failure during Foundation pause', () => {
+test.describe('STYL-460 bolt-on failure during Foundation pause', () => {
   test.beforeAll(async () => {
     if (!serviceKey) throw new Error('Local Supabase service role key is required');
     process.env.FAILED_PAYMENT_FLOW_ENABLED = 'true';
@@ -337,7 +337,7 @@ test.describe('STYL-451 bolt-on failure during Foundation pause', () => {
       quantity: 1,
       is_active: true,
       subscription_status: 'active',
-      stripe_subscription_id: 'sub_styl451_landline',
+      stripe_subscription_id: 'sub_styl460_landline',
     });
     expect(addonError).toBeNull();
     await admin
@@ -355,12 +355,12 @@ test.describe('STYL-451 bolt-on failure during Foundation pause', () => {
     const admin = adminClient();
     await handleStripeBillingEvent(
       {
-        id: 'evt_styl451_addon_fail',
+        id: 'evt_styl460_addon_fail',
         type: 'invoice.payment_failed',
         data: {
           object: {
-            id: 'in_styl451_addon',
-            subscription: 'sub_styl451_landline',
+            id: 'in_styl460_addon',
+            subscription: 'sub_styl460_landline',
             metadata: {
               tenant_id: TENANT_PAUSE,
               is_addon: 'true',
@@ -400,8 +400,8 @@ test.describe('STYL-451 bolt-on failure during Foundation pause', () => {
     const failedAt = new Date('2026-03-01T00:00:00.000Z');
     await admin.from('failed_payment_cases').insert({
       tenant_id: TENANT_PAUSE,
-      stripe_invoice_id: 'in_styl451_pause',
-      stripe_subscription_id: 'sub_styl451_foundation',
+      stripe_invoice_id: 'in_styl460_pause',
+      stripe_subscription_id: 'sub_styl460_foundation',
       first_failed_at: failedAt.toISOString(),
       status: 'paused',
       paused_at: new Date(failedAt.getTime() + 7 * DAY).toISOString(),
@@ -409,11 +409,11 @@ test.describe('STYL-451 bolt-on failure during Foundation pause', () => {
 
     await handleStripeBillingEvent(
       {
-        id: 'evt_styl451_addon_deleted',
+        id: 'evt_styl460_addon_deleted',
         type: 'customer.subscription.deleted',
         data: {
           object: {
-            id: 'sub_styl451_landline',
+            id: 'sub_styl460_landline',
             metadata: {
               tenant_id: TENANT_PAUSE,
               is_addon: 'true',
