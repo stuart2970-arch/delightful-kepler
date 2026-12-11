@@ -383,3 +383,9 @@ env:
     secret: VAPI_WEBHOOK_HEALTH_SECRET
     availability:
       - RUNTIME
+
+  # STYL-475: voice and SMS auto top-up refuse live Stripe keys on staging.
+  - variable: AUTO_TOPUP_LIVE_CHARGES_ENABLED
+    value: "false"
+    availability:
+      - RUNTIME

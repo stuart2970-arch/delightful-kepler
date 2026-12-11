@@ -51,6 +51,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
   const [voiceStep, setVoiceStep] = useState<number>(0);
   const [voiceAutoTopup, setVoiceAutoTopup] = useState<boolean>(false);
   const [voiceAutoTopupThreshold, setVoiceAutoTopupThreshold] = useState<number>(10);
+  const [voiceAutoTopupCapPacks, setVoiceAutoTopupCapPacks] = useState<number>(1);
 
   // 4. SMS Pack
   const [smsStep, setSmsStep] = useState<number>(0);
@@ -447,7 +448,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                   />
 
                   {/* Auto Top-up Option */}
-                  <div className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
+                  <div data-testid="voice-auto-topup" className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
                         <span className="text-lg">⚡</span>
@@ -468,12 +469,11 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     </div>
 
                     {voiceAutoTopup && (
-                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                        <div className="text-[#434549] leading-relaxed">
-                          Automatically repurchase <strong className="text-[#260475]">{voiceSelection?.voiceMinutes ?? 0} mins for {formatGbp(voiceSelection?.pricePence ?? 0)}</strong> when remaining credit falls below:
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col gap-3 text-xs">
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Top up when minutes left fall below
                           <select
+                            aria-label="Top up when minutes remaining fall below"
                             value={voiceAutoTopupThreshold}
                             onChange={(e) => setVoiceAutoTopupThreshold(Number(e.target.value))}
                             className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475] focus:outline-none focus:border-[#198fd9]"
@@ -484,7 +484,22 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                             <option value={20}>20 minutes</option>
                             <option value={30}>30 minutes</option>
                           </select>
-                        </div>
+                        </label>
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Monthly spending cap
+                          <select
+                            aria-label="Monthly spending cap"
+                            value={voiceAutoTopupCapPacks}
+                            onChange={(event) => setVoiceAutoTopupCapPacks(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            {[1, 2, 3].map((packs) => (
+                              <option key={packs} value={packs}>
+                                {packs} {packs === 1 ? 'pack' : 'packs'} ({formatGbp((voiceSelection?.pricePence ?? 0) * packs)})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
                     )}
                   </div>
@@ -508,6 +523,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         0,
                         voiceAutoTopup,
                         voiceAutoTopupThreshold,
+                        voiceAutoTopup ? (voiceSelection?.pricePence ?? 0) * voiceAutoTopupCapPacks : undefined,
                       )}
                       disabled={!isVoiceAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
