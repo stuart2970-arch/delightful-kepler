@@ -8,6 +8,16 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const GLOBEX = '10000000-0000-0000-0000-000000000002'
 
 test.describe('Manual pack invoices must not re-grant bolt-on allowances', () => {
+  test.afterAll(async () => {
+    test.skip(!serviceKey, 'Requires the local Supabase service role key')
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    await admin.from('usage_ledger').delete().eq('tenant_id', GLOBEX).like('sector_tag', 'invoice_addon:%')
+    await admin.from('tenant_active_addons').delete().eq('tenant_id', GLOBEX).eq('addon_catalog_id', 'landline_addon')
+    await admin.from('stripe_webhook_processed_events').delete().like('event_id', 'evt_cycle_landline%')
+    await admin.from('stripe_webhook_processed_events').delete().like('event_id', 'evt_%_manual%')
+  })
   test('sms pack checkout plus manual invoice only adds pack texts', async () => {
     test.skip(!serviceKey, 'Requires the local Supabase service role key')
 
