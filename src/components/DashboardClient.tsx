@@ -18,6 +18,7 @@ import WhatsAppMetaView from './dashboard-views/WhatsAppMetaView';
 import RetentionPeriodCard from './dashboard-views/RetentionPeriodCard';
 import SetPasswordBanner from './SetPasswordBanner';
 import CapacityThresholdBanner from './CapacityThresholdBanner';
+import SmsRemindersDashboardCard from './dashboard-views/SmsRemindersDashboardCard';
 import AddOnUpsellModal, { AddOnCategory } from './AddOnUpsellModal';
 import { useDashboardStore, type ActiveTab } from '../lib/store';
 import { formatAllowanceRange } from '@/lib/addon-text';
@@ -372,6 +373,7 @@ export default function DashboardClient({
     domain, setDomain,
     rwgConfig, setRwgConfig,
     twilioShadowNumber, setTwilioShadowNumber,
+    twilioMobileNumber,
     services, setServices,
     staff, setStaff,
 
@@ -1189,7 +1191,12 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
            <div className="w-full space-y-8">
 
           {/* Chatbots Tab */}
-          {activeTab === 'chatbots' && <ChatbotManagerView />}
+          {activeTab === 'chatbots' && (
+            <>
+              {twilioMobileNumber ? <SmsRemindersDashboardCard tenantId={tenantId} /> : null}
+              <ChatbotManagerView />
+            </>
+          )}
 
           {/* Crawler Tab */}
           {activeTab === 'crawler' && <KnowledgeBaseView />}

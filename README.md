@@ -5164,3 +5164,8 @@ Highlighted adjustments in the modal:
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
 * **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).
+
+### Session (STYL-470 SMS reminders dashboard card — 11 Dec 2026)
+* **User / Stuart**: SMS-9 dashboard card on branch from STYL-464 (`cursor/styl-464-sms-reminder-settings-603c`, PR #222). Read-only. No migration. PR targets `staging`. Do not merge. Stay inside the styleflo.ai/app iframe. British English.
+* **Changes**: `GET /api/sms-reminders/dashboard` for the signed-in salon. The Agent tab shows an SMS reminders card when the salon has a StyleFlo mobile number: on/off and timing, texts left (allowance and packs), sent/skipped/failed for 7 and 30 days with skip reasons (opted out, out of texts, quiet hours), upcoming reminders, and a “Texts have run out. Reminders are paused.” state. Reminder settings stays on Telephony > Mobile. Buy a text pack opens the existing in-app `AddOnUpsellModal` (`sms_pack`).
+* **Verify**: Playwright `tests/sms-reminders-dashboard.spec.ts` against the local Supabase CLI stack.

@@ -191,7 +191,14 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-2xl p-6 max-w-2xl w-full shadow-2xl relative flex flex-col max-h-[90vh]">
+      <div
+        className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-2xl p-6 max-w-2xl w-full shadow-2xl relative flex flex-col max-h-[90vh]"
+        data-testid="addon-upsell-modal"
+        data-category={category}
+        role="dialog"
+        aria-modal="true"
+        aria-label={getCategoryTitle()}
+      >
         
         {/* Header */}
         <div className="flex justify-between items-center mb-5 shrink-0 border-b border-[var(--awb-color3)] pb-4">
@@ -199,8 +206,10 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
             <h3 className="text-xl font-extrabold text-[#260475]">{getCategoryTitle()}</h3>
             <p className="text-xs text-[#434549] mt-0.5">Customise your plan with flexible modular bolt-ons.</p>
           </div>
-          <button 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
             className="text-[#434549] hover:text-[#212326] p-1.5 rounded-lg hover:bg-[var(--awb-color3)] transition-colors"
             disabled={isSubscribing !== null}
           >
