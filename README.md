@@ -146,6 +146,35 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-466 Playwright apt source — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc suite passed. The chat-widget job failed while installing Chromium because `packages.microsoft.com` returned 403 and apt refused the unsigned source. The Playwright workflow now removes that apt source before `playwright install --with-deps`.
+
+### Session (Land SMS reminder stack — STYL-466 shutdown retrigger — 11 Dec 2026)
+* **Agent**: The misc GitHub runner shut down during Playwright (`The runner has received a shutdown signal`) with no failing assertion. Retrigger CI.
+
+
+### Session (Land SMS reminder stack — STYL-466 misc cancel — 11 Dec 2026)
+* **Agent**: The misc Playwright suite step was cancelled about two minutes in, then the job hung on Complete job. Retrigger CI. No test assertion failed in the available status.
+
+
+### Session (Land SMS reminder stack — STYL-466 misc retry — 11 Dec 2026)
+* **Agent**: Misc Playwright exited 143 (SIGTERM) during the area suite, with no failing assertion. Retrigger CI.
+
+
+### Session (STYL-466 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled when its runner received a shutdown signal. The channels job, which runs the sweep spec, had already passed. Noted on the sweep route that a repeated scheduler tick is safe because each reminder is claimed before send, and pushed that so Playwright runs again.
+
+### Session (Land SMS reminder stack — STYL-466 — 11 Dec 2026)
+* **User / Stuart**: After the message builder landed on `staging`, merge `staging` into the reminder sweep branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-466 session note and the STYL-465 landing note. Channel matchers include the booking, settings, message, sweep, and schedule specs. Migration filename stays `20261211142000_styl466_reminder_claim_status.sql`. No migration was applied to a remote database.
+
+### Session (STYL-466 SMS reminder sweep — 11 Dec 2026)
+* **User / Stuart**: Secured cron sweep that creates missing reminder rows and sends due ones. Check reminders are on, a StyleFlo number is present, the customer is not opted out, the SMS allowance passes, and the time is outside 21:00–08:00 UK. Otherwise skip with a reason. Claim rows so a reminder is never sent twice. Kill switch `SMS_REMINDERS_ENABLED` is `true` on staging and `false` in production. Do not create the Cloud Scheduler job; document it.
+* **Agent**: `POST /api/reminders/sweep` uses `isInternalCronRequest`. `runSmsReminderSweep` claims `pending` rows as `claimed`. Opt-out goes through the `isSmsOptedOut` / `recordSmsOptOut` stub in `src/lib/sms/sms-opt-out.ts` so STYL-462 can replace those functions. Migration `20261211142000_styl466_reminder_claim_status.sql`. Scheduler steps are in `docs/sms-reminders.md`. Removed the unused `openclaw-outbound.ts` stub.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminders-sweep.spec.ts` (15 passed; Twilio mocked, local Supabase only).
+
 ### Session (Land SMS reminder stack — STYL-465 — 11 Dec 2026)
 * **User / Stuart**: After STYL-464 landed on `staging`, merge `staging` into the reminder message builder branch and keep every Playwright matcher.
 * **Agent**: README conflict kept the STYL-465 session note and the STYL-464 landing note. Channel matchers include `styl-461-sms-booking`, `sms-reminders-settings`, `sms-reminder-message`, and `unit/sms-reminder-schedule`. No migration was applied.
