@@ -95,6 +95,15 @@ export async function observeSmsBalanceAfterUse(
   tenantId: string,
   supabase?: LedgerClient,
 ): Promise<void> {
+  if (supabase) {
+    try {
+      const { runSmsAutoTopupIfNeeded } = await import('./sms-auto-topup');
+      const topup = await runSmsAutoTopupIfNeeded(tenantId, supabase as any);
+      if (topup.bought) return;
+    } catch (error: unknown) {
+      console.error('[sms] auto top-up failed', error);
+    }
+  }
   await notifySmsTextsRunOut(tenantId, supabase);
 }
 
@@ -111,7 +120,18 @@ export async function evaluateSmsReminderAllowance(
   segments: number,
   supabase?: LedgerClient,
 ): Promise<SmsReminderDecision> {
-  const check = await checkSmsAllowance(tenantId, segments, supabase as any);
+  let check = await checkSmsAllowance(tenantId, segments, supabase as any);
+  if (supabase && check.balance) {
+    try {
+      const { runSmsAutoTopupIfNeeded } = await import('./sms-auto-topup');
+      const topup = await runSmsAutoTopupIfNeeded(tenantId, supabase as any);
+      if (topup.reason !== 'off' && topup.reason !== 'above_threshold' && topup.reason !== 'unreadable') {
+        check = await checkSmsAllowance(tenantId, segments, supabase as any);
+      }
+    } catch (error: unknown) {
+      console.error('[sms] auto top-up failed', error);
+    }
+  }
   if (check.balance && smsRemindersPaused(check.balance)) {
     await notifySmsTextsRunOut(tenantId, supabase);
     return { ...check, allowed: false, skipReason: 'no texts left' };

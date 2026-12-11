@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-469 SMS auto top-up — 11 Dec 2026)
+* **User / Stuart**: Tenants opt in to an SMS pack size. When texts fall below a threshold, buy that pack off-session with the saved card. One buy per threshold crossing. A monthly cap. On failure, email and turn auto top-up off. Stripe test mode only. Stack on STYL-468.
+* **Agent**: `sms_auto_topup` columns and `sms_auto_topup_events`. The cap defaults to one pack and cannot exceed three times the catalogue's highest pack price (£14.99 × 3 = £44.97). A second buy in the same month happens only after the new texts are used below the threshold and the month's spend is still inside the cap. A failed charge does not hold the crossing. Checkout saves the card with `setup_future_usage=off_session` and never describes the pack as a subscription. SMS checkout does not write voice auto top-up columns.
+* **Tests**: `tests/sms-auto-topup.spec.ts`, `tests/unit/sms-auto-topup.spec.ts`. Migration `20261211145000_styl469_sms_auto_topup.sql`.
+
 ### Session (STYL-468 SMS packs on sale and texts run out — 11 Dec 2026)
 * **User / Stuart**: Un-hide SMS text packs for purchase with the slider and one-off checkout wording. When the SMS allowance plus packs reaches zero, send the run-out email once per period and show a dashboard notice, the same shape as voice running out. Do not change catalogue prices. Stack STYL-469 on top. British English. Stripe sandbox and embedded checkout only.
 * **Agent**: SMS packs stay out of `HIDDEN_PURCHASE_CATEGORIES` (already removed for STYL-457; the set stays empty so they cannot be hidden again by accident). The slider stays £5.99–£14.99 in £1 steps. The stored text ceiling was 300, which is not 50 texts per £1, so `max_sms` is 550 (100 texts at £5.99 through 550 texts at £14.99). Prices are unchanged. One-off checkout reports `mode: payment` and a one-off pack description. At zero texts, reminders skip with "no texts left", the dashboard shows "Reminders paused: buy a text pack", and `system.batch2.sms-allowance-runout` emails the owner once per Europe/London calendar month. The 80% texts warning uses the existing capacity banner. Playwright owners on `@test.styleflo.ai` can receive that email while `PLAYWRIGHT_TEST=true` because Mailgun is mocked.

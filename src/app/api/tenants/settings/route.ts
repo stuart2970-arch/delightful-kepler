@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireTenantRole } from '@/lib/auth/require-tenant-role';
+import { smsAutoTopupPatchFromBody } from '@/lib/sms/sms-auto-topup';
 import { openingHoursForSave, mergeHolidaySettings } from '@/lib/opening-hours';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
 import { resolveBusinessCategoryId } from '@/lib/business-category';
@@ -157,6 +158,29 @@ export async function PATCH(req: NextRequest) {
       ...(body.voice_auto_topup_threshold !== undefined && { voice_auto_topup_threshold: body.voice_auto_topup_threshold }),
       ...(body.voiceAutoTopupThreshold !== undefined && { voice_auto_topup_threshold: body.voiceAutoTopupThreshold }),
     };
+
+    const smsAutoTopupTouched = [
+      'sms_auto_topup',
+      'smsAutoTopup',
+      'sms_auto_topup_threshold',
+      'smsAutoTopupThreshold',
+      'sms_auto_topup_pack_sms',
+      'smsAutoTopupPackSms',
+      'sms_auto_topup_monthly_cap_pence',
+      'smsAutoTopupMonthlyCapPence',
+    ].some((key) => body[key] !== undefined);
+    if (smsAutoTopupTouched) {
+      const { data: smsCatalog } = await supabase
+        .from('addon_catalog')
+        .select('monthly_price_pence, max_price_pence, price_step_pence, included_sms, max_sms')
+        .eq('id', 'sms_pack_100')
+        .maybeSingle();
+      const smsPatch = smsAutoTopupPatchFromBody(body, smsCatalog);
+      if (!smsPatch.ok) {
+        return NextResponse.json({ error: smsPatch.error }, { status: 400 });
+      }
+      Object.assign(advancedPolicyUpdate, smsPatch.patch || {});
+    }
 
     // Tier 3: Extended Address Profile Fields
     const extendedAddressUpdate: Record<string, any> = {

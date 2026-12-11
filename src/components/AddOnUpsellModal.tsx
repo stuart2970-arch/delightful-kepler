@@ -54,6 +54,9 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
 
   // 4. SMS Pack
   const [smsStep, setSmsStep] = useState<number>(0);
+  const [smsAutoTopup, setSmsAutoTopup] = useState<boolean>(false);
+  const [smsAutoTopupThreshold, setSmsAutoTopupThreshold] = useState<number>(20);
+  const [smsAutoTopupCapPacks, setSmsAutoTopupCapPacks] = useState<number>(1);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -102,7 +105,8 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
     customVoiceMinutes?: number,
     customSms?: number,
     autoTopup?: boolean,
-    autoTopupThreshold?: number
+    autoTopupThreshold?: number,
+    autoTopupMonthlyCapPence?: number,
   ) => {
     setIsSubscribing(addonCatalogId);
     setError(null);
@@ -126,6 +130,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
         customSms,
         autoTopup,
         autoTopupThreshold,
+        autoTopupMonthlyCapPence,
         returnUrl,
       });
 
@@ -549,6 +554,58 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     formatAllowance={(tier) => `${tier.sms} texts (3-month validity)`}
                   />
 
+                  <div data-testid="sms-auto-topup" className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-bold text-[#260475]">Auto top-up when texts are low</span>
+                        <p className="text-[11px] text-[#434549]">Buy this one-off text pack again when texts run low. Each buy is a single payment and lasts 3 months.</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={smsAutoTopup}
+                          onChange={(event) => setSmsAutoTopup(event.target.checked)}
+                          aria-label="Turn on SMS auto top-up"
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#198fd9]"></div>
+                      </label>
+                    </div>
+                    {smsAutoTopup && (
+                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col gap-3 text-xs">
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Buy when texts left fall below
+                          <select
+                            aria-label="Top up when texts remaining fall below"
+                            value={smsAutoTopupThreshold}
+                            onChange={(event) => setSmsAutoTopupThreshold(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            <option value={10}>10 texts</option>
+                            <option value={20}>20 texts</option>
+                            <option value={50}>50 texts</option>
+                            <option value={100}>100 texts</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Monthly spending cap
+                          <select
+                            aria-label="Monthly spending cap"
+                            value={smsAutoTopupCapPacks}
+                            onChange={(event) => setSmsAutoTopupCapPacks(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            {[1, 2, 3].map((packs) => (
+                              <option key={packs} value={packs}>
+                                {packs} {packs === 1 ? 'pack' : 'packs'} ({formatGbp((smsSelection?.pricePence ?? 0) * packs)})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Feature Badges & Purchase Button */}
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex flex-wrap gap-1.5">
@@ -566,6 +623,9 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         smsSelection?.pricePence,
                         0,
                         smsSelection?.sms,
+                        smsAutoTopup,
+                        smsAutoTopupThreshold,
+                        smsAutoTopup ? (smsSelection?.pricePence ?? 0) * smsAutoTopupCapPacks : undefined,
                       )}
                       disabled={!isSmsAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
