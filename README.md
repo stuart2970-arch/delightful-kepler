@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-466 misc cancel — 11 Dec 2026)
+* **Agent**: The misc Playwright suite step was cancelled about two minutes in, then the job hung on Complete job. Retrigger CI. No test assertion failed in the available status.
+
+
 ### Session (Land SMS reminder stack — STYL-466 misc retry — 11 Dec 2026)
 * **Agent**: Misc Playwright exited 143 (SIGTERM) during the area suite, with no failing assertion. Retrigger CI.
 
