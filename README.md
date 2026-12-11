@@ -146,6 +146,9 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (PR #237 staging merge — misc CI shutdown — 11 Dec 2026)
+* **Agent**: Merged `origin/staging` into `cursor/staging-billing-fixes-cc85`; README kept both the billing purchase-fix session note and the Telephony Vapi session note from #236. Playwright misc on `a5aa3a0` ended when the GitHub runner received a shutdown signal; no failing assertion was in the log. This note retriggers CI. No migration was applied.
+
 ### Session (STYL-475 voice auto top-up — 11 Dec 2026)
 * **User / Stuart**: Ship voice auto top-up before launch, mirroring SMS (#231). Trigger after Vapi metering and inside the voice minute gate with a 5-second budget. Shared `AUTO_TOPUP_LIVE_CHARGES_ENABLED` for SMS and voice live Stripe keys; set `false` on staging only. British English. One PR into `staging`. Playwright for threshold, idempotency, cap, opt-out, gate timeout, and live-key guard.
 * **Agent**: `voice-auto-topup.ts`, `voice_auto_topup_events`, `voice_auto_topup_monthly_cap_pence`, settings validation, voice pack UI cap picker, `auto-topup-stripe.ts` guard, hooks in `end-of-call-report` and `evaluateTenantVoiceMinuteGate`.
