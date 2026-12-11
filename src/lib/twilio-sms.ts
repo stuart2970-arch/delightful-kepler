@@ -1,6 +1,7 @@
 import twilio from 'twilio';
 import { createAdminClient } from '@/lib/entitlements';
 import { checkSmsAllowance, countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
+import { toGsm7 } from '@/lib/sms/gsm7';
 
 export interface OutboundSmsPayload {
   from: string;
@@ -49,7 +50,7 @@ export async function sendDirectTwilioSms(
     return { success: false, error: 'Twilio credentials not configured' };
   }
 
-  const normalisedBody = body.replace(/[*#`_-]/g, '').trim();
+  const normalisedBody = toGsm7(body);
   const estimatedSegments = countSmsSegments(normalisedBody);
 
   const admin = deps?.adminClient ?? createAdminClient();
