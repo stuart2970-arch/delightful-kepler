@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-466 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled when its runner received a shutdown signal. The channels job, which runs the sweep spec, had already passed. Noted on the sweep route that a repeated scheduler tick is safe because each reminder is claimed before send, and pushed that so Playwright runs again.
+
 ### Session (Land SMS reminder stack — STYL-466 — 11 Dec 2026)
 * **User / Stuart**: After the message builder landed on `staging`, merge `staging` into the reminder sweep branch and keep every Playwright matcher.
 * **Agent**: README conflict kept the STYL-466 session note and the STYL-465 landing note. Channel matchers include the booking, settings, message, sweep, and schedule specs. Migration filename stays `20261211142000_styl466_reminder_claim_status.sql`. No migration was applied to a remote database.

@@ -13,7 +13,8 @@ export const dynamic = 'force-dynamic';
  *
  * Do not create the Cloud Scheduler job in this repo. The staging job to add
  * by hand is documented in docs/sms-reminders.md. Production stays unwired
- * until Stuart says yes.
+ * until Stuart says yes. A repeated tick is safe: each reminder is claimed
+ * before it is sent.
  */
 export async function POST(request: NextRequest) {
   if (!isInternalCronRequest(request)) {
