@@ -5308,3 +5308,9 @@ Highlighted adjustments in the modal:
 
 ### Session (STYL-470 CI — 11 Dec 2026)
 * The misc Playwright job on `06cf1b9` was killed with exit 143 while the suite was still running. No assertion failed. This note starts a new run.
+
+### Session (Staging billing purchase fixes — 11 Dec 2026)
+* **User / Stuart**: Fix embedded checkout return URL encoding, post-payment dashboard hand-off (tab + `checkout_status`), manual invoice double-granting bolt-on allowances on one-off packs, and stale Telephony mobile SMS copy. One PR into `staging`. Playwright regression per fix. British English.
+* **Changes**: Literal `{CHECKOUT_SESSION_ID}` in embedded `return_url`; billing return keeps polling when session-details fails; session-details 400/404 for bad sessions; `checkoutAfterSuccessPath` preserves query strings; dashboard history cleanup keeps `tab=`; invoice `payment_succeeded` renewal credits only on `subscription_cycle`; one-off checkout copies metadata onto `invoice_creation.invoice_data`; Telephony mobile SMS range from catalogue (100–500).
+* **Tests**: `tests/unit/embedded-checkout.spec.ts`, `tests/billing-return-activation-poll.spec.ts`, `tests/billing-checkout-after-handoff.spec.ts`, `tests/styl-billing-manual-invoice-packs.spec.ts`, `tests/unit/telephony-mobile-catalogue-copy.spec.ts`; CI group matchers updated.
+* **Verify**: `npm run test:e2e:agent` on the new specs against the local Supabase CLI stack.
