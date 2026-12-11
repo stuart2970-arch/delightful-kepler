@@ -84,7 +84,7 @@ export default function SmsRemindersSettingsCard({ tenantId, hasStyleFloMobile }
   };
 
   return (
-    <div className="bg-white border border-[var(--awb-color3)] rounded-xl p-5 space-y-4">
+    <div id="sms-reminder-settings" data-testid="sms-reminder-settings-card" className="bg-white border border-[var(--awb-color3)] rounded-xl p-5 space-y-4">
       <div>
         <h4 className="text-sm font-bold text-[var(--awb-color8)]">SMS appointment reminders</h4>
         <p className="text-xs text-[var(--awb-color6)] mt-1 leading-relaxed">

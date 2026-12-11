@@ -40,6 +40,13 @@ export default function TelephonyView() {
   const [activeChannelTab, setActiveChannelTab] = useState<'landline' | 'mobile'>('landline');
 
   useEffect(() => {
+    const channel = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('channel')
+      : null;
+    if (channel === 'mobile') {
+      setActiveChannelTab('mobile');
+      return;
+    }
     if (!channelFlags.has_landline && channelFlags.has_mobile) {
       setActiveChannelTab('mobile');
     } else {
@@ -288,6 +295,8 @@ export default function TelephonyView() {
         </button>
 
         <button
+          type="button"
+          data-testid="telephony-mobile-tab"
           onClick={() => { setActiveChannelTab('mobile'); setSearchResults([]); setHasSearched(false); setSearchedCode(null); setError(null); }}
           className={`pb-3 px-4 text-sm font-bold border-b-2 transition-all flex items-center gap-2 shrink-0 ${
             activeChannelTab === 'mobile'

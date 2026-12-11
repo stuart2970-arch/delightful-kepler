@@ -146,6 +146,14 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-470 misc hang — 11 Dec 2026)
+* **User / Stuart**: If the misc runner hangs for more than 40 minutes with no output, retrigger CI, then merge once it is green.
+* **Agent**: Job `150149668862` stayed on "Run Playwright area suite" from 17:07 UTC with no log and no annotations. This note retriggers Playwright. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-470 — 11 Dec 2026)
+* **User / Stuart**: After auto top-up landed on `staging`, merge `staging` into the reminders dashboard branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-470 dashboard note and the STYL-462 opt-out note. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. The dashboard spec stays in the misc area. No migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-469 — 11 Dec 2026)
 * **User / Stuart**: After the text packs landed on `staging`, merge `staging` into the auto top-up branch and keep every Playwright matcher. The charger may use a Stripe test key on staging.
 * **Agent**: README conflict kept the STYL-469 notes and the STYL-468 landing notes. Billing matchers include the run-out and auto top-up specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Live charges stay off unless `SMS_AUTO_TOPUP_LIVE_CHARGES=true` on the production app. Migration filename stays `20261211145000_styl469_sms_auto_topup.sql`. No remote migration was applied.
@@ -5287,8 +5295,16 @@ Highlighted adjustments in the modal:
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
 * **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).
 
+### Session (STYL-470 SMS reminders dashboard card — 11 Dec 2026)
+* **User / Stuart**: SMS-9 dashboard card on branch from STYL-464 (`cursor/styl-464-sms-reminder-settings-603c`, PR #222). Read-only. No migration. PR targets `staging`. Do not merge. Stay inside the styleflo.ai/app iframe. British English.
+* **Changes**: `GET /api/sms-reminders/dashboard` for the signed-in salon. The Agent tab shows an SMS reminders card when the salon has a StyleFlo mobile number: on/off and timing, texts left (allowance and packs), sent/skipped/failed for 7 and 30 days with skip reasons (opted out, out of texts, quiet hours), upcoming reminders, and a “Texts have run out. Reminders are paused.” state. Reminder settings stays on Telephony > Mobile. Buy a text pack opens the existing in-app `AddOnUpsellModal` (`sms_pack`).
+* **Verify**: Playwright `tests/sms-reminders-dashboard.spec.ts` against the local Supabase CLI stack.
+
 ### Session (STYL-462 SMS STOP and opt-out — 11 Dec 2026)
 * **User / Stuart**: SMS reminders 1, before any reminder is sent. Honour STOP on a per business-number and customer-phone basis. Branch from the open STYL-461 PR (#220). PR targets staging and stacks on #220. Do not merge. No live Supabase, no `supabase db push`, no hook bypass.
 * **Choice**: The repo sends with `from` set to the business number and does not use a Messaging Service, so Advanced Opt-Out is not in use. Twilio's built-in long-code STOP filtering (Help Center 223134027) already texts the confirmation and then forwards the keyword. The webhook stores the opt-out and returns empty TwiML, so the customer gets one confirmation, not two. REVOKE and OPTOUT are included because Twilio treats them as STOP.
 * **Changes**: `sms_opt_outs` migration `20261211141000_styl462_sms_opt_outs.sql` (tenant read, service-role write). `isSmsOptedOut(tenantId or businessNumber, customerPhone)`. Inbound STOP-family and START/UNSTOP/YES run before the assistant and the lead email. `sendDirectTwilioSms` skips opted-out numbers with reason `sms_opt_out`. Twilio 21610 records the opt-out. Playwright `tests/styl-462-sms-opt-out.spec.ts` and `tests/unit/styl-462-sms-opt-out.spec.ts` (Twilio mocked).
 * **Verify**: `npm run typecheck`. Local Supabase. `npx playwright test` for STYL-462, STYL-463 metering, and STYL-461 helpers (20 passed). Merged `origin/staging` so STOP handling and SMS metering both stay.
+
+### Session (STYL-470 CI — 11 Dec 2026)
+* The misc Playwright job on `06cf1b9` was killed with exit 143 while the suite was still running. No assertion failed. This note starts a new run.
