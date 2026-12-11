@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-475 voice auto top-up — 11 Dec 2026)
+* **User / Stuart**: Ship voice auto top-up before launch, mirroring SMS (#231). Trigger after Vapi metering and inside the voice minute gate with a 5-second budget. Shared `AUTO_TOPUP_LIVE_CHARGES_ENABLED` for SMS and voice live Stripe keys; set `false` on staging only. British English. One PR into `staging`. Playwright for threshold, idempotency, cap, opt-out, gate timeout, and live-key guard.
+* **Agent**: `voice-auto-topup.ts`, `voice_auto_topup_events`, `voice_auto_topup_monthly_cap_pence`, settings validation, voice pack UI cap picker, `auto-topup-stripe.ts` guard, hooks in `end-of-call-report` and `evaluateTenantVoiceMinuteGate`.
+* **Tests**: `tests/voice-auto-topup.spec.ts`, `tests/unit/voice-auto-topup.spec.ts`, `tests/unit/auto-topup-stripe.spec.ts`. Migration `20261211170000_styl475_voice_auto_topup.sql`. No remote migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-470 misc hang — 11 Dec 2026)
 * **User / Stuart**: If the misc runner hangs for more than 40 minutes with no output, retrigger CI, then merge once it is green.
 * **Agent**: Job `150149668862` stayed on "Run Playwright area suite" from 17:07 UTC with no log and no annotations. This note retriggers Playwright. No migration was applied.
@@ -5314,3 +5319,8 @@ Highlighted adjustments in the modal:
 * **Changes**: Literal `{CHECKOUT_SESSION_ID}` in embedded `return_url`; billing return keeps polling when session-details fails; session-details 400/404 for bad sessions; `checkoutAfterSuccessPath` preserves query strings; dashboard history cleanup keeps `tab=`; invoice `payment_succeeded` renewal credits only on `subscription_cycle`; one-off checkout copies metadata onto `invoice_creation.invoice_data`; Telephony mobile SMS range from catalogue (100–500).
 * **Tests**: `tests/unit/embedded-checkout.spec.ts`, `tests/billing-return-activation-poll.spec.ts`, `tests/billing-checkout-after-handoff.spec.ts`, `tests/styl-billing-manual-invoice-packs.spec.ts`, `tests/unit/telephony-mobile-catalogue-copy.spec.ts`; CI group matchers updated.
 * **Verify**: `npm run test:e2e:agent` on the new specs against the local Supabase CLI stack.
+
+### Session (Telephony Vapi phone name and unwind — 11 Dec 2026)
+* **User / Stuart**: UK mobile provisioning on staging returned 502 because the Vapi import `name` exceeded 40 characters (`StyleFlo Tenant <uuid>`). Unwind treated missing Vapi id as delete failure and marked orphans even when Twilio release succeeded, blocking retries.
+* **Changes**: Short Vapi display name (`StyleFlo` + first 8 chars of tenant id, capped at 40). Server-side trimmed Vapi error logging with secret redaction; generic tenant-facing error text. Unwind skips Vapi delete without an id; clears reservations when Twilio release succeeds; orphan only on Twilio release failure; reclaim orphan rows when Twilio no longer owns the number. Playwright `tests/styl-telephony-provision-vapi-name.spec.ts`; updated STYL-226 route/safety specs; CI group in `scripts/ci-playwright-groups.mjs`.
+* **Verify**: `npx playwright test` for `styl-telephony-provision-vapi-name`, `styl-226-telephony-provision-route`, `styl-226-telephony-provision-safety` (25 passed).

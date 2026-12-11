@@ -64,11 +64,12 @@ export function autoTopupTenantPatch(input: {
 }): Record<string, number | boolean> | null {
   if (!input.autoTopup) return null;
   if (input.category === 'voice_pack') {
+    const cap = input.monthlyCapPence && input.monthlyCapPence > 0 ? input.monthlyCapPence : input.pricePence;
     return {
       voice_auto_topup: true,
       voice_auto_topup_threshold: input.threshold,
       voice_auto_topup_amount: input.voiceMinutes,
-      voice_auto_topup_price_pence: input.pricePence,
+      voice_auto_topup_monthly_cap_pence: cap,
     };
   }
   if (input.category === 'sms_pack') {
