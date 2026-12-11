@@ -146,6 +146,9 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-462 misc hang — 11 Dec 2026)
+* **Agent**: The misc suite on `404235c` was still on "Run Playwright area suite" after 22 minutes, with no log blob. Other areas had passed. This note retriggers Playwright. No migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-462 after STYL-467 — 11 Dec 2026)
 * **User / Stuart**: After the status callback landed on `staging`, merge `staging` into the opt-out branch and keep every Playwright matcher.
 * **Agent**: README conflict kept the STYL-462 note and the STYL-467 landing notes. Channel matchers include the booking, opt-out, settings, message, sweep, status-callback, and schedule specs. A delivery-status 21610 now writes the STYL-462 suppression list when the tenant has a StyleFlo number. No remote migration was applied.
