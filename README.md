@@ -146,10 +146,18 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-465 — 11 Dec 2026)
+* **User / Stuart**: After STYL-464 landed on `staging`, merge `staging` into the reminder message builder branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-465 session note and the STYL-464 landing note. Channel matchers include `styl-461-sms-booking`, `sms-reminders-settings`, `sms-reminder-message`, and `unit/sms-reminder-schedule`. No migration was applied.
+
 ### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
 * **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
 * **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
 * **Tests**: `npm run test:e2e:agent -- tests/sms-reminder-message.spec.ts`.
+
+### Session (Land SMS reminder stack — STYL-464 conflict resolution — 11 Dec 2026)
+* **User / Stuart**: Land the open SMS reminder PRs into `staging` in dependency order. Keep every Playwright matcher and both README session notes where #222 had committed conflict markers.
+* **Agent**: Merged `origin/staging` into `cursor/styl-464-sms-reminder-settings-603c`. Channels matchers now include `styl-461-sms-booking`, `sms-reminders-settings`, and `unit/sms-reminder-schedule`. Removed the committed README conflict markers and kept the STYL-464 and STYL-463 session notes. Migration filename stays `20261211131000_styl464_sms_reminder_settings.sql`. No Supabase migration was applied.
 
 ### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
 * **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
@@ -160,6 +168,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 * **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
 * **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+
+### Session (STYL-461 SMS booking CI — 11 Dec 2026)
+* **User / Stuart**: Re-run CI on PR #220 after misc Playwright runner communication loss; keep branch stable for STYL-462 stack (no force-push).
+* **Agent**: Merged `staging` into the branch; kept twilio-sms booking pipeline and wired STYL-463 outbound reply metering on `handle-inbound-sms.ts`.
+* **Tests**: `npm run test:e2e:agent --` STYL-316, STYL-359, STYL-461 e2e + unit (14 passed).
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
@@ -5157,6 +5170,12 @@ Highlighted adjustments in the modal:
 * **Contract**: Query param `addon_price_<catalogId>=<monthly pence>` (e.g. `addon_price_mobile_addon=1199`). Catalogue ids: `mobile_addon`, `landline_addon`. Server validates against `sliding-addon-tiers.ts`; invalid/missing values fall back to entry tier only.
 * **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
 * **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
+
+### Session (STYL-461 SMS booking integrity — 11 Dec 2026)
+* **User / Stuart (High)**: Production SMS confirmed “Tuesday at 2pm” with no `appointments` row or calendar event; voice/web chat already used `getAvailabilityData` / `bookMeeting`.
+* **Root cause**: `src/app/api/webhooks/twilio/sms/route.ts` was plain `generateText` with no calendar tools, eternal session key, `web_chat`-less storage, all-tenant scan + random chatbot fallback.
+* **Changes**: `src/lib/twilio-sms/*` mirrors voice/chat tool tags (`[CHECK_AVAILABILITY]` / `[BOOK_MEETING]`), 30-minute idle conversation reset (same as web chat), `findTenantByDialledTwilioNumber`, channel `sms`, migration `20261211120000_styl461_conversations_sms_channel.sql`. Playwright `tests/styl-461-sms-booking.spec.ts` + unit `tests/unit/styl-461-sms-booking.spec.ts`.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-461-sms-booking.spec.ts tests/unit/styl-461-sms-booking.spec.ts` (8 passed); `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`.
 
 ### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
 * **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
