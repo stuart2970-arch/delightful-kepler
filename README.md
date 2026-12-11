@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-466 shutdown retrigger — 11 Dec 2026)
+* **Agent**: The misc GitHub runner shut down during Playwright (`The runner has received a shutdown signal`) with no failing assertion. Retrigger CI.
+
+
 ### Session (Land SMS reminder stack — STYL-466 misc cancel — 11 Dec 2026)
 * **Agent**: The misc Playwright suite step was cancelled about two minutes in, then the job hung on Complete job. Retrigger CI. No test assertion failed in the available status.
 
