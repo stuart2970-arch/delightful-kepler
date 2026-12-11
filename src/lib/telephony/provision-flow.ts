@@ -152,7 +152,7 @@ export async function handleProvisionPost(
     if (!reserved.ok) {
       return NextResponse.json({ error: reserved.error }, { status: reserved.status });
     }
-    const reconcileExisting = reserved.reconcile === true;
+    const reconcileExisting = 'reconcile' in reserved && reserved.reconcile === true;
     const reconcileOrphanExisting = 'reconcileOrphan' in reserved && reserved.reconcileOrphan === true;
 
     const releaseReservation = async () => {
