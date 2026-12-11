@@ -346,7 +346,7 @@ export async function handleEndOfCallReport(
       }
       try {
         const { runVoiceAutoTopupIfNeeded } = await import('@/lib/voice/voice-auto-topup');
-        await runVoiceAutoTopupIfNeeded(tenantId, supabase);
+        await runVoiceAutoTopupIfNeeded(tenantId, supabase as unknown as import('@/lib/voice/voice-auto-topup').VoiceAutoTopupLedgerClient);
       } catch (topupErr) {
         console.error('[Vapi Webhook] Voice auto top-up check failed', {
           callId,

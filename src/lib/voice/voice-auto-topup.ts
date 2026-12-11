@@ -18,9 +18,14 @@ export const VOICE_PACK_CATALOG_ID = 'voice_pack_20';
 const STALE_PENDING_MS = 15 * 60 * 1000;
 export const VOICE_AUTO_TOPUP_GATE_TIMEOUT_MS = 5000;
 
-type LedgerClient = {
+export type VoiceAutoTopupLedgerClient = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
-  rpc?: (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: { message?: string; code?: string } | null }>;
+  rpc?: (
+    fn: string,
+    args: Record<string, unknown>,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ) => Promise<{ data: any; error: { message?: string; code?: string } | null }>;
 };
 
 export type VoiceAutoTopupCatalog = SlidingCatalogShape & { id?: string };
@@ -179,7 +184,7 @@ export type VoiceAutoTopupRunResult = {
 
 export async function runVoiceAutoTopupIfNeeded(
   tenantId: string,
-  supabase: LedgerClient,
+  supabase: VoiceAutoTopupLedgerClient,
   now = new Date(),
 ): Promise<VoiceAutoTopupRunResult> {
   const { data: tenant, error: tenantError } = await supabase
@@ -193,7 +198,7 @@ export async function runVoiceAutoTopupIfNeeded(
     return { bought: false, reason: tenantError ? 'unreadable' : 'off' };
   }
 
-  const allowance = await loadTenantVoiceGateAllowance(tenantId, supabase as any);
+  const allowance = await loadTenantVoiceGateAllowance(tenantId, supabase);
   if (!allowance.ok) return { bought: false, reason: 'unreadable' };
   const remaining = voiceMinutesRemaining(allowance.snapshot);
   if (remaining === null) return { bought: false, reason: 'above_threshold' };
@@ -354,7 +359,7 @@ export async function runVoiceAutoTopupIfNeeded(
 
 export async function runVoiceAutoTopupWithinMs(
   tenantId: string,
-  supabase: LedgerClient,
+  supabase: VoiceAutoTopupLedgerClient,
   timeoutMs: number,
   now = new Date(),
 ): Promise<VoiceAutoTopupRunResult> {
@@ -372,6 +377,6 @@ export async function runVoiceAutoTopupWithinMs(
   }
 }
 
-async function turnOff(supabase: LedgerClient, tenantId: string): Promise<void> {
+async function turnOff(supabase: VoiceAutoTopupLedgerClient, tenantId: string): Promise<void> {
   await supabase.from('tenants').update({ voice_auto_topup: false }).eq('id', tenantId);
 }

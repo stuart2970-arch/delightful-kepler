@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-475 voice auto top-up — 11 Dec 2026)
+* **User / Stuart**: Ship voice auto top-up before launch, mirroring SMS (#231). Trigger after Vapi metering and inside the voice minute gate with a 5-second budget. Shared `AUTO_TOPUP_LIVE_CHARGES_ENABLED` for SMS and voice live Stripe keys; set `false` on staging only. British English. One PR into `staging`. Playwright for threshold, idempotency, cap, opt-out, gate timeout, and live-key guard.
+* **Agent**: `voice-auto-topup.ts`, `voice_auto_topup_events`, `voice_auto_topup_monthly_cap_pence`, settings validation, voice pack UI cap picker, `auto-topup-stripe.ts` guard, hooks in `end-of-call-report` and `evaluateTenantVoiceMinuteGate`.
+* **Tests**: `tests/voice-auto-topup.spec.ts`, `tests/unit/voice-auto-topup.spec.ts`, `tests/unit/auto-topup-stripe.spec.ts`. Migration `20261211170000_styl475_voice_auto_topup.sql`. No remote migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-470 misc hang — 11 Dec 2026)
 * **User / Stuart**: If the misc runner hangs for more than 40 minutes with no output, retrigger CI, then merge once it is green.
 * **Agent**: Job `150149668862` stayed on "Run Playwright area suite" from 17:07 UTC with no log and no annotations. This note retriggers Playwright. No migration was applied.

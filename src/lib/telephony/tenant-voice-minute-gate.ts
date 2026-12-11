@@ -183,7 +183,7 @@ export async function evaluateTenantVoiceMinuteGate(
   try {
     const topup = await runVoiceAutoTopupWithinMs(
       tenantId,
-      supabase as any,
+      supabase as unknown as import('@/lib/voice/voice-auto-topup').VoiceAutoTopupLedgerClient,
       VOICE_AUTO_TOPUP_GATE_TIMEOUT_MS,
     );
     if (topup.bought) {
