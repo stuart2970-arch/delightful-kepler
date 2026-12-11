@@ -108,9 +108,9 @@ test.describe('STYL-359 knowledge items copy', () => {
     );
     expect(migration).toContain("SET name = 'Knowledge Items'");
     expect(migration).toContain("id = 'knowledge_data_chunks'");
-    const sms = readFileSync(join(root, 'src/app/api/webhooks/twilio/sms/route.ts'), 'utf8');
-    expect(sms).toContain('No additional knowledge items.');
-    expect(sms).not.toContain('file chunks');
+    const smsPrompt = readFileSync(join(root, 'src/lib/twilio-sms/prompt.ts'), 'utf8');
+    expect(smsPrompt).toContain('No additional knowledge items.');
+    expect(smsPrompt).not.toContain('file chunks');
   });
 
   test('the stored knowledge feature name does not say chunks', async () => {

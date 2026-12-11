@@ -63,6 +63,6 @@ STAFF (JSON):
 ${ctx.staffContext}
 
 KNOWLEDGE:
-${ctx.knowledgeContext || 'No extra knowledge.'}
+${ctx.knowledgeContext || 'No additional knowledge items.'}
 `.trim();
 }
