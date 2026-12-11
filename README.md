@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-467 Playwright apt source — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc suite passed. The chat-widget job failed while installing Chromium because `packages.microsoft.com` returned 403 and apt refused the unsigned source. The Playwright workflow now removes that apt source before `playwright install --with-deps`.
+
 ### Session (STYL-467 CI rerun — 11 Dec 2026)
 * **User / Stuart**: Poll CI and fix failures. Do not merge.
 * **Agent**: The misc Playwright job was cancelled by a runner shutdown signal. Every other area, including channels and booking, passed. Noted on the status route that an unknown message SID still returns 200, and pushed that so Playwright runs again.
