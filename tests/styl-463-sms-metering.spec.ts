@@ -27,6 +27,13 @@ test.describe('STYL-463 SMS metering', () => {
     admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   });
 
+  test.afterAll(async () => {
+    if (!admin) return;
+    await admin.from('tenant_active_addons').delete().eq('tenant_id', METER_TENANT);
+    await admin.from('usage_ledger').delete().eq('tenant_id', METER_TENANT);
+    await admin.from('usage_logs').delete().eq('tenant_id', METER_TENANT);
+  });
+
   test.beforeEach(async () => {
     await admin.from('usage_logs').delete().eq('tenant_id', METER_TENANT);
     await admin.from('usage_ledger').delete().eq('tenant_id', METER_TENANT);
@@ -152,9 +159,12 @@ test.describe('STYL-463 SMS metering', () => {
   });
 
   test('twilio-sms helper exports metering hook for webhook path', async () => {
-    const routeSrc = readFileSync(join(process.cwd(), 'src/app/api/webhooks/twilio/sms/route.ts'), 'utf8');
-    expect(routeSrc).toContain('recordOutboundSmsUsage');
-    expect(routeSrc).not.toContain('checkSmsAllowance');
-    expect(routeSrc).toContain('Do not block the reply when allowance is exhausted');
+    const handlerSrc = readFileSync(
+      join(process.cwd(), 'src/lib/twilio-sms/handle-inbound-sms.ts'),
+      'utf8',
+    );
+    expect(handlerSrc).toContain('recordOutboundSmsUsage');
+    expect(handlerSrc).not.toContain('checkSmsAllowance');
+    expect(handlerSrc).toContain('Do not block the reply when allowance is exhausted');
   });
 });

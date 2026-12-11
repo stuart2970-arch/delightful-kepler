@@ -1,7 +1,7 @@
 export const SMS_REMINDER_TIMING_OPTIONS = ['24h', 'morning_of'] as const;
 export type SmsReminderTiming = (typeof SMS_REMINDER_TIMING_OPTIONS)[number];
 
-export const APPOINTMENT_REMINDER_STATUSES = ['pending', 'sent', 'skipped', 'failed'] as const;
+export const APPOINTMENT_REMINDER_STATUSES = ['pending', 'claimed', 'sent', 'skipped', 'failed'] as const;
 export type AppointmentReminderStatus = (typeof APPOINTMENT_REMINDER_STATUSES)[number];
 
 export const UK_QUIET_HOURS = {

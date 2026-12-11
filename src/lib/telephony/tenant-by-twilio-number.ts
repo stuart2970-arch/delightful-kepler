@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const TENANT_PHONE_COLUMNS = ['twilio_shadow_number', 'twilio_mobile_number'] as const;
+const TENANT_PHONE_COLUMNS = ['twilio_shadow_number', 'twilio_mobile_number', 'trading_address_phone'] as const;
 
 /**
  * Normalise a dialled number to a conservative E.164-ish form for equality lookups.

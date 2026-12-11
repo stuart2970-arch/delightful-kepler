@@ -13,7 +13,7 @@ import {
   oneOffGrantSectorTag,
   planVoiceCheckoutSectorTag,
 } from '@/lib/billing/credit-grant-keys';
-import { isBoltOnMetadata, mapAddonCategoryToFeatureId } from '@/lib/billing/bolt-on';
+import { autoTopupTenantPatch, isBoltOnMetadata, mapAddonCategoryToFeatureId } from '@/lib/billing/bolt-on';
 import { isRepeatableAddonCatalogId } from '@/lib/billing/repeatable-addons';
 import { resolvePricePaidPence } from '@/lib/billing/account-ownership';
 import {
@@ -1003,16 +1003,19 @@ async function activateBoltOnByCatalogId(options: {
 
   await syncChannelFlags(supabaseAdmin, tenantId);
 
-  if (metadata.auto_topup === 'true') {
-    await supabaseAdmin
-      .from('tenants')
-      .update({
-        voice_auto_topup: true,
-        voice_auto_topup_threshold: parseInt(metadata.auto_topup_threshold || '10', 10),
-        voice_auto_topup_amount: voiceMinutes,
-        voice_auto_topup_price_pence: customPricePence || addon.monthly_price_pence,
-      })
-      .eq('id', tenantId);
+  const autoTopupPatch = autoTopupTenantPatch({
+    category: addon.category,
+    autoTopup: metadata.auto_topup === 'true',
+    threshold: parseInt(metadata.auto_topup_threshold || '10', 10),
+    voiceMinutes,
+    sms: smsCount,
+    pricePence: customPricePence || addon.monthly_price_pence,
+    monthlyCapPence: metadata.auto_topup_monthly_cap_pence
+      ? parseInt(metadata.auto_topup_monthly_cap_pence, 10)
+      : null,
+  });
+  if (autoTopupPatch) {
+    await supabaseAdmin.from('tenants').update(autoTopupPatch).eq('id', tenantId);
   }
 
   if (!isOneOff && freshActivation) {

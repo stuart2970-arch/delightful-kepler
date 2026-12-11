@@ -3,6 +3,12 @@ import disabledAddonsList from './disabled-addons.json';
 export const EXPECTED_DISABLED_ADDON_IDS: readonly string[] = disabledAddonsList;
 
 /**
+ * Categories kept off customer purchase screens.
+ * Voice packs and SMS text packs are on sale (STYL-457, STYL-468). Do not add them here.
+ */
+export const HIDDEN_PURCHASE_CATEGORIES = new Set<string>();
+
+/**
  * Shared filter for "publicly sellable" add-ons.
  * Applies .eq('is_active', true).neq('id', 'whatsapp_primary') to the given query.
  */
@@ -29,7 +35,8 @@ export function isAddonSellable(
 
 /** Customer purchase surfaces (dashboard catalogue, category pickers) — not API pricing or post-signup checkout. */
 export function isAddonVisibleInPurchaseUi(
-  _addon: { category?: string | null } | null | undefined,
+  addon: { category?: string | null } | null | undefined,
 ): boolean {
-  return true;
+  if (!addon?.category) return true;
+  return !HIDDEN_PURCHASE_CATEGORIES.has(addon.category);
 }

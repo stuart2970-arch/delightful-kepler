@@ -206,6 +206,12 @@ env:
     availability:
       - RUNTIME
 
+  # STYL-466: staging may send reminder texts. Production apphosting.yaml stays "false".
+  - variable: SMS_REMINDERS_ENABLED
+    value: "true"
+    availability:
+      - RUNTIME
+
   # Aliases for existing readers (same Secret Manager names).
   - variable: VAPI_PRIVATE_API_KEY
     secret: VAPI_API_KEY

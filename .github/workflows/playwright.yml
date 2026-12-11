@@ -146,7 +146,12 @@ jobs:
 
       - name: Install Playwright Chromium
         if: steps.gate.outputs.run == 'true'
-        run: npx playwright install --with-deps chromium
+        run: |
+          # GitHub's Ubuntu 24.04 image sometimes ships a packages.microsoft.com
+          # apt source that returns 403 and is no longer signed. Playwright's
+          # --with-deps runs apt-get update, and that one source fails the job.
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
 
       - name: Boot local Supabase and seed
         if: steps.gate.outputs.run == 'true'
