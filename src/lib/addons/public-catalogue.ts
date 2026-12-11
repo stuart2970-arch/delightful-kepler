@@ -2,9 +2,6 @@ import disabledAddonsList from './disabled-addons.json';
 
 export const EXPECTED_DISABLED_ADDON_IDS: readonly string[] = disabledAddonsList;
 
-/** One-off voice/SMS slider packs are retired from customer purchase surfaces (STYL-367). */
-export const HIDDEN_PURCHASE_CATEGORIES = new Set(['voice_pack', 'sms_pack']);
-
 /**
  * Shared filter for "publicly sellable" add-ons.
  * Applies .eq('is_active', true).neq('id', 'whatsapp_primary') to the given query.
@@ -32,8 +29,7 @@ export function isAddonSellable(
 
 /** Customer purchase surfaces (dashboard catalogue, category pickers) — not API pricing or post-signup checkout. */
 export function isAddonVisibleInPurchaseUi(
-  addon: { category?: string | null } | null | undefined,
+  _addon: { category?: string | null } | null | undefined,
 ): boolean {
-  if (!addon?.category) return true;
-  return !HIDDEN_PURCHASE_CATEGORIES.has(addon.category);
+  return true;
 }

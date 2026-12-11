@@ -34,6 +34,7 @@ import {
   resolveFoundationCheckoutTenantStatus,
 } from '@/lib/billing/foundation-checkout-session';
 import { maybeSendServerFirstChargeConversion } from '@/lib/billing/tracking/server-first-charge';
+import { signupActivationMetadataFromCheckoutSession } from '@/lib/billing/signup-addon-tier-params';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {
@@ -41,6 +42,12 @@ import {
   recordInitialFailedPayment,
   settleFailedPaymentOnInvoicePaid,
 } from '@/lib/billing/failed-payment/machine';
+import {
+  closeFoundationAccountForTrialEndPaymentFailure,
+  isTrialEndFoundationPaymentFailure,
+  tenantHasPaidFoundationCycleGrant,
+} from '@/lib/billing/failed-payment/trial-end-failure';
+import { resolveFailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-client';
 import type { FailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-types';
 
 export type AddonLineItemContext = {
@@ -1427,19 +1434,62 @@ async function processStripeBillingEventBody(
       || dataObject.metadata?.tenant_id;
 
     if (tenantId) {
+      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
+      const firstFailedAt = stripeEventCreatedToIso(event.created) ?? (deps.now ?? new Date()).toISOString();
+      const failureAt = new Date(firstFailedAt);
+      const customer = dataObject.customer;
+      const stripeSubscriptionId = stripeSubscriptionIdFrom(dataObject);
+      const stripeCustomerId = typeof customer === 'string' ? customer : null;
+
+      const { data: tenantRow } = await supabaseAdmin
+        .from('tenants')
+        .select('subscription_status, trial_ends_at')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      let trialEndFailure = false;
+      if (invoiceId) {
+        const hasPaidFoundationCycleGrant = await tenantHasPaidFoundationCycleGrant(supabaseAdmin, tenantId);
+        trialEndFailure = isTrialEndFoundationPaymentFailure({
+          invoice: dataObject,
+          tenant: tenantRow ?? {},
+          failureAt,
+          hasPaidFoundationCycleGrant,
+        });
+      }
+
+      if (trialEndFailure && invoiceId) {
+        const stripe = deps.failedPaymentStripe ?? resolveFailedPaymentStripeClient();
+        await runFailedPaymentFlow('trial end close', () => closeFoundationAccountForTrialEndPaymentFailure(
+          supabaseAdmin,
+          {
+            tenantId,
+            stripeInvoiceId: invoiceId,
+            stripeSubscriptionId,
+            stripeCustomerId,
+            firstFailedAt,
+            now: deps.now ?? failureAt,
+            stripe,
+            onTransition: deps.onFailedPaymentTransition,
+          },
+        ), null);
+        return {
+          status: 200,
+          body: { success: true, message: `Tenant ${tenantId} closed after trial-end payment failure` },
+        };
+      }
+
       await supabaseAdmin
         .from('tenants')
         .update({ subscription_status: 'past_due' })
         .eq('id', tenantId);
-      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
       if (invoiceId) {
-        const customer = dataObject.customer;
         await runFailedPaymentFlow('record failed', () => recordInitialFailedPayment(supabaseAdmin, {
           tenantId,
           stripeInvoiceId: invoiceId,
-          stripeSubscriptionId: stripeSubscriptionIdFrom(dataObject),
-          stripeCustomerId: typeof customer === 'string' ? customer : null,
-          firstFailedAt: stripeEventCreatedToIso(event.created) ?? new Date().toISOString(),
+          stripeSubscriptionId,
+          stripeCustomerId,
+          firstFailedAt,
         }), null);
       }
       return { status: 200, body: { success: true, message: `Tenant ${tenantId} marked past_due` } };
@@ -1823,12 +1873,24 @@ async function processStripeBillingEventBody(
     const selectedAddonsStr = dataObject.metadata?.selected_addons;
     if (selectedAddonsStr && targetTenantId) {
       const addonIds = selectedAddonsStr.split(',').map((s: string) => s.trim()).filter(Boolean);
+      const sessionMetadata =
+        dataObject.metadata && typeof dataObject.metadata === 'object'
+          ? (dataObject.metadata as Record<string, string>)
+          : {};
       for (const addonId of addonIds) {
+        const { data: catalogAddon } = await supabaseAdmin
+          .from('addon_catalog')
+          .select('id, category, monthly_price_pence, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes, included_sms, max_sms, is_sliding')
+          .eq('id', addonId)
+          .maybeSingle();
+        const activationMetadata = catalogAddon
+          ? signupActivationMetadataFromCheckoutSession(catalogAddon, sessionMetadata)
+          : {};
         const activated = await activateBoltOnByCatalogId({
           supabaseAdmin,
           tenantId: targetTenantId,
           addonCatalogId: addonId,
-          metadata: {},
+          metadata: activationMetadata,
           allocateRollingCredits,
         });
         if (activated.retry) {

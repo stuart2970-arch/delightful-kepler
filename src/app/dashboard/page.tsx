@@ -17,6 +17,7 @@ import { applyPublicAddonFilter } from '@/lib/addons/public-catalogue';
 import { buildAccountOwnership } from '@/lib/billing/account-ownership';
 import { computeKnowledgeItemsLimit } from '@/lib/billing/bolt-on';
 import { isPurchasedPackSectorTag } from '@/lib/billing/credit-allocation-policy';
+import { loadTenantSmsAllowance } from '@/lib/sms/sms-allowance';
 import type { CatalogAddon, InclusionRecord, PurchaseRecord } from '@/lib/billing/account-ownership';
 import { fetchTenantProfile, salonNameFromTenant } from '@/lib/tenant-profile';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
@@ -656,13 +657,18 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
             : voiceGate.snapshot.balance.allocated;
         voiceConsumedForDisplay = voiceGate.snapshot.consumed;
       }
+      const smsAllowance = await loadTenantSmsAllowance(tenantId, queryClient);
+      const smsAllocated = smsAllowance.ok ? smsAllowance.balance.allocated : sumFeature(allocations, 'sms_messages');
+      const smsConsumed = smsAllowance.ok
+        ? smsAllowance.balance.consumed
+        : sumFeature(consumptions, 'sms_messages');
       billingData.rolloverUsage = {
         voice_minutes_allocated: voiceAllocated,
         voice_minutes_consumed: voiceConsumedForDisplay,
         voice_minutes_remaining: Math.max(0, voiceAllocated - voiceConsumedForDisplay),
-        sms_allocated: sumFeature(allocations, 'sms_messages'),
-        sms_consumed: sumFeature(consumptions, 'sms_messages'),
-        sms_remaining: Math.max(0, sumFeature(allocations, 'sms_messages') - sumFeature(consumptions, 'sms_messages')),
+        sms_allocated: smsAllocated,
+        sms_consumed: smsConsumed,
+        sms_remaining: Math.max(0, smsAllocated - smsConsumed),
       };
 
       // In-app usage alerts: warning at 80%, limit at 100%.
@@ -698,6 +704,9 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
           }
         } else if (ent.feature_id === 'sms_messages') {
           currentUsage = billingData.rolloverUsage.sms_consumed || 0;
+          if (billingData.rolloverUsage.sms_allocated > 0) {
+            limit = billingData.rolloverUsage.sms_allocated;
+          }
         }
 
         if (!limit || limit <= 0) continue;

@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-463 SMS metering — 11 Dec 2026)
+* **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
+* **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
+* **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
 * **Agent**: `embed-visible-viewport.ts` caps overlay height using optional parent `STYLEFLO_PARENT_VISIBLE_VIEWPORT` postMessages and device `screen` fallback when layout viewport is inflated; mobile drawer open shrinks `STYLEFLO_IFRAME_RESIZE` to that cap; Playwright parent host simulates WordPress scroll + viewport push; `embed-dashboard-shell` Playwright area; updated `tests/styl-mobile-drawer-scroll.spec.ts` and `styl-440-embed-height-login.spec.ts`.
@@ -1826,7 +1831,7 @@ euseExistingServer: false in playwright.config.ts so Playwright always spawns a 
 
 ### Session 26 — Modular Add-On Checkout Error Fix & Comprehensive Sliding Scale Pricing (2026-09-18)
 
-**Context**: User reported that clicking the "Subscribe" button in the `AddOnUpsellModal` threw `initiating checkout: Error: Checkout failed` in the browser console. Additionally, requirements were clarified for a sliding scale with £1 multiples across **Local Landline Numbers** (£8.99 – £19.99/mo for 10–30 shared voice mins), **Mobile Phone Numbers** (£10.99 – £14.99/mo for 50–250 SMS), **Sliding Voice Packs** (£15.00 to £50.00 for 20–100 mins with 3-month rollover), and **Sliding SMS Packs** (£5.99 to £14.99 for 100–500 SMS with 3-month rollover).
+**Context**: User reported that clicking the "Subscribe" button in the `AddOnUpsellModal` threw `initiating checkout: Error: Checkout failed` in the browser console. Additionally, requirements were clarified for a sliding scale with £1 multiples across **Local Landline Numbers** (£8.99 – £18.99/mo for 10–30 shared voice mins), **Mobile Phone Numbers** (£10.99 – £14.99/mo for 100–500 texts), **Sliding Voice Packs** (£15.00 to £50.00 for 20–100 mins with 3-month rollover), and **Sliding SMS Packs** (£5.99 to £14.99 for 100–500 SMS with 3-month rollover).
 
 1. **Root Cause of Checkout Failure**:
    - In `/api/billing/checkout/route.ts`, Mode 2 (Add-on checkout) strictly checked `if (addonError || !addon?.stripe_price_id) return 404`. Because bolt-ons in `addon_catalog` did not have pre-created static Stripe price IDs, every add-on checkout failed with a 404 error.
@@ -5116,3 +5121,39 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: On phone in the WordPress iframe (`styleflo.ai/app`), the mobile nav drawer could not scroll; bottom items were unreachable while standalone worked. Suspected cause: auto-resized iframe taller than the viewport makes `position:fixed` + `vh`/`svh` size to the iframe document, not the visible screen.
 * **Changes**: `useEmbedVisualViewportBox` pins the drawer and backdrop to `visualViewport` height/offset when the menu is open inside an embed; `useEmbeddedLayout` hydrates from `false` to avoid SSR mismatch; mobile scroll lock uses `visualViewport.width`; Playwright `styl-mobile-drawer-scroll` uses iPhone 13 viewport, asserts tall iframe + `data-embed-vv-height`, scrolls to **Account Settings**, and exercises embedded header **Log out**.
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-mobile-drawer-scroll.spec.ts` (2 passed).
+
+### Session (STYL-457 voice packs and landline minutes — 10 Dec 2026)
+* **User / Stuart (Highest)**: Prod voice banner Upgrade showed empty voice pack picker because STYL-367 hid `voice_pack` from purchase surfaces; voice packs are on sale again. Landline `invoice_addon` voice grants were not counted in the inbound gate or dashboard banner. Staging voice pack sliding prices were behind prod (£14.99–£39.99, 30–130 minutes). PR base `staging` only.
+* **Root cause**: `HIDDEN_PURCHASE_CATEGORIES` in `public-catalogue.ts`; monthly ledger grants excluded from `loadRolloverBalance` / `resolveVoiceAllowance` (only `one_off` packs rolled in). Repo seed/migrations had £15–£50 and 20–100 minutes vs prod £14.99–£39.99 and 30–130.
+* **Changes**: Voice packs visible again; SMS packs stay hidden. `loadMonthlyVoiceAllowanceInLedger` + gate/dashboard wiring. Migration `20261210120000_styl457_voice_pack_catalogue.sql`. Playwright `tests/styl-457-voice-packs-landline.spec.ts`; billing CI group updates.
+* **Verify**: `npm run typecheck`; Playwright unit + e2e specs for STYL-457 (local Supabase).
+
+### Session (STYL-457 voice pack £1 steps — 10 Dec 2026)
+* **Follow-up**: Production `voice_pack_20` uses `price_step_pence = 100`; migration `20261210120000_styl457_voice_pack_catalogue.sql` had incorrectly used 500 before apply anywhere.
+* **Changes**: Set `price_step_pence = 100` in that migration; tightened STYL-457 Playwright and STYL-434 unit tests for 26 tiers at £1 increments.
+
+### Session (STYL-457 SMS packs visible — 10 Dec 2026)
+* **Follow-up (19:30)**: Stuart approved un-hiding one-off SMS packs to match prod sliding catalogue (£5.99–£14.99, £1 steps); no catalogue row changes.
+* **Changes**: Removed `HIDDEN_PURCHASE_CATEGORIES` from `public-catalogue.ts`; `isAddonVisibleInPurchaseUi` always true; account ownership includes SMS in `one_off_packs`. Playwright: API + billing “One-off packs” / `AddOnUpsellModal` regression for SMS pricing; updated STYL-194/200 expectations.
+
+### Session (AddOnUpsellModal embedded checkout bounce — 10 Dec 2026)
+* **User / Stuart (21:24)**: After PR #215, bolt-on/pack Purchase in `AddOnUpsellModal` sent active tenants to `/dashboard` instead of Stripe Embedded Checkout in the styleflo.ai/app iframe.
+* **Root cause**: Client navigates to `/billing/checkout?session_id=…` after POST; `isFoundationBillingCheckoutPath` treated missing `plan` as Foundation signup, so `billing/checkout/page.tsx` ran `shouldBlockEmbeddedFoundationCheckout` and `redirect('/dashboard')` for paying workspaces. Not caused by slider tier prices (PR #215); latent gate mis-classification.
+* **Changes**: `session_id` query excludes Foundation signup path in `signup-checkout-gate.ts`. Playwright `tests/styl-addon-upsell-embedded-checkout.spec.ts` (all four categories in embed iframe).
+* **Verify**: `npm run test:e2e:agent -- tests/styl-addon-upsell-embedded-checkout.spec.ts` (5 passed).
+
+### Session (STYL-458 WordPress signup addon tiers — 10 Dec 2026)
+* **User / Stuart**: WordPress homepage/pricing links send sign-ups with `addons=mobile_addon` (and/or landline) but no tier, so entry catalogue prices always applied. Carry marketing-selected tiers through register → embedded Foundation checkout → Stripe provisioning.
+* **Contract**: Query param `addon_price_<catalogId>=<monthly pence>` (e.g. `addon_price_mobile_addon=1199`). Catalogue ids: `mobile_addon`, `landline_addon`. Server validates against `sliding-addon-tiers.ts`; invalid/missing values fall back to entry tier only.
+* **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
+* **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
+
+### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
+* **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
+* **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-460-trial-end-payment-failure.spec.ts` (STYL-460) (trial-end vs renewal + bolt-on pause conflict checks).
+* **Bolt-on check**: Bolt-on `invoice.payment_failed` only sets `tenant_active_addons.subscription_status` past_due; `customer.subscription.deleted` deactivates the row and runs `sync_tenant_channel_flags` but does not call `releaseHeldNumbers` or open `account_closures`. Number release stays on account closure sweep only (`account-closure/sweep.ts` day 68 path).
+
+### Session (AddOnUpsellModal catalogue tier sliders — 10 Dec 2026)
+* **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
+* **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
+* **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).

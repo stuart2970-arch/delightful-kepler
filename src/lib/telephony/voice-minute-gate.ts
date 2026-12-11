@@ -44,11 +44,25 @@ export function resolveVoiceAllowance(input: {
   rolloverConsumed: number;
   planMinutes: number | null;
   currentPeriodConsumed: number;
+  /** plan_voice and invoice_addon grants in usage_ledger for the current period (STYL-308). */
+  monthlyAllowanceInLedger?: number;
 }): { allocated: number; consumed: number; source: 'rollover' | 'plan_window' } {
   const rolloverAllocated = Number(input.rolloverAllocated || 0);
   const rolloverConsumed = Number(input.rolloverConsumed || 0);
+  const monthlyAllowance = Number(input.monthlyAllowanceInLedger || 0);
   if (rolloverAllocated > 0) {
-    return { allocated: rolloverAllocated, consumed: rolloverConsumed, source: 'rollover' };
+    return {
+      allocated: rolloverAllocated + monthlyAllowance,
+      consumed: rolloverConsumed,
+      source: 'rollover',
+    };
+  }
+  if (monthlyAllowance > 0) {
+    return {
+      allocated: monthlyAllowance,
+      consumed: Number(input.currentPeriodConsumed || 0),
+      source: 'plan_window',
+    };
   }
   if (input.planMinutes != null && input.planMinutes > 0) {
     return {
@@ -81,8 +95,9 @@ export type VoiceGateBalanceInput = {
   currentPeriodConsumed: number;
   catalogLimit: CatalogLimit;
   planVoiceAllocatedInLedger: number;
-  /** Pack purchases (one_off / invoice_addon grants), not plan_voice rows. */
+  /** One-off pack purchases (one_off grants), not plan_voice or invoice_addon rows. */
   purchasedPackAllocationInLedger: number;
+  monthlyAllowanceInLedger?: number;
 };
 
 /**
@@ -94,9 +109,10 @@ export function buildVoiceGateBalance(input: VoiceGateBalanceInput): VoiceMinute
     rolloverConsumed: input.rolloverConsumed,
     planMinutes: input.planMinutes,
     currentPeriodConsumed: input.currentPeriodConsumed,
+    monthlyAllowanceInLedger: input.monthlyAllowanceInLedger,
   });
   return buildVoiceMinuteGateBalance({
-    rolloverAllocated: input.rolloverAllocated,
+    rolloverAllocated: comparable.allocated,
     consumed: comparable.consumed,
     catalogLimit: input.catalogLimit,
     planVoiceAllocatedInLedger: input.planVoiceAllocatedInLedger,
