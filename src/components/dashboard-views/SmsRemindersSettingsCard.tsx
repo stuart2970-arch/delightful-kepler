@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useState } from 'react';
 import { browserAuthHeaders } from '@/lib/auth/client-auth-headers';
 import type { SmsReminderTiming } from '@/lib/sms-reminders/types';
 
@@ -22,7 +22,6 @@ export default function SmsRemindersSettingsCard({ tenantId, hasStyleFloMobile }
     setIsLoading(true);
     setError(null);
     try {
-      const headers = await browserAuthHeaders();
       const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
       const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
       if (!url || !key) return;
@@ -51,7 +50,9 @@ export default function SmsRemindersSettingsCard({ tenantId, hasStyleFloMobile }
   }, [tenantId]);
 
   useEffect(() => {
-    void loadSettings();
+    startTransition(() => {
+      void loadSettings();
+    });
   }, [loadSettings]);
 
   const handleSave = async () => {
