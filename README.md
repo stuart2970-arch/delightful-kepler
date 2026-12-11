@@ -151,6 +151,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
 * **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
 
+### Session (STYL-461 SMS booking CI — 11 Dec 2026)
+* **User / Stuart**: Re-run CI on PR #220 after misc Playwright runner communication loss; keep branch stable for STYL-462 stack (no force-push).
+* **Agent**: Merged `staging` into the branch; kept twilio-sms booking pipeline and wired STYL-463 outbound reply metering on `handle-inbound-sms.ts`.
+* **Tests**: `npm run test:e2e:agent --` STYL-316, STYL-359, STYL-461 e2e + unit (14 passed).
+
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
 * **Agent**: `embed-visible-viewport.ts` caps overlay height using optional parent `STYLEFLO_PARENT_VISIBLE_VIEWPORT` postMessages and device `screen` fallback when layout viewport is inflated; mobile drawer open shrinks `STYLEFLO_IFRAME_RESIZE` to that cap; Playwright parent host simulates WordPress scroll + viewport push; `embed-dashboard-shell` Playwright area; updated `tests/styl-mobile-drawer-scroll.spec.ts` and `styl-440-embed-height-login.spec.ts`.
@@ -5147,6 +5152,12 @@ Highlighted adjustments in the modal:
 * **Contract**: Query param `addon_price_<catalogId>=<monthly pence>` (e.g. `addon_price_mobile_addon=1199`). Catalogue ids: `mobile_addon`, `landline_addon`. Server validates against `sliding-addon-tiers.ts`; invalid/missing values fall back to entry tier only.
 * **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
 * **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
+
+### Session (STYL-461 SMS booking integrity — 11 Dec 2026)
+* **User / Stuart (High)**: Production SMS confirmed “Tuesday at 2pm” with no `appointments` row or calendar event; voice/web chat already used `getAvailabilityData` / `bookMeeting`.
+* **Root cause**: `src/app/api/webhooks/twilio/sms/route.ts` was plain `generateText` with no calendar tools, eternal session key, `web_chat`-less storage, all-tenant scan + random chatbot fallback.
+* **Changes**: `src/lib/twilio-sms/*` mirrors voice/chat tool tags (`[CHECK_AVAILABILITY]` / `[BOOK_MEETING]`), 30-minute idle conversation reset (same as web chat), `findTenantByDialledTwilioNumber`, channel `sms`, migration `20261211120000_styl461_conversations_sms_channel.sql`. Playwright `tests/styl-461-sms-booking.spec.ts` + unit `tests/unit/styl-461-sms-booking.spec.ts`.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-461-sms-booking.spec.ts tests/unit/styl-461-sms-booking.spec.ts` (8 passed); `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`.
 
 ### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
 * **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
