@@ -146,17 +146,20 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
-<<<<<<< HEAD
+### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
+* **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
+* **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminder-message.spec.ts`.
+
 ### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
 * **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
 * **Agent**: Migration `20261211131000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
 * **Tests**: `npm run test:e2e:agent -- tests/unit/sms-reminder-schedule.spec.ts tests/sms-reminders-settings.spec.ts` (11 passed).
-=======
+
 ### Session (STYL-463 SMS metering — 11 Dec 2026)
 * **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
 * **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
->>>>>>> origin/staging
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
