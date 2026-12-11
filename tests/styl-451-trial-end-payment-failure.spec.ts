@@ -124,6 +124,14 @@ test.describe('STYL-451 trial-end payment failure detection', () => {
   });
 });
 
+test.afterAll(async () => {
+  if (!serviceKey) return;
+  const admin = adminClient();
+  await cleanupTenant(admin, TENANT_TRIAL);
+  await cleanupTenant(admin, TENANT_RENEWAL);
+  await cleanupTenant(admin, TENANT_PAUSE);
+});
+
 test.describe('STYL-451 trial-end payment failure webhook', () => {
   test.beforeAll(async () => {
     if (!serviceKey) throw new Error('Local Supabase service role key is required');
@@ -261,7 +269,7 @@ test.describe('STYL-451 trial-end payment failure webhook', () => {
     const { client } = trackingStripe();
       setFailedPaymentStripeClientForTests(client);
     const invoiceId = 'in_styl451_renewal';
-    const failedAt = new Date('2026-04-15T09:00:00.000Z');
+    const failedAt = new Date();
 
     const response = await handleStripeBillingEvent(
       {
