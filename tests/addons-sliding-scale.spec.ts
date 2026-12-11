@@ -111,7 +111,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect(smsPack.max_price_pence).toBe(1499);
     expect(smsPack.price_step_pence).toBe(100);
     expect(smsPack.included_sms).toBe(100);
-    expect(smsPack.max_sms).toBe(300);
+    expect(smsPack.max_sms).toBe(550);
   });
 
   test('PATCH /api/tenants/settings updates voice auto top-up configuration', async ({ request }) => {

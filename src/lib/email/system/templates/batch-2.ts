@@ -27,6 +27,7 @@ export const BATCH2_ANNUAL_PRICE_RISE = 'system.batch2.annual-price-rise'
 export const BATCH2_OTHER_PRICE_RISE = 'system.batch2.other-price-rise'
 export const BATCH2_BOLT_ON_ADDED = 'system.batch2.bolt-on-added'
 
+export const BATCH2_SMS_ALLOWANCE_RUNOUT = 'system.batch2.sms-allowance-runout'
 export const BATCH2_AUTO_TOPUP_RECEIPT = 'system.batch2.auto-topup-receipt'
 export const BATCH2_AUTO_TOPUP_LIMIT = 'system.batch2.auto-topup-limit'
 export const BATCH2_AUTO_TOPUP_PAYMENT = 'system.batch2.auto-topup-payment'
@@ -262,6 +263,20 @@ function numberPhrase(data: Record<string, string>): string {
   return number ? `StyleFlo ${kind} ${number}` : `StyleFlo ${kind}`
 }
 
+function smsAllowanceRunOut(data: Record<string, string>): SystemEmailContent {
+  return branded({
+    subject: 'StyleFlo text allowance has run out',
+    subtitle: 'Text allowance used up',
+    billingUrl: data.billingUrl,
+    paragraphs: [
+      'Hello,',
+      `Booking reminders for ${business(data)} have paused because there are no texts left on the monthly allowance or text packs.`,
+      'Buy a one-off text pack from billing to start reminders again. The pack is a single payment and lasts 3 months.',
+      'This email is sent once in each calendar month while the allowance is still used up.',
+    ],
+  })
+}
+
 function autoTopupReceipt(data: Record<string, string>): SystemEmailContent {
   const when = formatBatch2Date(data.purchasedOn) || clean(data.purchasedOn)
   const pack = clean(data.packName) || 'a pack'
@@ -437,6 +452,10 @@ export const batch2Templates: readonly SystemEmailTemplate[] = [
       nextBillingDate: '2027-04-02',
       billingUrl: BILLING,
     }, boltOnAdded),
+  template(BATCH2_SMS_ALLOWANCE_RUNOUT, {
+      businessName: 'Harbour Salon',
+      billingUrl: BILLING,
+    }, smsAllowanceRunOut),
   template(BATCH2_AUTO_TOPUP_RECEIPT, {
       businessName: 'Harbour Salon',
       purchasedOn: '2027-03-02',

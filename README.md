@@ -146,6 +146,28 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-468 inbucket port — 11 Dec 2026)
+* **Agent**: The admin Playwright job failed while starting local Supabase because port 54324 was already in use. The suite had not started. This note retriggers Playwright. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 misc shutdown retry — 11 Dec 2026)
+* **Agent**: The retriggered misc job was killed with exit 143 while tests were still running. No assertion failed. This note starts Playwright again. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 misc shutdown — 11 Dec 2026)
+* **Agent**: The misc runner received a shutdown signal and reported no failing assertion. This note retriggers Playwright. Closing the pull request is not permitted for this token. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 after STYL-462 — 11 Dec 2026)
+* **User / Stuart**: After STOP opt-out landed on `staging`, merge `staging` into the text-pack branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-468 notes and the STYL-462 landing notes. Billing matchers include the run-out specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Migration filename stays `20261211144000_styl468_sms_pack_text_ceiling.sql`. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 — 11 Dec 2026)
+* **User / Stuart**: Merge `staging` into the text-pack branch and keep every Playwright matcher, including the SMS booking spec.
+* **Agent**: README conflict kept the STYL-468 session note and the staging session notes. Billing matchers include the run-out specs. Channel matchers include `styl-461-sms-booking`. Migration filename stays `20261211144000_styl468_sms_pack_text_ceiling.sql`. No remote migration was applied.
+
+### Session (STYL-468 SMS packs on sale and texts run out — 11 Dec 2026)
+* **User / Stuart**: Un-hide SMS text packs for purchase with the slider and one-off checkout wording. When the SMS allowance plus packs reaches zero, send the run-out email once per period and show a dashboard notice, the same shape as voice running out. Do not change catalogue prices. Stack STYL-469 on top. British English. Stripe sandbox and embedded checkout only.
+* **Agent**: SMS packs stay out of `HIDDEN_PURCHASE_CATEGORIES` (already removed for STYL-457; the set stays empty so they cannot be hidden again by accident). The slider stays £5.99–£14.99 in £1 steps. The stored text ceiling was 300, which is not 50 texts per £1, so `max_sms` is 550 (100 texts at £5.99 through 550 texts at £14.99). Prices are unchanged. One-off checkout reports `mode: payment` and a one-off pack description. At zero texts, reminders skip with "no texts left", the dashboard shows "Reminders paused: buy a text pack", and `system.batch2.sms-allowance-runout` emails the owner once per Europe/London calendar month. The 80% texts warning uses the existing capacity banner. Playwright owners on `@test.styleflo.ai` can receive that email while `PLAYWRIGHT_TEST=true` because Mailgun is mocked.
+* **Tests**: `tests/sms-allowance-runout.spec.ts`, `tests/unit/sms-runout.spec.ts`.
+
 ### Session (Land SMS reminder stack — STYL-462 misc hang — 11 Dec 2026)
 * **Agent**: The misc suite on `404235c` was still on "Run Playwright area suite" after 22 minutes, with no log blob. Other areas had passed. This note retriggers Playwright. No migration was applied.
 

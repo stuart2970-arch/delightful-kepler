@@ -592,11 +592,14 @@ export async function POST(req: Request) {
       });
 
       if (isPlaywrightStripeMock(apiKey)) {
+        const mockSession = mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath);
         return NextResponse.json({
-          ...mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath),
+          ...mockSession,
+          mode: sessionConfig.mode,
           cataloguePricePence: finalPricePence,
+          packDescription: lineDescription,
           metadata: sessionConfig.metadata,
-          subscription_data: sessionConfig.subscription_data,
+          ...(isOneOff ? {} : { subscription_data: sessionConfig.subscription_data }),
           invoice_creation: sessionConfig.invoice_creation,
           customer_invoice_settings: buildStripeCustomerInvoiceSettings(),
         }, { headers: corsHeaders(req) });

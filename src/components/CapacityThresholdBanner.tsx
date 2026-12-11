@@ -21,9 +21,10 @@ export interface ThresholdAlert {
 interface CapacityThresholdBannerProps {
   thresholds: ThresholdAlert[];
   tenantId: string;
+  smsRemindersPaused?: boolean;
 }
 
-export default function CapacityThresholdBanner({ thresholds, tenantId }: CapacityThresholdBannerProps) {
+export default function CapacityThresholdBanner({ thresholds, tenantId, smsRemindersPaused = false }: CapacityThresholdBannerProps) {
   const setActiveTab = useDashboardStore((state) => state.setActiveTab);
   const [activeUpsellCategory, setActiveUpsellCategory] = useState<AddOnCategory | null>(null);
 
@@ -37,7 +38,7 @@ export default function CapacityThresholdBanner({ thresholds, tenantId }: Capaci
     }))
     .filter((threshold) => threshold.alertLevel === 'warning' || threshold.alertLevel === 'limit');
 
-  if (activeThresholds.length === 0) {
+  if (activeThresholds.length === 0 && !smsRemindersPaused) {
     return null;
   }
 
@@ -65,6 +66,30 @@ export default function CapacityThresholdBanner({ thresholds, tenantId }: Capaci
   return (
     <>
       <div className="space-y-3 mb-6 w-full">
+        {smsRemindersPaused && (
+          <div
+            data-testid="sms-reminders-paused"
+            role="status"
+            className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm"
+          >
+            <div className="flex items-center gap-3">
+              <div className="bg-red-100 text-red-600 p-2 rounded-full shrink-0" aria-hidden="true">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <p className="text-red-800 font-semibold">Reminders paused: buy a text pack</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveUpsellCategory('sms_pack')}
+              className="shrink-0 bg-[#198fd9] hover:bg-[#157ab9] text-white text-xs font-bold py-2 px-4 rounded-[4px] shadow-sm transition-colors w-full sm:w-auto"
+              aria-label="Buy a text pack"
+            >
+              Buy a text pack
+            </button>
+          </div>
+        )}
         {activeThresholds.map((threshold) => {
           const atLimit = threshold.alertLevel === 'limit';
           const reviewsPlan = threshold.upgradeAction === 'plan' || threshold.featureId === 'message_allowance';

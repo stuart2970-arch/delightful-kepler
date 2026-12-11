@@ -517,7 +517,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
               {/* 4. SMS PACKS SLIDING SCALE                               */}
               {/* ========================================================= */}
               {category === 'sms_pack' && (
-                <div className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-xl p-5 hover:border-[#198fd9] transition-all shadow-sm">
+                <div data-testid="sms-pack-purchase" className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-xl p-5 hover:border-[#198fd9] transition-all shadow-sm">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
                     <div>
                       <div className="flex items-center gap-2">
