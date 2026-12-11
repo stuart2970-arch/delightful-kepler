@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-467 restack onto staging after STYL-465 merged — 11 Dec 2026)
+* **User / Stuart**: Poll CI on the reminder PRs and fix failures. Do not merge.
+* **Agent**: Merged `origin/staging` (including the merged STYL-465 message builder) into the status-callback branch so the pull request is no longer conflicting and Playwright can run. Kept the STYL-466 and STYL-467 session notes and a single `styl-461-sms-booking` channel matcher.
+
 ### Session (STYL-467 SMS reminder delivery status — 11 Dec 2026)
 * **User / Stuart**: Twilio status callback, signature-checked like the other Twilio webhooks. Store queued, sent, delivered, undelivered, or failed. Record error 21610 as an opt-out when that helper exists.
 * **Agent**: `POST /api/webhooks/twilio/status` via `handleTwilioReminderStatus`. Delivery status does not move backwards. 21610 calls `recordSmsOptOut` in `src/lib/sms/sms-opt-out.ts` (stub until STYL-462). Migration `20261211143000_styl467_reminder_delivery_status.sql`.
@@ -156,10 +160,18 @@ This runbook documents the key fixes and architecture enhancements implemented d
 * **Agent**: `POST /api/reminders/sweep` uses `isInternalCronRequest`. `runSmsReminderSweep` claims `pending` rows as `claimed`. Opt-out goes through the `isSmsOptedOut` / `recordSmsOptOut` stub in `src/lib/sms/sms-opt-out.ts` so STYL-462 can replace those functions. Migration `20261211142000_styl466_reminder_claim_status.sql`. Scheduler steps are in `docs/sms-reminders.md`. Removed the unused `openclaw-outbound.ts` stub.
 * **Tests**: `npm run test:e2e:agent -- tests/sms-reminders-sweep.spec.ts` (15 passed; Twilio mocked, local Supabase only).
 
+### Session (Land SMS reminder stack — STYL-465 — 11 Dec 2026)
+* **User / Stuart**: After STYL-464 landed on `staging`, merge `staging` into the reminder message builder branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-465 session note and the STYL-464 landing note. Channel matchers include `styl-461-sms-booking`, `sms-reminders-settings`, `sms-reminder-message`, and `unit/sms-reminder-schedule`. No migration was applied.
+
 ### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
 * **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
 * **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
 * **Tests**: `npm run test:e2e:agent -- tests/sms-reminder-message.spec.ts`.
+
+### Session (Land SMS reminder stack — STYL-464 conflict resolution — 11 Dec 2026)
+* **User / Stuart**: Land the open SMS reminder PRs into `staging` in dependency order. Keep every Playwright matcher and both README session notes where #222 had committed conflict markers.
+* **Agent**: Merged `origin/staging` into `cursor/styl-464-sms-reminder-settings-603c`. Channels matchers now include `styl-461-sms-booking`, `sms-reminders-settings`, and `unit/sms-reminder-schedule`. Removed the committed README conflict markers and kept the STYL-464 and STYL-463 session notes. Migration filename stays `20261211131000_styl464_sms_reminder_settings.sql`. No Supabase migration was applied.
 
 ### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
 * **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
