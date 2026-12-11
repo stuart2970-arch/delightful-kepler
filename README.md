@@ -146,6 +146,9 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-468 misc shutdown retry — 11 Dec 2026)
+* **Agent**: The retriggered misc job was killed with exit 143 while tests were still running. No assertion failed. This note starts Playwright again. No migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-468 misc shutdown — 11 Dec 2026)
 * **Agent**: The misc runner received a shutdown signal and reported no failing assertion. This note retriggers Playwright. Closing the pull request is not permitted for this token. No migration was applied.
 
