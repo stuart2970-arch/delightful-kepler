@@ -5308,3 +5308,8 @@ Highlighted adjustments in the modal:
 
 ### Session (STYL-470 CI — 11 Dec 2026)
 * The misc Playwright job on `06cf1b9` was killed with exit 143 while the suite was still running. No assertion failed. This note starts a new run.
+
+### Session (Telephony Vapi phone name and unwind — 11 Dec 2026)
+* **User / Stuart**: UK mobile provisioning on staging returned 502 because the Vapi import `name` exceeded 40 characters (`StyleFlo Tenant <uuid>`). Unwind treated missing Vapi id as delete failure and marked orphans even when Twilio release succeeded, blocking retries.
+* **Changes**: Short Vapi display name (`StyleFlo` + first 8 chars of tenant id, capped at 40). Server-side trimmed Vapi error logging with secret redaction; generic tenant-facing error text. Unwind skips Vapi delete without an id; clears reservations when Twilio release succeeds; orphan only on Twilio release failure; reclaim orphan rows when Twilio no longer owns the number. Playwright `tests/styl-telephony-provision-vapi-name.spec.ts`; updated STYL-226 route/safety specs; CI group in `scripts/ci-playwright-groups.mjs`.
+* **Verify**: `npx playwright test` for `styl-telephony-provision-vapi-name`, `styl-226-telephony-provision-route`, `styl-226-telephony-provision-safety` (25 passed).
