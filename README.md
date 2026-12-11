@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-470 misc hang — 11 Dec 2026)
+* **User / Stuart**: If the misc runner hangs for more than 40 minutes with no output, retrigger CI, then merge once it is green.
+* **Agent**: Job `150149668862` stayed on "Run Playwright area suite" from 17:07 UTC with no log and no annotations. This note retriggers Playwright. No migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-470 — 11 Dec 2026)
 * **User / Stuart**: After auto top-up landed on `staging`, merge `staging` into the reminders dashboard branch and keep every Playwright matcher.
 * **Agent**: README conflict kept the STYL-470 dashboard note and the STYL-462 opt-out note. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. The dashboard spec stays in the misc area. No migration was applied.
