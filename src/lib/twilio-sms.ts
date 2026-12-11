@@ -1,11 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import twilio from 'twilio';
+import { createAdminClient } from '@/lib/entitlements';
+import { checkSmsAllowance, countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
-import {
-  createSmsServiceClient,
-  isSmsOptedOut,
-  recordSmsOptOut,
-} from '@/lib/twilio-sms/opt-out';
+import { isSmsOptedOut, recordSmsOptOut } from '@/lib/twilio-sms/opt-out';
 
 export interface OutboundSmsPayload {
   from: string;
@@ -16,23 +14,37 @@ export interface OutboundSmsPayload {
   tenantId?: string;
 }
 
+export type OutboundSmsMetering = {
+  tenantId: string;
+  description?: string;
+  /** When true, block send if checkSmsAllowance fails (booking reminders). AI replies must not set this. */
+  enforceAllowance?: boolean;
+};
+
 export type OutboundSmsSkipReason = 'sms_opt_out' | 'twilio_21610' | 'opt_out_check_failed';
 
 export interface OutboundSmsResult {
   success: boolean;
   messageSid?: string;
+  segments?: number;
   error?: string;
   skipped?: boolean;
   reason?: OutboundSmsSkipReason;
+  allowanceBlocked?: boolean;
+  allowanceReason?: string;
 }
 
-export type OutboundSmsSender = (args: { from: string; to: string; body: string }) => Promise<{ sid: string }>;
-
-export interface OutboundSmsDeps {
+export type TwilioSmsSendDeps = {
+  createMessage?: (input: {
+    from: string;
+    to: string;
+    body: string;
+  }) => Promise<{ sid: string; numSegments?: string | number }>;
+  checkAllowance?: typeof checkSmsAllowance;
+  recordUsage?: typeof recordOutboundSmsUsage;
+  adminClient?: ReturnType<typeof createAdminClient>;
   supabase?: SupabaseClient;
-  /** Test hook. Production uses the Twilio SDK. */
-  createMessage?: OutboundSmsSender;
-}
+};
 
 function phoneTail(value: string): string {
   const digits = value.replace(/\D/g, '');
@@ -45,23 +57,6 @@ function isTwilioUnsubscribedError(error: unknown): boolean {
   if (Number(code) === 21610) return true;
   const message = (error as { message?: string }).message || '';
   return message.includes('21610');
-}
-
-async function defaultCreateMessage(
-  args: { from: string; to: string; body: string },
-  region?: string,
-): Promise<{ sid: string }> {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  if (!accountSid || !authToken) {
-    throw new Error('Twilio credentials not configured');
-  }
-
-  const clientOpts: { region?: string } = {};
-  if (region) clientOpts.region = region;
-  const client = twilio(accountSid, authToken, clientOpts);
-  const message = await client.messages.create(args);
-  return { sid: message.sid };
 }
 
 async function rememberTwilioOptOut(
@@ -84,24 +79,35 @@ async function rememberTwilioOptOut(
 
 /**
  * Proactive SMS via the Twilio SDK.
- * Opted-out customers are skipped before Twilio is called. A 21610 response
- * (recipient unsubscribed) is stored so the next reminder is skipped too.
+ * Opted-out customers are skipped before Twilio is called and before the allowance is metered.
+ * A 21610 response (recipient unsubscribed) is stored so the next reminder is skipped too.
+ * When tenantId is supplied, segments are metered against the SMS allowance after a successful send.
  */
 export async function sendDirectTwilioSms(
   payload: OutboundSmsPayload,
-  deps: OutboundSmsDeps = {},
+  metering?: OutboundSmsMetering,
+  deps?: TwilioSmsSendDeps,
 ): Promise<OutboundSmsResult> {
   const from = payload.from?.trim() || '';
   const to = payload.to?.trim() || '';
-  const body = (payload.body || '').replace(/[*#`_-]/g, '').trim();
+  const region = payload.region;
+  const normalisedBody = (payload.body || '').replace(/[*#`_-]/g, '').trim();
 
-  if (!from || !to || !body) {
+  if (!from || !to || !normalisedBody) {
     return { success: false, error: 'From, to, and body are required' };
   }
 
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  if (!accountSid || !authToken) {
+    console.error('[Twilio SMS] Missing TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN environment variables');
+    return { success: false, error: 'Twilio credentials not configured' };
+  }
+
+  const tenantId = metering?.tenantId || payload.tenantId;
   let supabase: SupabaseClient;
   try {
-    supabase = deps.supabase || createSmsServiceClient();
+    supabase = deps?.supabase || deps?.adminClient || createAdminClient();
   } catch {
     console.error('[Twilio SMS] Opt-out check unavailable');
     return {
@@ -113,9 +119,7 @@ export async function sendDirectTwilioSms(
   }
 
   try {
-    const optedOutByTenant = payload.tenantId
-      ? await isSmsOptedOut(payload.tenantId, to, supabase)
-      : false;
+    const optedOutByTenant = tenantId ? await isSmsOptedOut(tenantId, to, supabase) : false;
     const optedOutByNumber = await isSmsOptedOut(from, to, supabase);
     if (optedOutByTenant || optedOutByNumber) {
       console.warn('[Twilio SMS] Skipped proactive SMS: customer opted out', { toTail: phoneTail(to) });
@@ -136,15 +140,62 @@ export async function sendDirectTwilioSms(
     };
   }
 
+  const estimatedSegments = countSmsSegments(normalisedBody);
+  const admin = deps?.adminClient ?? supabase;
+  const checkFn = deps?.checkAllowance ?? checkSmsAllowance;
+  const recordFn = deps?.recordUsage ?? recordOutboundSmsUsage;
+
+  if (metering?.tenantId && metering.enforceAllowance) {
+    const allowance = await checkFn(metering.tenantId, estimatedSegments, admin);
+    if (!allowance.allowed) {
+      return {
+        success: false,
+        allowanceBlocked: true,
+        allowanceReason: allowance.reason,
+        error: allowance.reason || 'No texts left',
+        segments: estimatedSegments,
+      };
+    }
+  }
+
   try {
-    const createMessage = deps.createMessage || ((args) => defaultCreateMessage(args, payload.region));
-    const message = await createMessage({ from, to, body });
+    const createMessage =
+      deps?.createMessage ??
+      (async (input: { from: string; to: string; body: string }) => {
+        const clientOpts: { region?: string } = {};
+        if (region) clientOpts.region = region;
+        const client = twilio(accountSid, authToken, clientOpts);
+        const message = await client.messages.create(input);
+        return { sid: message.sid, numSegments: message.numSegments };
+      });
+
+    const message = await createMessage({ from, to, body: normalisedBody });
+    const segmentsFromTwilio = Number(message.numSegments);
+    const billedSegments =
+      Number.isFinite(segmentsFromTwilio) && segmentsFromTwilio > 0 ? segmentsFromTwilio : estimatedSegments;
+
+    if (metering?.tenantId && billedSegments > 0) {
+      const logged = await recordFn(
+        admin,
+        metering.tenantId,
+        billedSegments,
+        metering.description || `SMS to ${to.replace(/\d(?=\d{4})/g, '*')}`,
+        normalisedBody,
+      );
+      if (!logged) {
+        console.error('[Twilio SMS] Metering failed after successful Twilio send', {
+          tenantId: metering.tenantId,
+          segments: billedSegments,
+        });
+      }
+    }
+
     console.log(`[Twilio SMS] Successfully sent SMS to ***${phoneTail(to)}. Message SID: ${message.sid}`);
-    return { success: true, messageSid: message.sid };
+    return { success: true, messageSid: message.sid, segments: billedSegments };
   } catch (error: unknown) {
     if (isTwilioUnsubscribedError(error)) {
       try {
-        await rememberTwilioOptOut(supabase, { ...payload, from, to });
+        await rememberTwilioOptOut(supabase, { ...payload, from, to, tenantId });
       } catch {
         console.error('[Twilio SMS] Failed to store 21610 opt-out');
       }

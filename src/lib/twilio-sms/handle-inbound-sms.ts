@@ -28,7 +28,7 @@ export type HandleInboundSmsOptions = {
 };
 
 export type HandleInboundSmsResult =
-  | { kind: 'twiml'; message: string }
+  | { kind: 'twiml'; message: string; tenantId?: string }
   | { kind: 'error'; message: string };
 
 async function insertMessage(
@@ -307,5 +307,5 @@ export async function handleInboundTwilioSms(
     text: storedAssistant,
   });
 
-  return { kind: 'twiml', message: smsBody };
+  return { kind: 'twiml', message: smsBody, tenantId };
 }

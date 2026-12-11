@@ -123,6 +123,7 @@ test.describe('STYL-462 SMS STOP and opt-out', () => {
         body: 'Reminder from Acme: your appointment is tomorrow.',
         tenantId: acmeTenantId,
       },
+      { tenantId: acmeTenantId },
       {
         supabase: supabaseAdmin,
         createMessage: async () => {
@@ -172,6 +173,7 @@ test.describe('STYL-462 SMS STOP and opt-out', () => {
     let calls = 0;
     const sent = await sendDirectTwilioSms(
       { from: businessSmsNumber, to: optInCustomer, body: 'Reminder from Acme.', tenantId: acmeTenantId },
+      { tenantId: acmeTenantId, enforceAllowance: false },
       {
         supabase: supabaseAdmin,
         createMessage: async () => {
@@ -188,6 +190,7 @@ test.describe('STYL-462 SMS STOP and opt-out', () => {
   test('a Twilio 21610 error records the opt-out without a second send', async () => {
     const blocked = await sendDirectTwilioSms(
       { from: businessSmsNumber, to: foreignCustomer, body: 'Reminder from Acme.', tenantId: acmeTenantId },
+      { tenantId: acmeTenantId, enforceAllowance: false },
       {
         supabase: supabaseAdmin,
         createMessage: async () => {

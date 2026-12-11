@@ -44,11 +44,22 @@ export async function sendOutboundAppointmentReminder(details: BookingNotificati
     const reminderMessage = `Hi ${customerName}, this is a confirmation for your appointment with ${stylistName} on ${appointmentTime}. We look forward to seeing you!`;
 
     // 2. Direct-dispatch outbound SMS via Native Twilio SDK
-    const result = await sendDirectTwilioSms({
-      from: chatbot.sms_phone_number,
-      to: phoneNumber,
-      body: reminderMessage,
-    });
+    const result = await sendDirectTwilioSms(
+      {
+        from: chatbot.sms_phone_number,
+        to: phoneNumber,
+        body: reminderMessage,
+      },
+      {
+        tenantId,
+        description: 'Appointment reminder SMS',
+        enforceAllowance: true,
+      },
+    );
+
+    if (result.allowanceBlocked) {
+      return { success: false, reason: result.allowanceReason || 'No texts left' };
+    }
 
     if (!result.success) {
       if (result.skipped || result.reason === 'sms_opt_out' || result.reason === 'twilio_21610') {
