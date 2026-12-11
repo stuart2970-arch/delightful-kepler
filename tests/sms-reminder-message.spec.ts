@@ -162,6 +162,7 @@ test.describe('STYL-465 reminder message builder', () => {
                 return query;
               },
               limit: async () => ({ data: [], error: null }),
+              maybeSingle: async () => ({ data: null, error: null }),
             };
             return query;
           },
