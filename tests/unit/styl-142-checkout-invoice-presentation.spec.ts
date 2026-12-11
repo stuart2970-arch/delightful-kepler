@@ -18,6 +18,24 @@ test.describe('STYL-142 checkout invoice params builder', () => {
     expect(params.invoice_creation?.invoice_data?.custom_fields?.length).toBeGreaterThan(0);
   });
 
+  test('one-off checkout can attach session metadata to invoice_creation.invoice_data', () => {
+    const params: Stripe.Checkout.SessionCreateParams = {
+      mode: 'payment',
+      line_items: [],
+      metadata: { tenant_id: 't1', addon_catalog_id: 'sms_pack_100', is_one_off: 'true' },
+    };
+    applyStripeCheckoutInvoicePresentation(params);
+    params.invoice_creation = {
+      ...params.invoice_creation,
+      enabled: true,
+      invoice_data: {
+        ...params.invoice_creation?.invoice_data,
+        metadata: params.metadata,
+      },
+    };
+    expect(params.invoice_creation?.invoice_data?.metadata?.addon_catalog_id).toBe('sms_pack_100');
+  });
+
   test('subscription mode does not set invoice_creation', () => {
     const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',

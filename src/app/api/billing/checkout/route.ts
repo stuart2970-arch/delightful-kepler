@@ -586,6 +586,15 @@ export async function POST(req: Request) {
 
       // The local suite uses a placeholder key. A real Stripe test key still creates a live session.
       withCheckoutInvoicePresentation(sessionConfig);
+      if (isOneOff && sessionConfig.invoice_creation?.enabled) {
+        sessionConfig.invoice_creation = {
+          ...sessionConfig.invoice_creation,
+          invoice_data: {
+            ...sessionConfig.invoice_creation.invoice_data,
+            metadata: sessionMetadata,
+          },
+        };
+      }
       await prepareSubscriptionCheckoutCustomer(stripe, apiKey, supabase, sessionConfig, {
         tenantId,
         customerId: tenant?.stripe_customer_id,
