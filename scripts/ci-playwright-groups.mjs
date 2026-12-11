@@ -211,6 +211,10 @@ export const CI_PLAYWRIGHT_GROUPS = [
     label: 'Channels (Meta, WhatsApp, Twilio)',
     matchers: [
       /tests\/twilio-sms\.spec\.ts$/,
+      /tests\/styl-461-sms-booking\.spec\.ts$/,
+      /tests\/sms-reminders-settings\.spec\.ts$/,
+      /tests\/sms-reminder-message\.spec\.ts$/,
+      /tests\/unit\/sms-reminder-schedule\.spec\.ts$/,
       /tests\/twilio-whatsapp-verification\.spec\.ts$/,
       /tests\/whatsapp-onboard-webhook\.spec\.ts$/,
       /tests\/whatsapp-purge\.spec\.ts$/,

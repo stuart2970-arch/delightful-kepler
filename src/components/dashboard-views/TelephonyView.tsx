@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useDashboardStore } from '../../lib/store';
 import AddOnUpsellModal from '../AddOnUpsellModal';
+import SmsRemindersSettingsCard from './SmsRemindersSettingsCard';
 
 interface AvailableNumber {
   phoneNumber: string;
@@ -535,6 +536,10 @@ export default function TelephonyView() {
                 </button>
               ) : null}
             </div>
+
+            {activeChannelTab === 'mobile' && currentActiveNumber ? (
+              <SmsRemindersSettingsCard tenantId={tenantId} hasStyleFloMobile={!!currentActiveNumber} />
+            ) : null}
 
               {/* Call Divert & Forwarding Guide */}
               <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-5 space-y-3 text-xs">

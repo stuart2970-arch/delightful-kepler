@@ -23,6 +23,8 @@ export const TENANT_PROFILE_SELECT = [
   'holiday_settings',
   'twilio_shadow_number',
   'twilio_mobile_number',
+  'sms_reminders_enabled',
+  'sms_reminder_timing',
   'trading_address_street',
   'trading_address_city',
   'trading_address_postcode',

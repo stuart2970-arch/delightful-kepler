@@ -4,6 +4,10 @@ import { requireTenantRole } from '@/lib/auth/require-tenant-role';
 import { openingHoursForSave, mergeHolidaySettings } from '@/lib/opening-hours';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
 import { resolveBusinessCategoryId } from '@/lib/business-category';
+import {
+  parseSmsReminderTiming,
+  smsReminderEligibilityForTenant,
+} from '@/lib/sms-reminders/eligibility';
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -54,6 +58,49 @@ export async function PATCH(req: NextRequest) {
 
     if (!tenantId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const hasSmsReminderFields =
+      Object.prototype.hasOwnProperty.call(body, 'sms_reminders_enabled')
+      || Object.prototype.hasOwnProperty.call(body, 'smsRemindersEnabled')
+      || Object.prototype.hasOwnProperty.call(body, 'sms_reminder_timing')
+      || Object.prototype.hasOwnProperty.call(body, 'smsReminderTiming');
+
+    let smsReminderUpdate: Record<string, boolean | string> | null = null;
+    if (hasSmsReminderFields) {
+      const { data: tenantForSms } = await supabase
+        .from('tenants')
+        .select('twilio_mobile_number, sms_reminders_enabled, sms_reminder_timing')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      const enabling =
+        body.sms_reminders_enabled === true || body.smsRemindersEnabled === true;
+      if (enabling) {
+        const eligibility = smsReminderEligibilityForTenant(tenantForSms || {});
+        if (!eligibility.eligible) {
+          return NextResponse.json({ error: eligibility.reason }, { status: 403 });
+        }
+      }
+
+      const rawTiming = body.sms_reminder_timing ?? body.smsReminderTiming;
+      if (rawTiming !== undefined && rawTiming !== null && parseSmsReminderTiming(rawTiming) === null) {
+        return NextResponse.json(
+          { error: 'sms_reminder_timing must be 24h or morning_of.' },
+          { status: 400 },
+        );
+      }
+
+      smsReminderUpdate = {};
+      if (body.sms_reminders_enabled !== undefined) {
+        smsReminderUpdate.sms_reminders_enabled = Boolean(body.sms_reminders_enabled);
+      }
+      if (body.smsRemindersEnabled !== undefined) {
+        smsReminderUpdate.sms_reminders_enabled = Boolean(body.smsRemindersEnabled);
+      }
+      if (rawTiming !== undefined && rawTiming !== null) {
+        smsReminderUpdate.sms_reminder_timing = parseSmsReminderTiming(rawTiming)!;
+      }
     }
 
     const hasBusinessCategory = Object.prototype.hasOwnProperty.call(body, 'businessCategoryId')
@@ -156,6 +203,12 @@ export async function PATCH(req: NextRequest) {
       ...(body.voiceAutoTopup !== undefined && { voice_auto_topup: body.voiceAutoTopup }),
       ...(body.voice_auto_topup_threshold !== undefined && { voice_auto_topup_threshold: body.voice_auto_topup_threshold }),
       ...(body.voiceAutoTopupThreshold !== undefined && { voice_auto_topup_threshold: body.voiceAutoTopupThreshold }),
+      ...(smsReminderUpdate?.sms_reminders_enabled !== undefined && {
+        sms_reminders_enabled: smsReminderUpdate.sms_reminders_enabled,
+      }),
+      ...(smsReminderUpdate?.sms_reminder_timing !== undefined && {
+        sms_reminder_timing: smsReminderUpdate.sms_reminder_timing,
+      }),
     };
 
     // Tier 3: Extended Address Profile Fields
