@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/entitlements';
 import { checkSmsAllowance, countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
 import { isSmsOptedOut, recordSmsOptOut } from '@/lib/twilio-sms/opt-out';
+import { toGsm7 } from '@/lib/sms/gsm7';
 
 export interface OutboundSmsPayload {
   from: string;
@@ -91,7 +92,7 @@ export async function sendDirectTwilioSms(
   const from = payload.from?.trim() || '';
   const to = payload.to?.trim() || '';
   const region = payload.region;
-  const normalisedBody = (payload.body || '').replace(/[*#`_-]/g, '').trim();
+  const normalisedBody = toGsm7(payload.body || '');
 
   if (!from || !to || !normalisedBody) {
     return { success: false, error: 'From, to, and body are required' };

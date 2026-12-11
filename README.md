@@ -146,10 +146,37 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-462 — 11 Dec 2026)
+* **User / Stuart**: Keep SMS appointment booking and STOP opt-out together when merging `staging` into the opt-out branch.
+* **Agent**: Inbound SMS still books through the shared handler and records STOP before a reply. Proactive sends still skip opted-out customers, and the message body uses GSM-7 so hyphens stay. Channel matchers keep the booking, opt-out, settings, message, and schedule specs. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-465 — 11 Dec 2026)
+* **User / Stuart**: After STYL-464 landed on `staging`, merge `staging` into the reminder message builder branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-465 session note and the STYL-464 landing note. Channel matchers include `styl-461-sms-booking`, `sms-reminders-settings`, `sms-reminder-message`, and `unit/sms-reminder-schedule`. No migration was applied.
+
+### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
+* **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
+* **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminder-message.spec.ts`.
+
+### Session (Land SMS reminder stack — STYL-464 conflict resolution — 11 Dec 2026)
+* **User / Stuart**: Land the open SMS reminder PRs into `staging` in dependency order. Keep every Playwright matcher and both README session notes where #222 had committed conflict markers.
+* **Agent**: Merged `origin/staging` into `cursor/styl-464-sms-reminder-settings-603c`. Channels matchers now include `styl-461-sms-booking`, `sms-reminders-settings`, and `unit/sms-reminder-schedule`. Removed the committed README conflict markers and kept the STYL-464 and STYL-463 session notes. Migration filename stays `20261211131000_styl464_sms_reminder_settings.sql`. No Supabase migration was applied.
+
+### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
+* **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
+* **Agent**: Migration `20261211131000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/unit/sms-reminder-schedule.spec.ts tests/sms-reminders-settings.spec.ts` (11 passed).
+
 ### Session (STYL-463 SMS metering — 11 Dec 2026)
 * **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
 * **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+
+### Session (STYL-461 SMS booking CI — 11 Dec 2026)
+* **User / Stuart**: Re-run CI on PR #220 after misc Playwright runner communication loss; keep branch stable for STYL-462 stack (no force-push).
+* **Agent**: Merged `staging` into the branch; kept twilio-sms booking pipeline and wired STYL-463 outbound reply metering on `handle-inbound-sms.ts`.
+* **Tests**: `npm run test:e2e:agent --` STYL-316, STYL-359, STYL-461 e2e + unit (14 passed).
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.

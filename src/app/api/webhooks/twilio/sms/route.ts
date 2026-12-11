@@ -7,7 +7,7 @@ import {
   verifyTwilioWebhookRequest,
 } from '@/lib/env/twilio-webhook-auth';
 import { handleInboundTwilioSms } from '@/lib/twilio-sms/handle-inbound-sms';
-import { countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
+
 export const dynamic = 'force-dynamic';
 
 function phoneLast4(value: string): string {
@@ -144,23 +144,6 @@ export async function POST(request: NextRequest) {
 
     if (outcome.kind === 'error') {
       return twimlResponse(outcome.message);
-    }
-
-    // Meter outbound segment(s) for the AI reply. Do not block the reply when allowance is exhausted
-    // (voice blocks new inbound calls, not SMS responses to a customer who already texted in).
-    if (outcome.tenantId && outcome.message.trim()) {
-      try {
-        await recordOutboundSmsUsage(
-          supabaseAdmin,
-          outcome.tenantId,
-          countSmsSegments(outcome.message),
-          'Inbound SMS AI reply',
-          outcome.message,
-        );
-      } catch (meterErr: unknown) {
-        const message = meterErr instanceof Error ? meterErr.message : String(meterErr);
-        console.error('[Twilio SMS] Outbound reply metering failed:', message);
-      }
     }
 
     return twimlResponse(outcome.message);

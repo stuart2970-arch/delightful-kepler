@@ -15,6 +15,7 @@ import { stripLeadTags } from '@/lib/lead-notification/tags';
 import { resolveMockModelReply } from '@/lib/env/allow-mock-reply';
 import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
+import { countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
 
 export type TwilioSmsFields = {
   from: string;
@@ -306,6 +307,22 @@ export async function handleInboundTwilioSms(
     role: 'assistant',
     text: storedAssistant,
   });
+
+  // Do not block the reply when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
+  try {
+    await recordOutboundSmsUsage(
+      supabase,
+      tenantId,
+      countSmsSegments(smsBody),
+      'Inbound SMS AI reply',
+      smsBody,
+    );
+  } catch (meterErr: unknown) {
+    console.error(
+      '[Twilio SMS] Outbound reply metering failed:',
+      (meterErr as Error)?.message || meterErr,
+    );
+  }
 
   return { kind: 'twiml', message: smsBody, tenantId };
 }

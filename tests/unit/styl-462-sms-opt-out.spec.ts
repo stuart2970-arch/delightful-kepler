@@ -232,6 +232,6 @@ test.describe('STYL-462 SMS opt-out helpers', () => {
     expect(result.success).toBe(true);
     expect(result.messageSid).toBe('SM_mock');
     expect(result.segments).toBe(1);
-    expect(bodies).toEqual(['Reminder: 14:30 today']);
+    expect(bodies).toEqual(['Reminder: 14:30 *today*']);
   });
 });

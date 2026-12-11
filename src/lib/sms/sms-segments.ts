@@ -5,6 +5,20 @@ const GSM_7_EXTENDED = '^{}\\[~]|€';
 
 const GSM_BASIC_SET = new Set([...GSM_7_BASIC, ...GSM_7_EXTENDED]);
 
+export function isGsm7Char(char: string): boolean {
+  return GSM_BASIC_SET.has(char);
+}
+
+/** Septet length for a GSM-7 string, or null when any character is outside GSM-7. */
+export function gsmSeptetUnits(body: string): number | null {
+  let units = 0;
+  for (const char of String(body ?? '')) {
+    if (!GSM_BASIC_SET.has(char)) return null;
+    units += GSM_7_EXTENDED.includes(char) ? 2 : 1;
+  }
+  return units;
+}
+
 /**
  * Twilio-style segment count: GSM-7 (160/153) or UCS-2 (70/67) when non-GSM characters appear.
  */
