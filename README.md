@@ -146,6 +146,9 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-468 misc shutdown — 11 Dec 2026)
+* **Agent**: The misc runner received a shutdown signal and reported no failing assertion. This note retriggers Playwright. Closing the pull request is not permitted for this token. No migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-468 after STYL-462 — 11 Dec 2026)
 * **User / Stuart**: After STOP opt-out landed on `staging`, merge `staging` into the text-pack branch and keep every Playwright matcher.
 * **Agent**: README conflict kept the STYL-468 notes and the STYL-462 landing notes. Billing matchers include the run-out specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Migration filename stays `20261211144000_styl468_sms_pack_text_ceiling.sql`. No remote migration was applied.
