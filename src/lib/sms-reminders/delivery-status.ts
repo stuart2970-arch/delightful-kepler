@@ -61,9 +61,10 @@ function one<T>(value: T | T[] | null | undefined): T | null {
 }
 
 /**
- * Twilio status callback for reminder messages.
- * Signature checks follow verifyTwilioWebhookRequest (Playwright bypasses them).
- * Unknown statuses and unknown SIDs return 200 so Twilio does not retry.
+ * Twilio status callback for reminder messages at /api/webhooks/twilio/status.
+ * That prefix is vendor traffic in the signed-out route sweep. The signature
+ * check is still required (Playwright bypasses it). Unknown statuses and
+ * unknown SIDs return 200 so Twilio does not retry.
  */
 export async function handleTwilioReminderStatus(
   request: Request,
