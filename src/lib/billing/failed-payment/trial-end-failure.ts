@@ -7,7 +7,10 @@ import {
 } from '@/lib/billing/failed-payment/machine';
 import type { FailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-types';
 import { FAILED_PAYMENT_DAY_MS } from '@/lib/billing/failed-payment/evaluate';
-import type { FailedPaymentTransitionHandler } from '@/lib/billing/failed-payment/hook';
+import type {
+  FailedPaymentTransitionHandler,
+  FailedPaymentTransitionKind,
+} from '@/lib/billing/failed-payment/hook';
 import {
   closureMilestones,
   formatClosureDate,
@@ -205,5 +208,6 @@ export async function closeFoundationAccountForTrialEndPaymentFailure(
 }
 
 export function trialEndPaymentFailureTransitionKeys(invoiceId: string): string[] {
-  return ['cancel', 'write_off'].map((kind) => failedPaymentTransitionKey(kind, invoiceId));
+  const kinds: FailedPaymentTransitionKind[] = ['cancel', 'write_off'];
+  return kinds.map((kind) => failedPaymentTransitionKey(kind, invoiceId));
 }
