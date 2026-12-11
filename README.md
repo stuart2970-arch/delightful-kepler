@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-467 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled by a runner shutdown signal. Every other area, including channels and booking, passed. Noted on the status route that an unknown message SID still returns 200, and pushed that so Playwright runs again.
+
 ### Session (STYL-467 restack onto staging after STYL-465 merged — 11 Dec 2026)
 * **User / Stuart**: Poll CI on the reminder PRs and fix failures. Do not merge.
 * **Agent**: Merged `origin/staging` (including the merged STYL-465 message builder) into the status-callback branch so the pull request is no longer conflicting and Playwright can run. Kept the STYL-466 and STYL-467 session notes and a single `styl-461-sms-booking` channel matcher.
