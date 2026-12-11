@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-469 — 11 Dec 2026)
+* **User / Stuart**: After the text packs landed on `staging`, merge `staging` into the auto top-up branch and keep every Playwright matcher. The charger may use a Stripe test key on staging.
+* **Agent**: README conflict kept the STYL-469 notes and the STYL-468 landing notes. Billing matchers include the run-out and auto top-up specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Live charges stay off unless `SMS_AUTO_TOPUP_LIVE_CHARGES=true` on the production app. Migration filename stays `20261211145000_styl469_sms_auto_topup.sql`. No remote migration was applied.
+
 ### Session (STYL-469 live auto top-up switch — 11 Dec 2026)
 * **User / Stuart**: At launch, text auto top-up may charge a real card after each business opts in, with a monthly cap of 1 to 3 packs. `defaultCharge` must gain an environment switch so production can use the live key. Staging and Playwright stay on test keys and the mock charger. Do not turn the live key on, deploy, or merge until a later yes.
 * **Agent**: `SMS_AUTO_TOPUP_LIVE_CHARGES=true` accepts `sk_live_` / `rk_live_` only when `NODE_ENV` is production, Playwright and CI are off, and the public app host is `app.styleflo.ai`. The flag is unset in App Hosting config. A live key anywhere else is refused and Stripe is not called.
@@ -159,15 +163,116 @@ This runbook documents the key fixes and architecture enhancements implemented d
 * **Agent**: `sms_auto_topup` columns and `sms_auto_topup_events`. The cap defaults to one pack and cannot exceed three times the catalogue's highest pack price (£14.99 × 3 = £44.97). A second buy in the same month happens only after the new texts are used below the threshold and the month's spend is still inside the cap. A failed charge does not hold the crossing. Checkout saves the card with `setup_future_usage=off_session` and never describes the pack as a subscription. SMS checkout does not write voice auto top-up columns.
 * **Tests**: `tests/sms-auto-topup.spec.ts`, `tests/unit/sms-auto-topup.spec.ts`. Migration `20261211145000_styl469_sms_auto_topup.sql`.
 
+### Session (Land SMS reminder stack — STYL-468 inbucket port — 11 Dec 2026)
+* **Agent**: The admin Playwright job failed while starting local Supabase because port 54324 was already in use. The suite had not started. This note retriggers Playwright. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 misc shutdown retry — 11 Dec 2026)
+* **Agent**: The retriggered misc job was killed with exit 143 while tests were still running. No assertion failed. This note starts Playwright again. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 misc shutdown — 11 Dec 2026)
+* **Agent**: The misc runner received a shutdown signal and reported no failing assertion. This note retriggers Playwright. Closing the pull request is not permitted for this token. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 after STYL-462 — 11 Dec 2026)
+* **User / Stuart**: After STOP opt-out landed on `staging`, merge `staging` into the text-pack branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-468 notes and the STYL-462 landing notes. Billing matchers include the run-out specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Migration filename stays `20261211144000_styl468_sms_pack_text_ceiling.sql`. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-468 — 11 Dec 2026)
+* **User / Stuart**: Merge `staging` into the text-pack branch and keep every Playwright matcher, including the SMS booking spec.
+* **Agent**: README conflict kept the STYL-468 session note and the staging session notes. Billing matchers include the run-out specs. Channel matchers include `styl-461-sms-booking`. Migration filename stays `20261211144000_styl468_sms_pack_text_ceiling.sql`. No remote migration was applied.
+
 ### Session (STYL-468 SMS packs on sale and texts run out — 11 Dec 2026)
 * **User / Stuart**: Un-hide SMS text packs for purchase with the slider and one-off checkout wording. When the SMS allowance plus packs reaches zero, send the run-out email once per period and show a dashboard notice, the same shape as voice running out. Do not change catalogue prices. Stack STYL-469 on top. British English. Stripe sandbox and embedded checkout only.
 * **Agent**: SMS packs stay out of `HIDDEN_PURCHASE_CATEGORIES` (already removed for STYL-457; the set stays empty so they cannot be hidden again by accident). The slider stays £5.99–£14.99 in £1 steps. The stored text ceiling was 300, which is not 50 texts per £1, so `max_sms` is 550 (100 texts at £5.99 through 550 texts at £14.99). Prices are unchanged. One-off checkout reports `mode: payment` and a one-off pack description. At zero texts, reminders skip with "no texts left", the dashboard shows "Reminders paused: buy a text pack", and `system.batch2.sms-allowance-runout` emails the owner once per Europe/London calendar month. The 80% texts warning uses the existing capacity banner. Playwright owners on `@test.styleflo.ai` can receive that email while `PLAYWRIGHT_TEST=true` because Mailgun is mocked.
 * **Tests**: `tests/sms-allowance-runout.spec.ts`, `tests/unit/sms-runout.spec.ts`.
 
+### Session (Land SMS reminder stack — STYL-462 misc hang — 11 Dec 2026)
+* **Agent**: The misc suite on `404235c` was still on "Run Playwright area suite" after 22 minutes, with no log blob. Other areas had passed. This note retriggers Playwright. No migration was applied.
+
+### Session (Land SMS reminder stack — STYL-462 after STYL-467 — 11 Dec 2026)
+* **User / Stuart**: After the status callback landed on `staging`, merge `staging` into the opt-out branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-462 note and the STYL-467 landing notes. Channel matchers include the booking, opt-out, settings, message, sweep, status-callback, and schedule specs. A delivery-status 21610 now writes the STYL-462 suppression list when the tenant has a StyleFlo number. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-462 — 11 Dec 2026)
+* **User / Stuart**: Keep SMS appointment booking and STOP opt-out together when merging `staging` into the opt-out branch.
+* **Agent**: Inbound SMS still books through the shared handler and records STOP before a reply. Proactive sends still skip opted-out customers, and the message body uses GSM-7 so hyphens stay. The reminder sweep now reads the real opt-out list. Channel matchers keep the booking, opt-out, settings, message, sweep, and schedule specs. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-467 — 11 Dec 2026)
+* **User / Stuart**: After the reminder sweep landed on `staging`, merge `staging` into the status-callback branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-467 notes and the STYL-466 landing notes. Channel matchers include the booking, settings, message, sweep, status-callback, and schedule specs. Migration filename stays `20261211143000_styl467_reminder_delivery_status.sql`. No migration was applied to a remote database.
+
+### Session (STYL-467 Playwright apt source — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc suite passed. The chat-widget job failed while installing Chromium because `packages.microsoft.com` returned 403 and apt refused the unsigned source. The Playwright workflow now removes that apt source before `playwright install --with-deps`.
+
+### Session (STYL-467 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled by a runner shutdown signal. Every other area, including channels and booking, passed. Noted on the status route that an unknown message SID still returns 200, and pushed that so Playwright runs again.
+
+### Session (STYL-467 restack onto staging after STYL-465 merged — 11 Dec 2026)
+* **User / Stuart**: Poll CI on the reminder PRs and fix failures. Do not merge.
+* **Agent**: Merged `origin/staging` (including the merged STYL-465 message builder) into the status-callback branch so the pull request is no longer conflicting and Playwright can run. Kept the STYL-466 and STYL-467 session notes and a single `styl-461-sms-booking` channel matcher.
+
+### Session (STYL-467 SMS reminder delivery status — 11 Dec 2026)
+* **User / Stuart**: Twilio status callback, signature-checked like the other Twilio webhooks. Store queued, sent, delivered, undelivered, or failed. Record error 21610 as an opt-out when that helper exists.
+* **Agent**: `POST /api/webhooks/twilio/status` via `handleTwilioReminderStatus`. Delivery status does not move backwards. 21610 calls `recordSmsOptOut` in `src/lib/sms/sms-opt-out.ts` (stub until STYL-462). Migration `20261211143000_styl467_reminder_delivery_status.sql`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-status-callback.spec.ts` (11 passed; Twilio signature forged or computed locally; no real texts).
+
+### Session (STYL-466 Playwright apt source — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc suite passed. The chat-widget job failed while installing Chromium because `packages.microsoft.com` returned 403 and apt refused the unsigned source. The Playwright workflow now removes that apt source before `playwright install --with-deps`.
+
+### Session (Land SMS reminder stack — STYL-466 shutdown retrigger — 11 Dec 2026)
+* **Agent**: The misc GitHub runner shut down during Playwright (`The runner has received a shutdown signal`) with no failing assertion. Retrigger CI.
+
+
+### Session (Land SMS reminder stack — STYL-466 misc cancel — 11 Dec 2026)
+* **Agent**: The misc Playwright suite step was cancelled about two minutes in, then the job hung on Complete job. Retrigger CI. No test assertion failed in the available status.
+
+
+### Session (Land SMS reminder stack — STYL-466 misc retry — 11 Dec 2026)
+* **Agent**: Misc Playwright exited 143 (SIGTERM) during the area suite, with no failing assertion. Retrigger CI.
+
+
+### Session (STYL-466 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled when its runner received a shutdown signal. The channels job, which runs the sweep spec, had already passed. Noted on the sweep route that a repeated scheduler tick is safe because each reminder is claimed before send, and pushed that so Playwright runs again.
+
+### Session (Land SMS reminder stack — STYL-466 — 11 Dec 2026)
+* **User / Stuart**: After the message builder landed on `staging`, merge `staging` into the reminder sweep branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-466 session note and the STYL-465 landing note. Channel matchers include the booking, settings, message, sweep, and schedule specs. Migration filename stays `20261211142000_styl466_reminder_claim_status.sql`. No migration was applied to a remote database.
+
+### Session (STYL-466 SMS reminder sweep — 11 Dec 2026)
+* **User / Stuart**: Secured cron sweep that creates missing reminder rows and sends due ones. Check reminders are on, a StyleFlo number is present, the customer is not opted out, the SMS allowance passes, and the time is outside 21:00–08:00 UK. Otherwise skip with a reason. Claim rows so a reminder is never sent twice. Kill switch `SMS_REMINDERS_ENABLED` is `true` on staging and `false` in production. Do not create the Cloud Scheduler job; document it.
+* **Agent**: `POST /api/reminders/sweep` uses `isInternalCronRequest`. `runSmsReminderSweep` claims `pending` rows as `claimed`. Opt-out goes through the `isSmsOptedOut` / `recordSmsOptOut` stub in `src/lib/sms/sms-opt-out.ts` so STYL-462 can replace those functions. Migration `20261211142000_styl466_reminder_claim_status.sql`. Scheduler steps are in `docs/sms-reminders.md`. Removed the unused `openclaw-outbound.ts` stub.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminders-sweep.spec.ts` (15 passed; Twilio mocked, local Supabase only).
+
+### Session (Land SMS reminder stack — STYL-465 — 11 Dec 2026)
+* **User / Stuart**: After STYL-464 landed on `staging`, merge `staging` into the reminder message builder branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-465 session note and the STYL-464 landing note. Channel matchers include `styl-461-sms-booking`, `sms-reminders-settings`, `sms-reminder-message`, and `unit/sms-reminder-schedule`. No migration was applied.
+
+### Session (STYL-465 SMS reminder message builder — 11 Dec 2026)
+* **User / Stuart**: Build the reminder text with the business name, UK date and time, and a short manage or cancel instruction. At most two SMS segments, with a shorter form when the full text does not fit. GSM-7 only. Sent from the business's StyleFlo number. Clinics omit the treatment name. Do not tell the customer to reply CANCEL or STOP.
+* **Agent**: `buildReminderMessage` in `src/lib/sms-reminders/message.ts`; `toGsm7` replaces the hyphen-stripping in `sendDirectTwilioSms`. Outbound SMS keeps GSM punctuation. Playwright `tests/sms-reminder-message.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-reminder-message.spec.ts`.
+
+### Session (Land SMS reminder stack — STYL-464 conflict resolution — 11 Dec 2026)
+* **User / Stuart**: Land the open SMS reminder PRs into `staging` in dependency order. Keep every Playwright matcher and both README session notes where #222 had committed conflict markers.
+* **Agent**: Merged `origin/staging` into `cursor/styl-464-sms-reminder-settings-603c`. Channels matchers now include `styl-461-sms-booking`, `sms-reminders-settings`, and `unit/sms-reminder-schedule`. Removed the committed README conflict markers and kept the STYL-464 and STYL-463 session notes. Migration filename stays `20261211131000_styl464_sms_reminder_settings.sql`. No Supabase migration was applied.
+
+### Session (STYL-464 SMS reminder settings and data model — 11 Dec 2026)
+* **User / Stuart**: STYL-464 under STYL-40 — tenant reminder settings (`24h` or `morning_of`, on by default with a StyleFlo mobile), `appointment_reminders` rows with idempotency, pure UK quiet-hours scheduling (`21:00`–`08:00`), in-app Telephony settings, Playwright + unit tests; staging migration only.
+* **Agent**: Migration `20261211131000_styl464_sms_reminder_settings.sql`; `computeReminderScheduledSendTime` in `src/lib/sms-reminders/`; PATCH fields on `/api/tenants/settings`; `SmsRemindersSettingsCard` on mobile Telephony tab; `tests/sms-reminders-settings.spec.ts` and `tests/unit/sms-reminder-schedule.spec.ts`.
+* **Tests**: `npm run test:e2e:agent -- tests/unit/sms-reminder-schedule.spec.ts tests/sms-reminders-settings.spec.ts` (11 passed).
+
 ### Session (STYL-463 SMS metering — 11 Dec 2026)
 * **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.
 * **Tests**: `tests/styl-463-sms-metering.spec.ts`, `tests/unit/sms-allowance.spec.ts`, `tests/unit/sms-segments.spec.ts` (Twilio mocked; local Supabase only).
+
+### Session (STYL-461 SMS booking CI — 11 Dec 2026)
+* **User / Stuart**: Re-run CI on PR #220 after misc Playwright runner communication loss; keep branch stable for STYL-462 stack (no force-push).
+* **Agent**: Merged `staging` into the branch; kept twilio-sms booking pipeline and wired STYL-463 outbound reply metering on `handle-inbound-sms.ts`.
+* **Tests**: `npm run test:e2e:agent --` STYL-316, STYL-359, STYL-461 e2e + unit (14 passed).
 
 ### Session (Embed mobile drawer viewport — 9 Dec 2026)
 * **User / Stuart**: On a real phone inside `styleflo.ai/app`, the auto-resized tall iframe made PR #206’s `visualViewport` pinning ineffective — the mobile drawer matched iframe height, not the visible screen, so **Log out** and lower nav items were off-screen with no normal swipe scroll.
@@ -5166,6 +5271,12 @@ Highlighted adjustments in the modal:
 * **Changes**: `signup-addon-tier-params.ts`; register + `BillingCheckoutClient` + Foundation checkout POST; webhook activation reads session metadata; migration `20261210120100_styl458_mobile_landline_catalog_ranges.sql` (mobile 100–500 texts, landline max £18.99); landing/README copy; Playwright `tests/styl-458-signup-addon-tiers.spec.ts`.
 * **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/styl-458-signup-addon-tiers.spec.ts tests/unit/styl-458-signup-addon-tier-params.spec.ts` (11 passed).
 
+### Session (STYL-461 SMS booking integrity — 11 Dec 2026)
+* **User / Stuart (High)**: Production SMS confirmed “Tuesday at 2pm” with no `appointments` row or calendar event; voice/web chat already used `getAvailabilityData` / `bookMeeting`.
+* **Root cause**: `src/app/api/webhooks/twilio/sms/route.ts` was plain `generateText` with no calendar tools, eternal session key, `web_chat`-less storage, all-tenant scan + random chatbot fallback.
+* **Changes**: `src/lib/twilio-sms/*` mirrors voice/chat tool tags (`[CHECK_AVAILABILITY]` / `[BOOK_MEETING]`), 30-minute idle conversation reset (same as web chat), `findTenantByDialledTwilioNumber`, channel `sms`, migration `20261211120000_styl461_conversations_sms_channel.sql`. Playwright `tests/styl-461-sms-booking.spec.ts` + unit `tests/unit/styl-461-sms-booking.spec.ts`.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-461-sms-booking.spec.ts tests/unit/styl-461-sms-booking.spec.ts` (8 passed); `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`.
+
 ### Session (Trial-end payment failure day-15 closure — 11 Dec 2026)
 * **User / Stuart**: Terms 4.7(e): when the first post-trial Foundation payment fails, close immediately (day 15) with no dunning or Stripe retries; reuse written-off account closure hold (31 days). Renewal failures keep the existing day 7 pause / day 37 cancel flow. Foundation pause must still leave bolt-on subscriptions billing. Investigate bolt-on payment-failure paths vs number release.
 * **Changes**: `trial-end-failure.ts` + `invoice.payment_failed` branch in `process-stripe-webhook.ts`; marks invoice uncollectible and cancels Foundation and bolt-on Stripe subscriptions; `openAccountClosure` on `failed_payment`; batch-1 email template `trial-end-payment-failed`. Playwright `tests/styl-460-trial-end-payment-failure.spec.ts` (STYL-460) (trial-end vs renewal + bolt-on pause conflict checks).
@@ -5175,3 +5286,9 @@ Highlighted adjustments in the modal:
 * **User / Stuart (19:50)**: Replace STYL-434 radio-card grids (26+ tiers) with range sliders that snap to `listSlidingTiers` / `tierAtStep` indices for landline, mobile, voice pack, and SMS pack. Fix modal titles for one-off packs (“Pack” not “Bolt-on”). PR into `staging` only.
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
 * **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).
+
+### Session (STYL-462 SMS STOP and opt-out — 11 Dec 2026)
+* **User / Stuart**: SMS reminders 1, before any reminder is sent. Honour STOP on a per business-number and customer-phone basis. Branch from the open STYL-461 PR (#220). PR targets staging and stacks on #220. Do not merge. No live Supabase, no `supabase db push`, no hook bypass.
+* **Choice**: The repo sends with `from` set to the business number and does not use a Messaging Service, so Advanced Opt-Out is not in use. Twilio's built-in long-code STOP filtering (Help Center 223134027) already texts the confirmation and then forwards the keyword. The webhook stores the opt-out and returns empty TwiML, so the customer gets one confirmation, not two. REVOKE and OPTOUT are included because Twilio treats them as STOP.
+* **Changes**: `sms_opt_outs` migration `20261211141000_styl462_sms_opt_outs.sql` (tenant read, service-role write). `isSmsOptedOut(tenantId or businessNumber, customerPhone)`. Inbound STOP-family and START/UNSTOP/YES run before the assistant and the lead email. `sendDirectTwilioSms` skips opted-out numbers with reason `sms_opt_out`. Twilio 21610 records the opt-out. Playwright `tests/styl-462-sms-opt-out.spec.ts` and `tests/unit/styl-462-sms-opt-out.spec.ts` (Twilio mocked).
+* **Verify**: `npm run typecheck`. Local Supabase. `npx playwright test` for STYL-462, STYL-463 metering, and STYL-461 helpers (20 passed). Merged `origin/staging` so STOP handling and SMS metering both stay.
