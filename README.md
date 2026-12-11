@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-467 SMS reminder delivery status — 11 Dec 2026)
+* **User / Stuart**: Twilio status callback, signature-checked like the other Twilio webhooks. Store queued, sent, delivered, undelivered, or failed. Record error 21610 as an opt-out when that helper exists.
+* **Agent**: `POST /api/webhooks/twilio/status` via `handleTwilioReminderStatus`. Delivery status does not move backwards. 21610 calls `recordSmsOptOut` in `src/lib/sms/sms-opt-out.ts` (stub until STYL-462). Migration `20261211143000_styl467_reminder_delivery_status.sql`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-status-callback.spec.ts` (11 passed; Twilio signature forged or computed locally; no real texts).
+
 ### Session (STYL-466 SMS reminder sweep — 11 Dec 2026)
 * **User / Stuart**: Secured cron sweep that creates missing reminder rows and sends due ones. Check reminders are on, a StyleFlo number is present, the customer is not opted out, the SMS allowance passes, and the time is outside 21:00–08:00 UK. Otherwise skip with a reason. Claim rows so a reminder is never sent twice. Kill switch `SMS_REMINDERS_ENABLED` is `true` on staging and `false` in production. Do not create the Cloud Scheduler job; document it.
 * **Agent**: `POST /api/reminders/sweep` uses `isInternalCronRequest`. `runSmsReminderSweep` claims `pending` rows as `claimed`. Opt-out goes through the `isSmsOptedOut` / `recordSmsOptOut` stub in `src/lib/sms/sms-opt-out.ts` so STYL-462 can replace those functions. Migration `20261211142000_styl466_reminder_claim_status.sql`. Scheduler steps are in `docs/sms-reminders.md`. Removed the unused `openclaw-outbound.ts` stub.
