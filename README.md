@@ -146,6 +146,23 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-469 — 11 Dec 2026)
+* **User / Stuart**: After the text packs landed on `staging`, merge `staging` into the auto top-up branch and keep every Playwright matcher. The charger may use a Stripe test key on staging.
+* **Agent**: README conflict kept the STYL-469 notes and the STYL-468 landing notes. Billing matchers include the run-out and auto top-up specs. Channel matchers include booking, opt-out, settings, message, sweep, status-callback, and schedule. Live charges stay off unless `SMS_AUTO_TOPUP_LIVE_CHARGES=true` on the production app. Migration filename stays `20261211145000_styl469_sms_auto_topup.sql`. No remote migration was applied.
+
+### Session (STYL-469 live auto top-up switch — 11 Dec 2026)
+* **User / Stuart**: At launch, text auto top-up may charge a real card after each business opts in, with a monthly cap of 1 to 3 packs. `defaultCharge` must gain an environment switch so production can use the live key. Staging and Playwright stay on test keys and the mock charger. Do not turn the live key on, deploy, or merge until a later yes.
+* **Agent**: `SMS_AUTO_TOPUP_LIVE_CHARGES=true` accepts `sk_live_` / `rk_live_` only when `NODE_ENV` is production, Playwright and CI are off, and the public app host is `app.styleflo.ai`. The flag is unset in App Hosting config. A live key anywhere else is refused and Stripe is not called.
+
+### Session (Land SMS reminder stack — STYL-469 misc runner — 11 Dec 2026)
+* **User / Stuart**: The misc suite on #231 failed. Read the job log, fix a real cause, or rerun if the runner hung.
+* **Agent**: Job `150024602799` ran about 48 minutes and ended with "The hosted runner lost communication with the server." No failing assertion was in the annotations. `gh run rerun` is not permitted for this token, so this note retriggers CI. No migration was applied. The first push did not start a workflow because the pull request was closed, so this follow-up is pushed while it is open.
+
+### Session (STYL-469 SMS auto top-up — 11 Dec 2026)
+* **User / Stuart**: Tenants opt in to an SMS pack size. When texts fall below a threshold, buy that pack off-session with the saved card. One buy per threshold crossing. A monthly cap. On failure, email and turn auto top-up off. Stripe test mode only. Stack on STYL-468.
+* **Agent**: `sms_auto_topup` columns and `sms_auto_topup_events`. The cap defaults to one pack and cannot exceed three times the catalogue's highest pack price (£14.99 × 3 = £44.97). A second buy in the same month happens only after the new texts are used below the threshold and the month's spend is still inside the cap. A failed charge does not hold the crossing. Checkout saves the card with `setup_future_usage=off_session` and never describes the pack as a subscription. SMS checkout does not write voice auto top-up columns.
+* **Tests**: `tests/sms-auto-topup.spec.ts`, `tests/unit/sms-auto-topup.spec.ts`. Migration `20261211145000_styl469_sms_auto_topup.sql`.
+
 ### Session (Land SMS reminder stack — STYL-468 inbucket port — 11 Dec 2026)
 * **Agent**: The admin Playwright job failed while starting local Supabase because port 54324 was already in use. The suite had not started. This note retriggers Playwright. No migration was applied.
 

@@ -389,6 +389,7 @@ export async function POST(req: Request) {
       customSms,
       autoTopup,
       autoTopupThreshold,
+      autoTopupMonthlyCapPence,
     } = body;
     const tenantId = auth.tenantId;
     const customerEmail = auth.email || undefined;
@@ -543,6 +544,7 @@ export async function POST(req: Request) {
         isOneOff,
         autoTopup,
         autoTopupThreshold,
+        autoTopupMonthlyCapPence: Number(autoTopupMonthlyCapPence) || undefined,
       });
 
       const sessionConfig: Stripe.Checkout.SessionCreateParams = {
@@ -562,6 +564,7 @@ export async function POST(req: Request) {
       } else {
         sessionConfig.payment_intent_data = {
           metadata: sessionMetadata,
+          setup_future_usage: 'off_session',
         };
       }
 
@@ -599,7 +602,9 @@ export async function POST(req: Request) {
           cataloguePricePence: finalPricePence,
           packDescription: lineDescription,
           metadata: sessionConfig.metadata,
-          ...(isOneOff ? {} : { subscription_data: sessionConfig.subscription_data }),
+          ...(isOneOff
+            ? { payment_intent_data: sessionConfig.payment_intent_data }
+            : { subscription_data: sessionConfig.subscription_data }),
           invoice_creation: sessionConfig.invoice_creation,
           customer_invoice_settings: buildStripeCustomerInvoiceSettings(),
         }, { headers: corsHeaders(req) });

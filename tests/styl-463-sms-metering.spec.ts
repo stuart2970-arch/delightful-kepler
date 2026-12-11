@@ -27,6 +27,13 @@ test.describe('STYL-463 SMS metering', () => {
     admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   });
 
+  test.afterAll(async () => {
+    if (!admin) return;
+    await admin.from('tenant_active_addons').delete().eq('tenant_id', METER_TENANT);
+    await admin.from('usage_ledger').delete().eq('tenant_id', METER_TENANT);
+    await admin.from('usage_logs').delete().eq('tenant_id', METER_TENANT);
+  });
+
   test.beforeEach(async () => {
     await admin.from('usage_logs').delete().eq('tenant_id', METER_TENANT);
     await admin.from('usage_ledger').delete().eq('tenant_id', METER_TENANT);
