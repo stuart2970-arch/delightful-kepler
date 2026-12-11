@@ -97,6 +97,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-voice-pack-dashboard-banner\.spec\.ts$/,
       /tests\/styl-457-voice-packs-landline\.spec\.ts$/,
       /tests\/styl-463-sms-metering\.spec\.ts$/,
+      /tests\/sms-allowance-runout\.spec\.ts$/,
+      /tests\/unit\/sms-runout\.spec\.ts$/,
       /tests\/unit\/sms-allowance\.spec\.ts$/,
       /tests\/unit\/sms-segments\.spec\.ts$/,
       /tests\/unit\/styl-voice-gate-dashboard-allowance\.spec\.ts$/,

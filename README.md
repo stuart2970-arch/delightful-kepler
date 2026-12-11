@@ -146,6 +146,11 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (STYL-468 SMS packs on sale and texts run out — 11 Dec 2026)
+* **User / Stuart**: Un-hide SMS text packs for purchase with the slider and one-off checkout wording. When the SMS allowance plus packs reaches zero, send the run-out email once per period and show a dashboard notice, the same shape as voice running out. Do not change catalogue prices. Stack STYL-469 on top. British English. Stripe sandbox and embedded checkout only.
+* **Agent**: SMS packs stay out of `HIDDEN_PURCHASE_CATEGORIES` (already removed for STYL-457; the set stays empty so they cannot be hidden again by accident). One-off checkout reports `mode: payment` and a one-off pack description. At zero texts, reminders skip with "no texts left", the dashboard shows "Reminders paused: buy a text pack", and `system.batch2.sms-allowance-runout` emails the owner once per Europe/London calendar month. The 80% texts warning uses the existing capacity banner. Playwright owners on `@test.styleflo.ai` can receive that email while `PLAYWRIGHT_TEST=true` because Mailgun is mocked.
+* **Tests**: `tests/sms-allowance-runout.spec.ts`, `tests/unit/sms-runout.spec.ts`.
+
 ### Session (STYL-463 SMS metering — 11 Dec 2026)
 * **User / Stuart**: Meter every outbound SMS per segment against mobile bolt-on allowance then SMS packs; reusable pre-send check for reminders; inbound never metered; do not block AI SMS replies when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
 * **Agent**: `checkSmsAllowance` + `recordOutboundSmsUsage` in `src/lib/sms/sms-allowance.ts`; GSM segment counting; `sendDirectTwilioSms` meters after send with optional `enforceAllowance`; Twilio webhook records TwiML reply segments only; entitlements SMS branch includes `invoice_addon` mobile grants (STYL-457 parity); dashboard SMS meter uses combined allowance.

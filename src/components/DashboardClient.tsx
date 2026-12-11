@@ -1160,7 +1160,7 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
         
         <div className={`flex-1 overflow-y-auto styleflo-scrollbar p-0 sm:p-6 lg:p-8 space-y-4 md:space-y-8 ${isMobileMenuOpen ? 'max-md:overflow-hidden max-md:touch-none' : ''}`}>
            <SetPasswordBanner />
-           <CapacityThresholdBanner thresholds={billingData?.thresholds || []} tenantId={tenantId} />
+           <CapacityThresholdBanner thresholds={billingData?.thresholds || []} tenantId={tenantId} smsRemindersPaused={Boolean(billingData?.smsRemindersPaused)} />
 
            {checkoutNotification && (
              <div className={`p-4 rounded-xl border flex items-center justify-between shadow-md transition-all ${

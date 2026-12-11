@@ -18,6 +18,7 @@ import { buildAccountOwnership } from '@/lib/billing/account-ownership';
 import { computeKnowledgeItemsLimit } from '@/lib/billing/bolt-on';
 import { isPurchasedPackSectorTag } from '@/lib/billing/credit-allocation-policy';
 import { loadTenantSmsAllowance } from '@/lib/sms/sms-allowance';
+import { notifySmsTextsRunOut, smsCapacityAlert, smsRemindersPaused } from '@/lib/sms/sms-runout';
 import type { CatalogAddon, InclusionRecord, PurchaseRecord } from '@/lib/billing/account-ownership';
 import { fetchTenantProfile, salonNameFromTenant } from '@/lib/tenant-profile';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
@@ -751,7 +752,40 @@ export default async function DashboardPage(props: { searchParams?: Promise<{ [k
           }
         }
       }
+      const smsAllocatedNow = Number(billingData.rolloverUsage.sms_allocated || 0);
+      const smsConsumedNow = Number(billingData.rolloverUsage.sms_consumed || 0);
+      const smsRemainingNow = Math.max(0, smsAllocatedNow - smsConsumedNow);
+      billingData.smsRemindersPaused = smsRemindersPaused({
+        allocated: smsAllocatedNow,
+        remaining: smsRemainingNow,
+      });
+      if (smsAllocatedNow > 0 && !thresholds.some((row) => row.featureId === 'sms_messages')) {
+        const alert = smsCapacityAlert({ allocated: smsAllocatedNow, consumed: smsConsumedNow });
+        if (alert) {
+          const catalogItem: any = catalogMap.get('sms_pack_100');
+          thresholds.push({
+            featureId: 'sms_messages',
+            featureName: 'texts',
+            percentUsed: alert.percentUsed,
+            currentUsage: smsConsumedNow,
+            limit: smsAllocatedNow,
+            alertLevel: alert.alertLevel,
+            upgradeAction: 'addon',
+            upgradeCategory: 'sms_pack',
+            upgradeAddonId: 'sms_pack_100',
+            upgradeAddonName: catalogItem?.name || 'SMS Text Pack',
+            upgradePricePence: catalogItem?.monthly_price_pence ?? 0,
+          });
+        }
+      }
       billingData.thresholds = thresholds;
+      if (billingData.smsRemindersPaused && tenantId) {
+        try {
+          await notifySmsTextsRunOut(tenantId, queryClient);
+        } catch (noticeError) {
+          console.error('[Dashboard] SMS run-out email failed', noticeError);
+        }
+      }
     }
 
     if (isSuperAdmin && !isImpersonating) {

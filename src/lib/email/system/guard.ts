@@ -19,5 +19,10 @@ export function assertSystemEmailRecipientAllowed(
   if (resolveAppEnv(env) === 'production') return { ok: true }
   const normalised = to.trim().toLowerCase()
   if (ALLOWED.has(normalised)) return { ok: true }
+  // Playwright owners are created as *@test.styleflo.ai. Mailgun is mocked.
+  // Production never sets PLAYWRIGHT_TEST, so this does not widen live sending.
+  if (env.PLAYWRIGHT_TEST === 'true' && normalised.endsWith('@test.styleflo.ai')) {
+    return { ok: true }
+  }
   return { ok: false, code: 'recipient_not_allowed' }
 }
