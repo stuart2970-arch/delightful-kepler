@@ -142,10 +142,12 @@ export async function recordOutboundSmsUsage(
     sectorTag: 'sms_outbound',
   });
   if (logged) {
-    const { observeSmsBalanceAfterUse } = await import('@/lib/sms/sms-runout');
-    await observeSmsBalanceAfterUse(tenantId, supabase).catch((error: unknown) => {
+    try {
+      const { observeSmsBalanceAfterUse } = await import('./sms-runout');
+      await observeSmsBalanceAfterUse(tenantId, supabase);
+    } catch (error: unknown) {
       console.error('[sms] text allowance notice failed', error);
-    });
+    }
   }
   return logged;
 }

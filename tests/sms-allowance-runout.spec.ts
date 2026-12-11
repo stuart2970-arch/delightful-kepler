@@ -101,6 +101,9 @@ test.describe('STYL-468 SMS packs on sale and texts run out', () => {
     expect(tiers[0].pricePence).toBe(599);
     expect(tiers[tiers.length - 1].pricePence).toBe(1499);
     expect(tiers[0].sms).toBe(100);
+    expect(tiers[tiers.length - 1].sms).toBe(550);
+    expect(tiers[1].sms - tiers[0].sms).toBe(50);
+    expect(smsPack.max_sms).toBe(550);
 
     const checkoutRes = await request.post('/api/billing/checkout', {
       headers: {
