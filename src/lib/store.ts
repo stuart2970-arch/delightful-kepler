@@ -35,6 +35,10 @@ export interface Conversation {
   resulted_in_booking?: boolean;
   recording_url?: string;
   transcript?: string;
+  configuration_json?: {
+    sms_reply_blocked_runout?: boolean;
+    [key: string]: unknown;
+  };
 }
 
 export interface Message {

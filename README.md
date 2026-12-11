@@ -5308,3 +5308,8 @@ Highlighted adjustments in the modal:
 
 ### Session (STYL-470 CI — 11 Dec 2026)
 * The misc Playwright job on `06cf1b9` was killed with exit 143 while the suite was still running. No assertion failed. This note starts a new run.
+
+### Session (STYL-472 STYL-473 STYL-474 SMS and voice thresholds — 11 Dec 2026)
+* **User / Stuart**: One PR into `staging` from head `1a33f8ed`. Block inbound AI SMS when texts run out (and when there is no allowance), send one final customer text per run-out period, email at 80% and 100% for texts and voice, keep dashboard banners aligned. British English. Approved email copy in Jira comments 10723–10727.
+* **Changes**: Migration `20261211160000_styl472_sms_runout_final_replies.sql`; `evaluateInboundReplyAllowance`, final reply dedupe, `notifyUsageThreshold` in `usage-threshold-notify.ts`; batch-2 templates (SMS warning/run-out/no-allowance, voice warning/run-out); voice end-of-call hook; HELP compliance keyword; inbox badge “Not answered: no texts left”.
+* **Verify**: `npm run test:e2e:agent -- tests/styl-472-474-sms-voice-thresholds.spec.ts tests/unit/usage-threshold-notify.spec.ts tests/unit/sms-runout.spec.ts tests/styl-263-batch2-system-emails.spec.ts` (local Supabase CLI).
