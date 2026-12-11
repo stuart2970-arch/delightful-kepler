@@ -1303,11 +1303,10 @@ async function processStripeBillingEventBody(
     const billingReason = String(dataObject.billing_reason ?? '');
     const stripeSubId = stripeSubscriptionIdFrom(dataObject);
     const isRenewalInvoice = isSubscriptionRenewalInvoice(dataObject);
-    const isSubscriptionInvoice = Boolean(stripeSubId) && (
+    const isSubscriptionInvoice =
       isRenewalInvoice
       || billingReason === 'subscription_create'
-      || billingReason === 'manual'
-    );
+      || (billingReason === 'manual' && Boolean(stripeSubId));
 
     let tenantId = dataObject.subscription_details?.metadata?.tenant_id
       || dataObject.metadata?.tenant_id;
