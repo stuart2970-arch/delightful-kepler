@@ -146,9 +146,34 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Land SMS reminder stack — STYL-462 after STYL-467 — 11 Dec 2026)
+* **User / Stuart**: After the status callback landed on `staging`, merge `staging` into the opt-out branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-462 note and the STYL-467 landing notes. Channel matchers include the booking, opt-out, settings, message, sweep, status-callback, and schedule specs. A delivery-status 21610 now writes the STYL-462 suppression list when the tenant has a StyleFlo number. No remote migration was applied.
+
 ### Session (Land SMS reminder stack — STYL-462 — 11 Dec 2026)
 * **User / Stuart**: Keep SMS appointment booking and STOP opt-out together when merging `staging` into the opt-out branch.
 * **Agent**: Inbound SMS still books through the shared handler and records STOP before a reply. Proactive sends still skip opted-out customers, and the message body uses GSM-7 so hyphens stay. The reminder sweep now reads the real opt-out list. Channel matchers keep the booking, opt-out, settings, message, sweep, and schedule specs. No remote migration was applied.
+
+### Session (Land SMS reminder stack — STYL-467 — 11 Dec 2026)
+* **User / Stuart**: After the reminder sweep landed on `staging`, merge `staging` into the status-callback branch and keep every Playwright matcher.
+* **Agent**: README conflict kept the STYL-467 notes and the STYL-466 landing notes. Channel matchers include the booking, settings, message, sweep, status-callback, and schedule specs. Migration filename stays `20261211143000_styl467_reminder_delivery_status.sql`. No migration was applied to a remote database.
+
+### Session (STYL-467 Playwright apt source — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc suite passed. The chat-widget job failed while installing Chromium because `packages.microsoft.com` returned 403 and apt refused the unsigned source. The Playwright workflow now removes that apt source before `playwright install --with-deps`.
+
+### Session (STYL-467 CI rerun — 11 Dec 2026)
+* **User / Stuart**: Poll CI and fix failures. Do not merge.
+* **Agent**: The misc Playwright job was cancelled by a runner shutdown signal. Every other area, including channels and booking, passed. Noted on the status route that an unknown message SID still returns 200, and pushed that so Playwright runs again.
+
+### Session (STYL-467 restack onto staging after STYL-465 merged — 11 Dec 2026)
+* **User / Stuart**: Poll CI on the reminder PRs and fix failures. Do not merge.
+* **Agent**: Merged `origin/staging` (including the merged STYL-465 message builder) into the status-callback branch so the pull request is no longer conflicting and Playwright can run. Kept the STYL-466 and STYL-467 session notes and a single `styl-461-sms-booking` channel matcher.
+
+### Session (STYL-467 SMS reminder delivery status — 11 Dec 2026)
+* **User / Stuart**: Twilio status callback, signature-checked like the other Twilio webhooks. Store queued, sent, delivered, undelivered, or failed. Record error 21610 as an opt-out when that helper exists.
+* **Agent**: `POST /api/webhooks/twilio/status` via `handleTwilioReminderStatus`. Delivery status does not move backwards. 21610 calls `recordSmsOptOut` in `src/lib/sms/sms-opt-out.ts` (stub until STYL-462). Migration `20261211143000_styl467_reminder_delivery_status.sql`.
+* **Tests**: `npm run test:e2e:agent -- tests/sms-status-callback.spec.ts` (11 passed; Twilio signature forged or computed locally; no real texts).
 
 ### Session (STYL-466 Playwright apt source — 11 Dec 2026)
 * **User / Stuart**: Poll CI and fix failures. Do not merge.
