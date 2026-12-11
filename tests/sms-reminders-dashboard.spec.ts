@@ -400,7 +400,7 @@ test.describe('STYL-470 SMS reminders dashboard card', () => {
     await expect(page.getByTestId('sms-reminders-timing')).toContainText('Morning of');
     await expect(page.getByTestId('sms-reminders-texts-left')).toContainText('0 texts left this period');
     await expect(page.getByTestId('sms-reminders-texts-left')).toContainText('Allowance and packs: 120 texts');
-    await expect(page.getByTestId('sms-reminders-paused')).toContainText('Texts have run out. Reminders are paused.');
+    await expect(card.getByTestId('sms-reminders-paused')).toContainText('Texts have run out. Reminders are paused.');
     await expect(page.getByTestId('sms-reminders-7d-sent')).toHaveText('1');
     await expect(page.getByTestId('sms-reminders-7d-skipped')).toHaveText('1');
     await expect(page.getByTestId('sms-reminders-7d-failed')).toHaveText('1');
@@ -411,14 +411,14 @@ test.describe('STYL-470 SMS reminders dashboard card', () => {
     await expect(page.getByTestId('sms-reminders-upcoming')).toContainText('Alex Pending');
     await expect(page.getByTestId('sms-reminders-upcoming')).not.toContainText('Other Salon Customer');
 
-    await page.getByTestId('sms-reminders-buy-pack').click();
+    await card.getByTestId('sms-reminders-buy-pack').click();
     const packModal = page.getByTestId('addon-upsell-modal');
     await expect(packModal).toBeVisible();
     await expect(packModal).toHaveAttribute('data-category', 'sms_pack');
     await expect(page).toHaveURL(/\/dashboard/);
     await packModal.getByRole('button', { name: 'Close' }).click();
 
-    await page.getByTestId('sms-reminders-open-settings').click();
+    await card.getByTestId('sms-reminders-open-settings').click();
     await expect(page.getByTestId('telephony-mobile-tab')).toBeVisible();
     await expect(page.getByTestId('sms-reminder-settings-card')).toBeVisible();
     await expect(page).toHaveURL(/tab=telephony/);
