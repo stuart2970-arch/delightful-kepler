@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireTenantRole } from '@/lib/auth/require-tenant-role';
 import { smsAutoTopupPatchFromBody } from '@/lib/sms/sms-auto-topup';
+import { voiceAutoTopupPatchFromBody } from '@/lib/voice/voice-auto-topup';
 import { openingHoursForSave, mergeHolidaySettings } from '@/lib/opening-hours';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
 import { resolveBusinessCategoryId } from '@/lib/business-category';
@@ -200,10 +201,6 @@ export async function PATCH(req: NextRequest) {
       ...((is_24_7 !== undefined || is247 !== undefined) && { is_24_7: is_24_7 ?? is247 }),
       ...((open_public_holidays !== undefined || openPublicHolidays !== undefined) && { open_public_holidays: open_public_holidays ?? openPublicHolidays }),
       ...((max_advance_weeks !== undefined || maxAdvanceWeeks !== undefined) && { max_advance_weeks: max_advance_weeks ?? maxAdvanceWeeks }),
-      ...(body.voice_auto_topup !== undefined && { voice_auto_topup: body.voice_auto_topup }),
-      ...(body.voiceAutoTopup !== undefined && { voice_auto_topup: body.voiceAutoTopup }),
-      ...(body.voice_auto_topup_threshold !== undefined && { voice_auto_topup_threshold: body.voice_auto_topup_threshold }),
-      ...(body.voiceAutoTopupThreshold !== undefined && { voice_auto_topup_threshold: body.voiceAutoTopupThreshold }),
       ...(smsReminderUpdate?.sms_reminders_enabled !== undefined && {
         sms_reminders_enabled: smsReminderUpdate.sms_reminders_enabled,
       }),
@@ -233,6 +230,29 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: smsPatch.error }, { status: 400 });
       }
       Object.assign(advancedPolicyUpdate, smsPatch.patch || {});
+    }
+
+    const voiceAutoTopupTouched = [
+      'voice_auto_topup',
+      'voiceAutoTopup',
+      'voice_auto_topup_threshold',
+      'voiceAutoTopupThreshold',
+      'voice_auto_topup_amount',
+      'voiceAutoTopupAmount',
+      'voice_auto_topup_monthly_cap_pence',
+      'voiceAutoTopupMonthlyCapPence',
+    ].some((key) => body[key] !== undefined);
+    if (voiceAutoTopupTouched) {
+      const { data: voiceCatalog } = await supabase
+        .from('addon_catalog')
+        .select('monthly_price_pence, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes')
+        .eq('id', 'voice_pack_20')
+        .maybeSingle();
+      const voicePatch = voiceAutoTopupPatchFromBody(body, voiceCatalog);
+      if (!voicePatch.ok) {
+        return NextResponse.json({ error: voicePatch.error }, { status: 400 });
+      }
+      Object.assign(advancedPolicyUpdate, voicePatch.patch || {});
     }
 
     // Tier 3: Extended Address Profile Fields
