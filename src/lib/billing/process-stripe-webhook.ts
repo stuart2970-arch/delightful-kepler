@@ -13,7 +13,7 @@ import {
   oneOffGrantSectorTag,
   planVoiceCheckoutSectorTag,
 } from '@/lib/billing/credit-grant-keys';
-import { isBoltOnMetadata, mapAddonCategoryToFeatureId } from '@/lib/billing/bolt-on';
+import { autoTopupTenantPatch, isBoltOnMetadata, mapAddonCategoryToFeatureId } from '@/lib/billing/bolt-on';
 import { isRepeatableAddonCatalogId } from '@/lib/billing/repeatable-addons';
 import { resolvePricePaidPence } from '@/lib/billing/account-ownership';
 import {
@@ -34,6 +34,7 @@ import {
   resolveFoundationCheckoutTenantStatus,
 } from '@/lib/billing/foundation-checkout-session';
 import { maybeSendServerFirstChargeConversion } from '@/lib/billing/tracking/server-first-charge';
+import { signupActivationMetadataFromCheckoutSession } from '@/lib/billing/signup-addon-tier-params';
 
 export { foundationTenantStatusFromCheckoutSession } from '@/lib/billing/foundation-checkout-session';
 import {
@@ -41,6 +42,12 @@ import {
   recordInitialFailedPayment,
   settleFailedPaymentOnInvoicePaid,
 } from '@/lib/billing/failed-payment/machine';
+import {
+  closeFoundationAccountForTrialEndPaymentFailure,
+  isTrialEndFoundationPaymentFailure,
+  tenantHasPaidFoundationCycleGrant,
+} from '@/lib/billing/failed-payment/trial-end-failure';
+import { resolveFailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-client';
 import type { FailedPaymentStripeClient } from '@/lib/billing/failed-payment/stripe-types';
 
 export type AddonLineItemContext = {
@@ -996,16 +1003,19 @@ async function activateBoltOnByCatalogId(options: {
 
   await syncChannelFlags(supabaseAdmin, tenantId);
 
-  if (metadata.auto_topup === 'true') {
-    await supabaseAdmin
-      .from('tenants')
-      .update({
-        voice_auto_topup: true,
-        voice_auto_topup_threshold: parseInt(metadata.auto_topup_threshold || '10', 10),
-        voice_auto_topup_amount: voiceMinutes,
-        voice_auto_topup_price_pence: customPricePence || addon.monthly_price_pence,
-      })
-      .eq('id', tenantId);
+  const autoTopupPatch = autoTopupTenantPatch({
+    category: addon.category,
+    autoTopup: metadata.auto_topup === 'true',
+    threshold: parseInt(metadata.auto_topup_threshold || '10', 10),
+    voiceMinutes,
+    sms: smsCount,
+    pricePence: customPricePence || addon.monthly_price_pence,
+    monthlyCapPence: metadata.auto_topup_monthly_cap_pence
+      ? parseInt(metadata.auto_topup_monthly_cap_pence, 10)
+      : null,
+  });
+  if (autoTopupPatch) {
+    await supabaseAdmin.from('tenants').update(autoTopupPatch).eq('id', tenantId);
   }
 
   if (!isOneOff && freshActivation) {
@@ -1103,6 +1113,29 @@ export function subscriptionStatusAfterSuccessfulInvoice(
     return 'trialing';
   }
   return 'active';
+}
+
+/** Monthly bolt-on and plan voice grants run only on subscription renewal invoices. */
+export function isSubscriptionRenewalInvoice(invoice: Record<string, unknown>): boolean {
+  return String(invoice.billing_reason ?? '') === 'subscription_cycle';
+}
+
+/** One-off pack checkouts emit manual invoices — credits are granted on checkout.session.completed. */
+export function shouldAcknowledgeNonSubscriptionInvoice(
+  invoice: Record<string, unknown>,
+): boolean {
+  const billingReason = String(invoice.billing_reason ?? '');
+  const subscriptionId = stripeSubscriptionIdFrom(invoice);
+  // One-off pack checkouts emit manual invoices with no subscription.
+  if (billingReason === 'manual' && !subscriptionId) return true;
+  if (
+    !subscriptionId
+    && billingReason !== 'subscription_create'
+    && billingReason !== 'subscription_cycle'
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -1260,6 +1293,21 @@ async function processStripeBillingEventBody(
       return { status: 200, body: { success: true, message: 'Bolt-on invoice acknowledged' } };
     }
 
+    if (shouldAcknowledgeNonSubscriptionInvoice(dataObject)) {
+      return {
+        status: 200,
+        body: { success: true, message: 'Non-subscription invoice acknowledged' },
+      };
+    }
+
+    const billingReason = String(dataObject.billing_reason ?? '');
+    const stripeSubId = stripeSubscriptionIdFrom(dataObject);
+    const isRenewalInvoice = isSubscriptionRenewalInvoice(dataObject);
+    const isSubscriptionInvoice =
+      isRenewalInvoice
+      || billingReason === 'subscription_create'
+      || (billingReason === 'manual' && Boolean(stripeSubId));
+
     let tenantId = dataObject.subscription_details?.metadata?.tenant_id
       || dataObject.metadata?.tenant_id;
 
@@ -1308,105 +1356,122 @@ async function processStripeBillingEventBody(
         };
       }
 
-      const nextSubscriptionStatus = subscriptionStatusAfterSuccessfulInvoice(dataObject);
-      await supabaseAdmin
-        .from('tenants')
-        .update({ is_active: true, subscription_status: nextSubscriptionStatus })
-        .eq('id', tenantId);
-      const reopened = await reopenAccountClosure(supabaseAdmin, tenantId, deps.now ?? new Date());
-      if (!reopened.ok) {
-        return { status: 500, body: { success: false, error: reopened.message, tenantId } };
-      }
-      const periodStartUnix = dataObject.lines?.data?.[0]?.period?.start ?? dataObject.period_start;
-      const billingPeriodStart = periodStartUnix != null
-        ? new Date(Number(periodStartUnix) * 1000).toISOString()
-        : new Date().toISOString();
-
-      const { data: activeAddons } = await supabaseAdmin
-        .from('tenant_active_addons')
-        .select('addon_catalog_id, addon_catalog(category, included_voice_minutes, included_sms, included_messages)')
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true);
-
-      if (activeAddons) {
-        for (const addon of activeAddons) {
-          const catalog = (addon as any).addon_catalog;
-          if (catalog?.category === 'sms_pack' || catalog?.category === 'voice_pack') continue;
-
-          if (catalog?.included_voice_minutes > 0) {
-            await allocateCreditOrSkipDuplicate(
-              allocateRollingCredits,
-              tenantId,
-              'voice_minutes',
-              catalog.included_voice_minutes,
-              addon.addon_catalog_id,
-              invoiceId
-                ? {
-                    sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'voice_minutes'),
-                    billingPeriodStart,
-                  }
-                : undefined,
-            );
-          }
-          if (catalog?.included_sms > 0) {
-            await allocateCreditOrSkipDuplicate(
-              allocateRollingCredits,
-              tenantId,
-              'sms_messages',
-              catalog.included_sms,
-              addon.addon_catalog_id,
-              invoiceId
-                ? {
-                    sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'sms_messages'),
-                    billingPeriodStart,
-                  }
-                : undefined,
-            );
-          }
-          if (catalog?.included_messages > 0) {
-            await allocateCreditOrSkipDuplicate(
-              allocateRollingCredits,
-              tenantId,
-              'whatsapp_messages',
-              catalog.included_messages,
-              addon.addon_catalog_id,
-              invoiceId
-                ? {
-                    sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'whatsapp_messages'),
-                    billingPeriodStart,
-                  }
-                : undefined,
-            );
-          }
+      if (isSubscriptionInvoice) {
+        const nextSubscriptionStatus = subscriptionStatusAfterSuccessfulInvoice(dataObject);
+        await supabaseAdmin
+          .from('tenants')
+          .update({ is_active: true, subscription_status: nextSubscriptionStatus })
+          .eq('id', tenantId);
+        const reopened = await reopenAccountClosure(supabaseAdmin, tenantId, deps.now ?? new Date());
+        if (!reopened.ok) {
+          return { status: 500, body: { success: false, error: reopened.message, tenantId } };
         }
       }
 
-      await grantPlanVoiceMinutesForRenewal(supabaseAdmin, tenantId, dataObject, allocateRollingCredits);
+      if (isRenewalInvoice) {
+        const periodStartUnix = dataObject.lines?.data?.[0]?.period?.start ?? dataObject.period_start;
+        const billingPeriodStart = periodStartUnix != null
+          ? new Date(Number(periodStartUnix) * 1000).toISOString()
+          : new Date().toISOString();
 
-      try {
-        await maybeSendServerFirstChargeConversion({
-          tenantId,
-          invoiceId,
-          amountPaidPence: Number(dataObject.amount_paid ?? dataObject.total ?? 0),
-          currency: String(dataObject.currency || 'gbp').toUpperCase(),
-          billingReason: String(dataObject.billing_reason || ''),
-        });
-      } catch (conversionError: unknown) {
-        console.warn('[analytics] server first-charge conversion failed', {
-          message: conversionError instanceof Error ? conversionError.message : 'failed',
-        });
+        const { data: activeAddons } = await supabaseAdmin
+          .from('tenant_active_addons')
+          .select('addon_catalog_id, addon_catalog(category, included_voice_minutes, included_sms, included_messages)')
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true);
+
+        if (activeAddons) {
+          for (const addon of activeAddons) {
+            const catalog = (addon as any).addon_catalog;
+            if (catalog?.category === 'sms_pack' || catalog?.category === 'voice_pack') continue;
+
+            if (catalog?.included_voice_minutes > 0) {
+              await allocateCreditOrSkipDuplicate(
+                allocateRollingCredits,
+                tenantId,
+                'voice_minutes',
+                catalog.included_voice_minutes,
+                addon.addon_catalog_id,
+                invoiceId
+                  ? {
+                      sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'voice_minutes'),
+                      billingPeriodStart,
+                    }
+                  : undefined,
+              );
+            }
+            if (catalog?.included_sms > 0) {
+              await allocateCreditOrSkipDuplicate(
+                allocateRollingCredits,
+                tenantId,
+                'sms_messages',
+                catalog.included_sms,
+                addon.addon_catalog_id,
+                invoiceId
+                  ? {
+                      sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'sms_messages'),
+                      billingPeriodStart,
+                    }
+                  : undefined,
+              );
+            }
+            if (catalog?.included_messages > 0) {
+              await allocateCreditOrSkipDuplicate(
+                allocateRollingCredits,
+                tenantId,
+                'whatsapp_messages',
+                catalog.included_messages,
+                addon.addon_catalog_id,
+                invoiceId
+                  ? {
+                      sectorTag: invoiceAddonGrantSectorTag(invoiceId, addon.addon_catalog_id, 'whatsapp_messages'),
+                      billingPeriodStart,
+                    }
+                  : undefined,
+              );
+            }
+          }
+        }
+
+        await grantPlanVoiceMinutesForRenewal(supabaseAdmin, tenantId, dataObject, allocateRollingCredits);
       }
 
-      if (settlement.action === 'restart' || settlement.action === 'recover') {
-        await runFailedPaymentFlow('settlement failed', () => settleFailedPaymentOnInvoicePaid(supabaseAdmin, {
-          settlement,
-          now: deps.now ?? new Date(),
-          stripe: deps.failedPaymentStripe,
-          onTransition: deps.onFailedPaymentTransition,
-        }), undefined);
+      if (isSubscriptionInvoice) {
+        try {
+          await maybeSendServerFirstChargeConversion({
+            tenantId,
+            invoiceId,
+            amountPaidPence: Number(dataObject.amount_paid ?? dataObject.total ?? 0),
+            currency: String(dataObject.currency || 'gbp').toUpperCase(),
+            billingReason,
+          });
+        } catch (conversionError: unknown) {
+          console.warn('[analytics] server first-charge conversion failed', {
+            message: conversionError instanceof Error ? conversionError.message : 'failed',
+          });
+        }
+
+        if (settlement.action === 'restart' || settlement.action === 'recover') {
+          await runFailedPaymentFlow('settlement failed', () => settleFailedPaymentOnInvoicePaid(supabaseAdmin, {
+            settlement,
+            now: deps.now ?? new Date(),
+            stripe: deps.failedPaymentStripe,
+            onTransition: deps.onFailedPaymentTransition,
+          }), undefined);
+        }
       }
 
-      return { status: 200, body: { success: true, message: `Tenant ${tenantId} unlocked` } };
+      return {
+        status: 200,
+        body: {
+          success: true,
+          message: isRenewalInvoice
+            ? `Tenant ${tenantId} renewal credits applied`
+            : isSubscriptionInvoice
+              ? `Tenant ${tenantId} unlocked`
+              : `Tenant ${tenantId} invoice acknowledged`,
+        },
+      };
     }
   }
 
@@ -1427,19 +1492,62 @@ async function processStripeBillingEventBody(
       || dataObject.metadata?.tenant_id;
 
     if (tenantId) {
+      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
+      const firstFailedAt = stripeEventCreatedToIso(event.created) ?? (deps.now ?? new Date()).toISOString();
+      const failureAt = new Date(firstFailedAt);
+      const customer = dataObject.customer;
+      const stripeSubscriptionId = stripeSubscriptionIdFrom(dataObject);
+      const stripeCustomerId = typeof customer === 'string' ? customer : null;
+
+      const { data: tenantRow } = await supabaseAdmin
+        .from('tenants')
+        .select('subscription_status, trial_ends_at')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      let trialEndFailure = false;
+      if (invoiceId) {
+        const hasPaidFoundationCycleGrant = await tenantHasPaidFoundationCycleGrant(supabaseAdmin, tenantId);
+        trialEndFailure = isTrialEndFoundationPaymentFailure({
+          invoice: dataObject,
+          tenant: tenantRow ?? {},
+          failureAt,
+          hasPaidFoundationCycleGrant,
+        });
+      }
+
+      if (trialEndFailure && invoiceId) {
+        const stripe = deps.failedPaymentStripe ?? resolveFailedPaymentStripeClient();
+        await runFailedPaymentFlow('trial end close', () => closeFoundationAccountForTrialEndPaymentFailure(
+          supabaseAdmin,
+          {
+            tenantId,
+            stripeInvoiceId: invoiceId,
+            stripeSubscriptionId,
+            stripeCustomerId,
+            firstFailedAt,
+            now: deps.now ?? failureAt,
+            stripe,
+            onTransition: deps.onFailedPaymentTransition,
+          },
+        ), null);
+        return {
+          status: 200,
+          body: { success: true, message: `Tenant ${tenantId} closed after trial-end payment failure` },
+        };
+      }
+
       await supabaseAdmin
         .from('tenants')
         .update({ subscription_status: 'past_due' })
         .eq('id', tenantId);
-      const invoiceId = typeof dataObject.id === 'string' ? dataObject.id.trim() : '';
       if (invoiceId) {
-        const customer = dataObject.customer;
         await runFailedPaymentFlow('record failed', () => recordInitialFailedPayment(supabaseAdmin, {
           tenantId,
           stripeInvoiceId: invoiceId,
-          stripeSubscriptionId: stripeSubscriptionIdFrom(dataObject),
-          stripeCustomerId: typeof customer === 'string' ? customer : null,
-          firstFailedAt: stripeEventCreatedToIso(event.created) ?? new Date().toISOString(),
+          stripeSubscriptionId,
+          stripeCustomerId,
+          firstFailedAt,
         }), null);
       }
       return { status: 200, body: { success: true, message: `Tenant ${tenantId} marked past_due` } };
@@ -1823,12 +1931,24 @@ async function processStripeBillingEventBody(
     const selectedAddonsStr = dataObject.metadata?.selected_addons;
     if (selectedAddonsStr && targetTenantId) {
       const addonIds = selectedAddonsStr.split(',').map((s: string) => s.trim()).filter(Boolean);
+      const sessionMetadata =
+        dataObject.metadata && typeof dataObject.metadata === 'object'
+          ? (dataObject.metadata as Record<string, string>)
+          : {};
       for (const addonId of addonIds) {
+        const { data: catalogAddon } = await supabaseAdmin
+          .from('addon_catalog')
+          .select('id, category, monthly_price_pence, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes, included_sms, max_sms, is_sliding')
+          .eq('id', addonId)
+          .maybeSingle();
+        const activationMetadata = catalogAddon
+          ? signupActivationMetadataFromCheckoutSession(catalogAddon, sessionMetadata)
+          : {};
         const activated = await activateBoltOnByCatalogId({
           supabaseAdmin,
           tenantId: targetTenantId,
           addonCatalogId: addonId,
-          metadata: {},
+          metadata: activationMetadata,
           allocateRollingCredits,
         });
         if (activated.retry) {

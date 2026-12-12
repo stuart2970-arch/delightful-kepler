@@ -86,6 +86,8 @@ test.describe('STYL-226: safer telephony provision', () => {
       headers: { 'X-Vapi-Secret': 'hook-secret' },
     });
     expect(payload.server).not.toHaveProperty('secret');
+    expect(payload.name).toBe('StyleFlo tenant-1');
+    expect(String(payload.name).length).toBeLessThanOrEqual(40);
 
     const keyOk = await verifyVapiPrivateKeyWorks(
       { VAPI_API_KEY: 'safe-test-vapi-private-key' },

@@ -698,7 +698,7 @@ if (!defined('ABSPATH')) exit;
                       Mobile Number
                     </h4>
                     <p class="text-xs text-slate-muted leading-relaxed mb-4">
-                      Dedicated UK mobile number (07) for WhatsApp inquiries and 50 included SMS messages and notifications.
+                      Dedicated UK mobile number (07) for WhatsApp inquiries and 100–500 included texts (£10.99–£14.99/mo).
                     </p>
                   </div>
                   <div class="pt-3 border-t border-slate-ash/60 flex items-center justify-between">
