@@ -11,6 +11,7 @@ export type BoltOnCheckoutMetaInput = {
   isOneOff: boolean;
   autoTopup?: boolean;
   autoTopupThreshold?: number;
+  autoTopupMonthlyCapPence?: number;
 };
 
 export function isBoltOnMetadata(metadata: BoltOnMetadata | null | undefined): boolean {
@@ -40,9 +41,47 @@ export function buildBoltOnCheckoutMetadata(input: BoltOnCheckoutMetaInput): Rec
   if (input.autoTopup !== undefined) {
     metadata.auto_topup = String(Boolean(input.autoTopup));
     metadata.auto_topup_threshold = String(input.autoTopupThreshold || 10);
+    if (input.autoTopupMonthlyCapPence && input.autoTopupMonthlyCapPence > 0) {
+      metadata.auto_topup_monthly_cap_pence = String(input.autoTopupMonthlyCapPence);
+    }
   }
 
   return metadata;
+}
+
+/**
+ * Voice checkout may save a voice auto top-up preference.
+ * SMS checkout saves the SMS preference and must not write the voice columns.
+ */
+export function autoTopupTenantPatch(input: {
+  category: string;
+  autoTopup: boolean;
+  threshold: number;
+  voiceMinutes: number;
+  sms: number;
+  pricePence: number;
+  monthlyCapPence: number | null;
+}): Record<string, number | boolean> | null {
+  if (!input.autoTopup) return null;
+  if (input.category === 'voice_pack') {
+    const cap = input.monthlyCapPence && input.monthlyCapPence > 0 ? input.monthlyCapPence : input.pricePence;
+    return {
+      voice_auto_topup: true,
+      voice_auto_topup_threshold: input.threshold,
+      voice_auto_topup_amount: input.voiceMinutes,
+      voice_auto_topup_monthly_cap_pence: cap,
+    };
+  }
+  if (input.category === 'sms_pack') {
+    const cap = input.monthlyCapPence && input.monthlyCapPence > 0 ? input.monthlyCapPence : input.pricePence;
+    return {
+      sms_auto_topup: true,
+      sms_auto_topup_threshold: input.threshold,
+      sms_auto_topup_pack_sms: input.sms,
+      sms_auto_topup_monthly_cap_pence: cap,
+    };
+  }
+  return null;
 }
 
 export function mapAddonCategoryToFeatureId(category: string): string {

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { dashboardFetch } from '@/lib/auth/dashboard-auth-headers'
-import { isSafeRelativeAppPath } from '@/lib/auth/safe-redirect'
+import { appendCheckoutSuccessQuery, checkoutAfterSuccessPath } from '@/lib/billing/embedded-checkout'
 
 type SessionDetails = {
   status?: string
@@ -23,15 +23,7 @@ function ReturnInner() {
     let cancelled = false
     let pollTimer: ReturnType<typeof setTimeout> | undefined
 
-    const afterPath = (() => {
-      if (isSafeRelativeAppPath(afterRaw)) return afterRaw
-      try {
-        const path = new URL(afterRaw, 'http://local').pathname
-        return isSafeRelativeAppPath(path) ? path : '/payment-confirmed'
-      } catch {
-        return '/payment-confirmed'
-      }
-    })()
+    const afterPath = checkoutAfterSuccessPath(afterRaw) || '/payment-confirmed'
 
     async function pollActivation(attempt: number): Promise<void> {
       const res = await dashboardFetch('/api/billing/foundation-activation')
@@ -39,11 +31,7 @@ function ReturnInner() {
       if (res.ok) {
         const body = await res.json().catch(() => ({}))
         if (body.ready === true) {
-          const dest =
-            afterPath === '/payment-confirmed' && sessionId
-              ? `${afterPath}?session_id=${encodeURIComponent(sessionId)}&checkout_status=success`
-              : afterPath
-          router.replace(dest)
+          router.replace(appendCheckoutSuccessQuery(afterPath, sessionId))
           return
         }
       }
@@ -69,8 +57,9 @@ function ReturnInner() {
           `/api/billing/session-details?session_id=${encodeURIComponent(sessionId)}`,
         )
         if (!res.ok) {
-          setPhase('error')
-          setMessage('Could not verify checkout status.')
+          setPhase('complete')
+          setMessage('Payment successful. Activating your account…')
+          await pollActivation(0)
           return
         }
         const details = (await res.json()) as SessionDetails

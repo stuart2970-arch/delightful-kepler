@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useDashboardStore } from '../../lib/store';
 import AddOnUpsellModal from '../AddOnUpsellModal';
+import SmsRemindersSettingsCard from './SmsRemindersSettingsCard';
 
 interface AvailableNumber {
   phoneNumber: string;
@@ -31,6 +32,12 @@ export default function TelephonyView() {
   const mobileAddon = billingData?.catalog?.find((c: any) => c.id === 'mobile_addon' || c.category === 'mobile');
   const landlinePriceText = landlineAddon ? `from £${(landlineAddon.monthly_price_pence / 100).toFixed(2)}/mo` : 'Price unavailable';
   const mobilePriceText = mobileAddon ? `from £${(mobileAddon.monthly_price_pence / 100).toFixed(2)}/mo` : 'Price unavailable';
+  const mobileSmsMin = mobileAddon?.included_sms ?? 100;
+  const mobileSmsMax = mobileAddon?.max_sms ?? mobileSmsMin;
+  const mobileSmsRangeText =
+    mobileSmsMin === mobileSmsMax
+      ? `${mobileSmsMin} SMS messages`
+      : `${mobileSmsMin}–${mobileSmsMax} SMS messages`;
 
   const channelFlags = billingData?.channelFlags || { has_landline: false, has_mobile: false, has_whatsapp: false };
   const hasPhoneAddon = channelFlags.has_landline || channelFlags.has_mobile;
@@ -39,6 +46,13 @@ export default function TelephonyView() {
   const [activeChannelTab, setActiveChannelTab] = useState<'landline' | 'mobile'>('landline');
 
   useEffect(() => {
+    const channel = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('channel')
+      : null;
+    if (channel === 'mobile') {
+      setActiveChannelTab('mobile');
+      return;
+    }
     if (!channelFlags.has_landline && channelFlags.has_mobile) {
       setActiveChannelTab('mobile');
     } else {
@@ -287,6 +301,8 @@ export default function TelephonyView() {
         </button>
 
         <button
+          type="button"
+          data-testid="telephony-mobile-tab"
           onClick={() => { setActiveChannelTab('mobile'); setSearchResults([]); setHasSearched(false); setSearchedCode(null); setError(null); }}
           className={`pb-3 px-4 text-sm font-bold border-b-2 transition-all flex items-center gap-2 shrink-0 ${
             activeChannelTab === 'mobile'
@@ -323,7 +339,7 @@ export default function TelephonyView() {
               </h4>
               <p className="text-xs text-[var(--awb-color6)] mt-1">
                 {activeChannelTab === 'mobile' 
-                  ? 'Add a dedicated mobile number with 50–250 SMS messages and voice minutes.'
+                  ? `Add a dedicated mobile number with ${mobileSmsRangeText} and voice minutes.`
                   : 'Add a dedicated local UK landline number with 10–30 shared voice minutes.'}
               </p>
             </div>
@@ -535,6 +551,10 @@ export default function TelephonyView() {
                 </button>
               ) : null}
             </div>
+
+            {activeChannelTab === 'mobile' && currentActiveNumber ? (
+              <SmsRemindersSettingsCard tenantId={tenantId} hasStyleFloMobile={!!currentActiveNumber} />
+            ) : null}
 
               {/* Call Divert & Forwarding Guide */}
               <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-5 space-y-3 text-xs">

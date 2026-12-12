@@ -237,6 +237,11 @@ These templates are ready. The auto top-up purchase path and the number-port eve
 | system.batch2.porting-held | 20. Number held during a port | Template ready, trigger deferred. Needs STYL-167. |
 | system.batch2.porting-completed | 20. Port completed | Template ready, trigger deferred. Needs STYL-167. |
 | system.batch2.porting-failed | 20. Port did not complete | Template ready, trigger deferred. Needs STYL-167. |
+| system.batch2.sms-allowance-runout | Texts used up | Sent when the SMS allowance and packs reach zero. Once per run-out period. Not gated by the batch 2 flag. |
+| system.batch2.sms-allowance-warning | Texts at 80% | Sent once when texts cross 80% used (allowance plus packs). Not gated by the batch 2 flag. |
+| system.batch2.sms-no-allowance | No texts on account | Sent when inbound replies are blocked and the account has no SMS allowance. |
+| system.batch2.voice-minutes-warning | Voice at 80% | Sent once when voice minutes cross 80% used. Not gated by the batch 2 flag. |
+| system.batch2.voice-minutes-runout | Voice minutes used up | Sent when voice allowance and packs reach zero. Once per run-out period. |
 
 ## system.batch2.auto-topup-receipt
 
@@ -532,5 +537,117 @@ Reply to this email and it will reach StyleFlo support.
     
   </div>
 </div>
+```
+
+## system.batch2.sms-allowance-runout
+
+### Subject
+
+Your StyleFlo texts have run out
+
+### Text
+
+```
+Hello,
+
+Harbour Salon has used all of its texts, including any text packs.
+
+Until you top up:
+
+• booking reminders are paused;
+
+• your AI receptionist won't reply to customers who text you. Each customer gets one text asking them to call you, then no more replies. Their messages are still saved in your dashboard so you can get back to them.
+
+Buy a text pack from billing to start again straight away. A pack is a one-off payment and lasts 3 months.
+
+The StyleFlo team
+
+Reply to this email and it will reach StyleFlo support.
+```
+
+## system.batch2.sms-allowance-warning
+
+### Subject
+
+You've used 80% of your StyleFlo texts
+
+### Text
+
+```
+Hello,
+
+Harbour Salon has used 80% of its texts for this period (80 of 100).
+
+When the texts run out, booking reminders will pause and your AI receptionist will stop replying to customers by text.
+
+To keep texts going, buy a text pack from billing. A pack is a one-off payment and lasts 3 months. You can also turn on auto top-up.
+
+The StyleFlo team
+
+Reply to this email and it will reach StyleFlo support.
+```
+
+## system.batch2.sms-no-allowance
+
+### Subject
+
+Your StyleFlo account has no texts
+
+### Text
+
+```
+Hello,
+
+Harbour Salon has no texts on its StyleFlo account, so your AI receptionist can't reply to customers who text you. Each customer gets one text asking them to call you. Their messages are still saved in your dashboard.
+
+To start replying by text, buy a text pack or add the UK mobile bolt-on from billing.
+
+The StyleFlo team
+
+Reply to this email and it will reach StyleFlo support.
+```
+
+## system.batch2.voice-minutes-warning
+
+### Subject
+
+You've used 80% of your StyleFlo voice minutes
+
+### Text
+
+```
+Hello,
+
+Harbour Salon has used 80% of its voice minutes for this period (16 of 20 minutes).
+
+When the minutes run out, your AI receptionist will stop answering calls. Callers will hear a short message asking them to contact you another way.
+
+To keep calls answered, buy a voice minutes pack from billing. A pack is a one-off payment and lasts 3 months. You can also turn on auto top-up, so a new pack is bought for you before your minutes run out.
+
+The StyleFlo team
+
+Reply to this email and it will reach StyleFlo support.
+```
+
+## system.batch2.voice-minutes-runout
+
+### Subject
+
+Your StyleFlo voice minutes have run out
+
+### Text
+
+```
+Hello,
+
+Harbour Salon has used all of its voice minutes, including any voice packs.
+
+Until you top up, your AI receptionist won't answer calls. Callers hear: "We can't take your call right now. Please contact us through our website or by text message."
+
+Buy a voice minutes pack from billing to start answering calls again straight away. A pack is a one-off payment and lasts 3 months.
+
+The StyleFlo team
+
+Reply to this email and it will reach StyleFlo support.
 ```
 

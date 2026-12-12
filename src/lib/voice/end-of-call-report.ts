@@ -344,6 +344,28 @@ export async function handleEndOfCallReport(
         console.error('[Vapi Webhook] Metering failed after claim', { callId, resumeIncompleteIngest });
         return NextResponse.json({ error: 'Could not meter the call' }, { status: 500 });
       }
+      try {
+        const { notifyUsageThreshold } = await import('@/lib/usage-threshold-notify');
+        await notifyUsageThreshold(tenantId, VOICE_USAGE_FEATURE_ID, supabase);
+      } catch (thresholdErr) {
+        console.error('[Vapi Webhook] Voice usage threshold email failed', {
+          callId,
+          message: thresholdErr instanceof Error ? thresholdErr.message : 'unknown',
+        });
+      }
+      try {
+        const { runVoiceAutoTopupIfNeeded } = await import('@/lib/voice/voice-auto-topup');
+        await runVoiceAutoTopupIfNeeded(
+          tenantId,
+          supabase as unknown as import('@/lib/voice/voice-auto-topup').VoiceAutoTopupLedgerClient,
+        );
+      } catch (topupErr) {
+        console.error('[Vapi Webhook] Voice auto top-up check failed', {
+          callId,
+          tenantId,
+          message: topupErr instanceof Error ? topupErr.message : 'unknown',
+        });
+      }
     }
     if (!(await markIngestMetered())) {
       console.error('[Vapi Webhook] Could not mark ingest as metered', { callId });
