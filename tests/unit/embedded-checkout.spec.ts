@@ -30,9 +30,18 @@ test.describe('Stripe embedded checkout wiring', () => {
     })
     expect(params.ui_mode).toBe('embedded')
     expect(String(params.return_url)).toContain('/billing/return')
-    expect(String(params.return_url)).toContain('CHECKOUT_SESSION_ID')
+    expect(String(params.return_url)).toContain('{CHECKOUT_SESSION_ID}')
+    expect(String(params.return_url)).not.toContain('%7B')
+    expect(String(params.return_url)).not.toContain('%7b')
     expect(params.success_url).toBeUndefined()
     expect(params.cancel_url).toBeUndefined()
+  })
+
+  test('checkoutAfterSuccessPath keeps query strings from same-origin return URLs', () => {
+    const resolved = checkoutAfterSuccessPath('https://staging.styleflo.ai/dashboard?tab=telephony', {
+      NEXT_PUBLIC_APP_URL: 'https://staging.styleflo.ai',
+    })
+    expect(resolved).toBe('/dashboard?tab=telephony')
   })
 
   test('return_url preserves embed payment-confirmed after path', () => {

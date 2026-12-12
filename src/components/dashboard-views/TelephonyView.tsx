@@ -32,6 +32,12 @@ export default function TelephonyView() {
   const mobileAddon = billingData?.catalog?.find((c: any) => c.id === 'mobile_addon' || c.category === 'mobile');
   const landlinePriceText = landlineAddon ? `from £${(landlineAddon.monthly_price_pence / 100).toFixed(2)}/mo` : 'Price unavailable';
   const mobilePriceText = mobileAddon ? `from £${(mobileAddon.monthly_price_pence / 100).toFixed(2)}/mo` : 'Price unavailable';
+  const mobileSmsMin = mobileAddon?.included_sms ?? 100;
+  const mobileSmsMax = mobileAddon?.max_sms ?? mobileSmsMin;
+  const mobileSmsRangeText =
+    mobileSmsMin === mobileSmsMax
+      ? `${mobileSmsMin} SMS messages`
+      : `${mobileSmsMin}–${mobileSmsMax} SMS messages`;
 
   const channelFlags = billingData?.channelFlags || { has_landline: false, has_mobile: false, has_whatsapp: false };
   const hasPhoneAddon = channelFlags.has_landline || channelFlags.has_mobile;
@@ -333,7 +339,7 @@ export default function TelephonyView() {
               </h4>
               <p className="text-xs text-[var(--awb-color6)] mt-1">
                 {activeChannelTab === 'mobile' 
-                  ? 'Add a dedicated mobile number with 50–250 SMS messages and voice minutes.'
+                  ? `Add a dedicated mobile number with ${mobileSmsRangeText} and voice minutes.`
                   : 'Add a dedicated local UK landline number with 10–30 shared voice minutes.'}
               </p>
             </div>

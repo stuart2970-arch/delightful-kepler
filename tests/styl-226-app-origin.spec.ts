@@ -114,7 +114,7 @@ test.describe('STYL-226: public app origin helper', () => {
     );
     expect(checkoutSrc).toContain("publicAppPath('/dashboard");
     expect(checkoutSrc).toContain('applyEmbeddedCheckoutMode');
-    expect(embeddedSrc).toContain("publicAppPath('/billing/return'");
+    expect(embeddedSrc).toContain("'/billing/return'");
     expect(embeddedSrc).toContain("publicAppPath('/payment-confirmed'");
     expect(embeddedSrc).toContain("publicAppPath('/register'");
     expect(checkoutSrc).not.toContain("publicAppPath('/app')");

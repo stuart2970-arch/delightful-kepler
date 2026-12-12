@@ -1,5 +1,11 @@
-import Stripe from 'stripe';
 import { listSlidingTiers, type SlidingCatalogShape } from '@/lib/billing/sliding-addon-tiers';
+import {
+  AUTO_TOPUP_LIVE_CHARGES_ENABLED,
+  autoTopupAcceptsStripeKey,
+  autoTopupLiveChargesEnabled,
+  chargeAutoTopupOffSession,
+  type AutoTopupChargeResult,
+} from '@/lib/billing/auto-topup-stripe';
 import { sendSystemEmail } from '@/lib/email/system/send-system-email';
 import {
   BATCH2_AUTO_TOPUP_LIMIT,
@@ -7,7 +13,6 @@ import {
   BATCH2_AUTO_TOPUP_RECEIPT,
 } from '@/lib/email/system/templates/batch-2';
 import { loadAccountEmailContext } from '@/lib/email/system/triggers/batch2/account';
-import { isProductionAppUrl } from '@/lib/env/dev-safety';
 import { loadTenantSmsAllowance } from '@/lib/sms/sms-allowance';
 import { londonBillingMonth } from '@/lib/sms/sms-runout';
 
@@ -29,8 +34,7 @@ import { londonBillingMonth } from '@/lib/sms/sms-runout';
  */
 export const SMS_AUTO_TOPUP_MAX_PACKS_PER_MONTH = 3;
 export const SMS_PACK_CATALOG_ID = 'sms_pack_100';
-/** Off until launch. Staging, Playwright, CI, and local runs never honour it. */
-export const SMS_AUTO_TOPUP_LIVE_CHARGES = 'SMS_AUTO_TOPUP_LIVE_CHARGES';
+export { AUTO_TOPUP_LIVE_CHARGES_ENABLED };
 const STALE_PENDING_MS = 15 * 60 * 1000;
 
 type LedgerClient = {
@@ -118,19 +122,7 @@ export function smsAutoTopupPatchFromBody(
   };
 }
 
-type ChargeInput = {
-  amountPence: number;
-  customerId: string;
-  description: string;
-  metadata: Record<string, string>;
-  idempotencyKey: string;
-};
-
-type ChargeResult =
-  | { ok: true; paymentIntentId: string }
-  | { ok: false; reason: 'no_saved_card' | 'payment_failed' | 'needs_confirmation'; message: string };
-
-type Charger = (input: ChargeInput) => Promise<ChargeResult>;
+type Charger = (input: Parameters<typeof chargeAutoTopupOffSession>[0]) => Promise<AutoTopupChargeResult>;
 
 let testCharger: Charger | null = null;
 
@@ -182,87 +174,14 @@ async function sendTopupEmail(input: {
 }
 
 export function smsAutoTopupLiveChargesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if ((env[SMS_AUTO_TOPUP_LIVE_CHARGES] || '').trim() !== 'true') return false;
-  if ((env.PLAYWRIGHT_TEST || '').trim() === 'true') return false;
-  if ((env.CI || '').trim() === 'true') return false;
-  if ((env.NODE_ENV || '').trim().toLowerCase() !== 'production') return false;
-  const appEnv = (env.APP_ENV || env.NEXT_PUBLIC_ENV || '').trim().toLowerCase();
-  if (appEnv === 'development' || appEnv === 'test') return false;
-  return isProductionAppUrl(env.NEXT_PUBLIC_APP_URL) || isProductionAppUrl(env.APP_URL);
+  return autoTopupLiveChargesEnabled(env);
 }
 
 export function smsAutoTopupAcceptsStripeKey(
   key: string,
   env: NodeJS.ProcessEnv = process.env,
 ): 'mock' | 'test' | 'live' | 'refuse' {
-  const trimmed = key.trim();
-  const playwright = (env.PLAYWRIGHT_TEST || '').trim() === 'true';
-  if (playwright && (trimmed === '' || trimmed === 'sk_test_mock')) return 'mock';
-  if (trimmed.startsWith('sk_test_') || trimmed.startsWith('rk_test_')) return 'test';
-  if (
-    (trimmed.startsWith('sk_live_') || trimmed.startsWith('rk_live_')) &&
-    smsAutoTopupLiveChargesEnabled(env)
-  ) {
-    return 'live';
-  }
-  return 'refuse';
-}
-
-async function defaultCharge(input: ChargeInput): Promise<ChargeResult> {
-  const key = (process.env.STRIPE_SECRET_KEY || '').trim();
-  const accepted = smsAutoTopupAcceptsStripeKey(key);
-  if (accepted === 'mock') {
-    return { ok: false, reason: 'no_saved_card', message: 'No saved card on the account.' };
-  }
-  if (accepted !== 'test' && accepted !== 'live') {
-    const liveKey = key.startsWith('sk_live_') || key.startsWith('rk_live_');
-    return {
-      ok: false,
-      reason: 'payment_failed',
-      message: liveKey
-        ? 'Automatic text top-up is not charging live cards.'
-        : 'The automatic top-up payment did not go through.',
-    };
-  }
-  const stripe = new Stripe(key, { apiVersion: '2023-10-16' as Stripe.LatestApiVersion });
-  const customer = await stripe.customers.retrieve(input.customerId);
-  if (customer.deleted) {
-    return { ok: false, reason: 'no_saved_card', message: 'No saved card on the account.' };
-  }
-  const defaultMethod = customer.invoice_settings?.default_payment_method;
-  let paymentMethodId = typeof defaultMethod === 'string' ? defaultMethod : defaultMethod?.id;
-  if (!paymentMethodId) {
-    const methods = await stripe.paymentMethods.list({ customer: input.customerId, type: 'card', limit: 1 });
-    paymentMethodId = methods.data[0]?.id;
-  }
-  if (!paymentMethodId) {
-    return { ok: false, reason: 'no_saved_card', message: 'No saved card on the account.' };
-  }
-  try {
-    const intent = await stripe.paymentIntents.create({
-      amount: input.amountPence,
-      currency: 'gbp',
-      customer: input.customerId,
-      payment_method: paymentMethodId,
-      off_session: true,
-      confirm: true,
-      description: input.description,
-      metadata: input.metadata,
-    }, { idempotencyKey: input.idempotencyKey });
-    if (intent.status === 'succeeded' && intent.id) {
-      return { ok: true, paymentIntentId: intent.id };
-    }
-    if (intent.status === 'requires_action' || intent.status === 'requires_confirmation') {
-      return { ok: false, reason: 'needs_confirmation', message: 'The bank needs confirmation before this top-up.' };
-    }
-    return { ok: false, reason: 'payment_failed', message: 'The automatic top-up payment did not go through.' };
-  } catch (error: unknown) {
-    const code = typeof error === 'object' && error && 'code' in error ? String((error as { code?: string }).code) : '';
-    if (code === 'authentication_required') {
-      return { ok: false, reason: 'needs_confirmation', message: 'The bank needs confirmation before this top-up.' };
-    }
-    return { ok: false, reason: 'payment_failed', message: 'The automatic top-up payment did not go through.' };
-  }
+  return autoTopupAcceptsStripeKey(key, env);
 }
 
 export type SmsAutoTopupRunResult = {
@@ -353,7 +272,7 @@ export async function runSmsAutoTopupIfNeeded(
   }
 
   const customerId = typeof tenant.stripe_customer_id === 'string' ? tenant.stripe_customer_id.trim() : '';
-  const charger = testCharger || defaultCharge;
+  const charger = testCharger || chargeAutoTopupOffSession;
   const charge = customerId
     ? await charger({
       amountPence: tier.pricePence,

@@ -505,13 +505,32 @@ export default function DashboardClient({
           type: 'success',
           message: notificationMessage,
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('checkout_status');
+        cleanedParams.delete('session_id');
+        cleanedParams.delete('addon');
+        cleanedParams.delete('addon_id');
+        cleanedParams.delete('addonCatalogId');
+        const cleanedQuery = cleanedParams.toString();
+        window.history.replaceState(
+          {},
+          document.title,
+          cleanedQuery ? `${window.location.pathname}?${cleanedQuery}` : window.location.pathname,
+        );
       } else if (checkoutStatus === 'cancelled') {
         setCheckoutNotification({
           type: 'cancelled',
           message: 'Checkout was cancelled. No charges were made.',
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('checkout_status');
+        cleanedParams.delete('session_id');
+        const cleanedQuery = cleanedParams.toString();
+        window.history.replaceState(
+          {},
+          document.title,
+          cleanedQuery ? `${window.location.pathname}?${cleanedQuery}` : window.location.pathname,
+        );
       }
     }
   }, [setActiveTab]);
