@@ -24,6 +24,8 @@ When `PLAYWRIGHT_TEST=true` or `CI` is set, and `NODE_ENV` is not `production`, 
 
 `globMatch` in `scripts/ci-playwright-paths.mjs` treats a double-star between slashes as zero or more directories, so `src/components/ServiceEditor.tsx` selects the booking area.
 
+The **`misc`** Playwright CI area is sharded into **`misc-1` … `misc-N`** jobs (see `MISC_SHARD_COUNT` in `scripts/ci-playwright-groups.mjs` and the matrix in `.github/workflows/playwright.yml`). Path filtering still keys off **`misc`** only.
+
 ## Options for a dedicated ticket
 
 1. App-hosting-safe Playwright-only font entry (no production bundle side effects).

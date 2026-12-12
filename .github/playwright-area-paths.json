@@ -19,6 +19,7 @@
     "scripts/ci-playwright-paths.mjs",
     "scripts/write-local-env.mjs",
     "scripts/agent-supabase-up.sh",
+    "scripts/ci-supabase-up.sh",
     "scripts/check-apphosting-yaml.mjs",
     "scripts/check-staging-no-live-ref.mjs",
     "src/lib/security/**",
@@ -104,6 +105,7 @@
     "admin-superadmin": [
       ".github/playwright-area-paths.json",
       "scripts/ci-playwright-groups.mjs",
+      "scripts/ci-supabase-up.sh",
       "src/app/superadmin/**",
       "src/app/api/superadmin/**",
       "src/app/api/telephony/**",
@@ -140,6 +142,7 @@
     "misc": [
       ".github/playwright-area-paths.json",
       "scripts/ci-playwright-groups.mjs",
+      "scripts/ci-supabase-up.sh",
       "src/lib/ui/**",
       "tests/styl-341-352-343-app-security.spec.ts",
       "src/app/.well-known/**",

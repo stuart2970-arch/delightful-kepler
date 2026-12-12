@@ -53,9 +53,13 @@ Local development defaults to the **staging Supabase** project (`lriugykhrfnnoue
    | `admin-superadmin` | Admin & superadmin | 18 |
    | `voice-telephony-vapi` | Voice, telephony & Vapi | 13 |
    | `channels-meta-whatsapp` | Meta / WhatsApp / Twilio channels | 9 |
-   | `misc` | Catch-all (signed-out sweep, release docs, app config) | 23 |
+   | `misc` | Catch-all (signed-out sweep, release docs, app config) | ~70 (split in CI) |
 
-   **Staging PRs** run only areas touched by the PR. Path → area rules live in **`.github/playwright-area-paths.json`** (source paths per area; each area’s spec list is merged automatically from `ci-playwright-groups.mjs`). **`shared`** paths (migrations, `package.json` / lockfile, Playwright config, test helpers, `.github/`, `apphosting*.yaml`, cross-cutting `src/lib/security|env|fonts|postgres|server`, etc.) or any changed file **not covered** by an area map force **all** areas. Skipped areas still exit success so branch protection’s single check **Typecheck and Playwright** passes.
+   The catch-all **`misc`** area is too large for one runner (it used to exceed ~45 minutes and get SIGTERM). CI runs **`misc-1` … `misc-5`** in parallel (`MISC_SHARD_COUNT` in `scripts/ci-playwright-groups.mjs`, same count in `playwright.yml`). Path selection still uses area id **`misc`**: when `misc` is selected, every misc shard runs. Skipped shards exit success like other areas.
+
+   **Staging PRs** run only areas touched by the PR. Path → area rules live in **`.github/playwright-area-paths.json`** (source paths per area; each area’s spec list is merged automatically from `ci-playwright-groups.mjs`). **`shared`** paths (migrations, `package.json` / lockfile, Playwright config, test helpers, `.github/`, `apphosting*.yaml`, cross-cutting `src/lib/security|env|fonts|postgres|server`, etc.) or any changed file **not covered** by an area map force **all** areas. Skipped areas still exit success so branch protection’s aggregate check **Typecheck and Playwright** passes.
+
+   Each Playwright area job restores a **Supabase Docker image tarball** from `actions/cache` (keyed on `SUPABASE_CLI_VERSION` and `supabase/config.toml`), runs `scripts/ci-supabase-up.sh` (load cache → `supabase start` with exponential backoff retries → `db reset`), and saves the tarball on cache miss to reduce Docker Hub rate limits.
 
    **Release PRs into `main`** always run **every** area (full suite). Typecheck and STYL-203 config checks run once in `Playwright spec map`; each area job boots local Supabase and the test web server when it runs.
 
@@ -5340,3 +5344,8 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: One PR into `staging` from head `1a33f8ed`. Block inbound AI SMS when texts run out (and when there is no allowance), send one final customer text per run-out period, email at 80% and 100% for texts and voice, keep dashboard banners aligned. British English. Approved email copy in Jira comments 10723–10727.
 * **Changes**: Migration `20261211160000_styl472_sms_runout_final_replies.sql`; `evaluateInboundReplyAllowance`, final reply dedupe, `notifyUsageThreshold` in `usage-threshold-notify.ts`; batch-2 templates (SMS warning/run-out/no-allowance, voice warning/run-out); voice end-of-call hook; HELP compliance keyword; inbox badge “Not answered: no texts left”.
 * **Verify**: `npm run test:e2e:agent -- tests/styl-472-474-sms-voice-thresholds.spec.ts tests/unit/usage-threshold-notify.spec.ts tests/unit/sms-runout.spec.ts tests/styl-263-batch2-system-emails.spec.ts` (local Supabase CLI).
+
+### Session (Playwright misc CI shards — 12 Dec 2026)
+* **User / Stuart**: Split the oversized Playwright `misc` area into parallel `misc-1`…`misc-5` jobs (~15 specs each) so runners finish under org time limits; cache Supabase Docker images in CI; keep aggregate check **Typecheck and Playwright**.
+* **Changes**: `MISC_SHARD_COUNT` and shard listing in `scripts/ci-playwright-groups.mjs`; `scripts/ci-supabase-up.sh` with docker load/save and start retries; `.github/workflows/playwright.yml` matrix and `actions/cache`; regression `tests/unit/ci-playwright-misc-shards.spec.ts`.
+* **Verify**: `node scripts/ci-playwright-groups.mjs validate`; `npm run test:e2e -- tests/unit/ci-playwright-misc-shards.spec.ts`.

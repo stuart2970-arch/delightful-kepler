@@ -10,6 +10,53 @@ import { pathToFileURL } from 'node:url';
 const root = join(import.meta.dirname, '..');
 const testsDir = join(root, 'tests');
 
+/** Parallel CI jobs for the catch-all `misc` group (keep in sync with playwright.yml matrix). */
+export const MISC_SHARD_COUNT = 5;
+
+const MISC_SHARD_RE = /^misc-(\d+)$/;
+
+/**
+ * @returns {string[]}
+ */
+export function miscShardAreaIds() {
+  return Array.from({ length: MISC_SHARD_COUNT }, (_, i) => `misc-${i + 1}`);
+}
+
+/**
+ * @param {string} areaId
+ * @returns {{ baseId: string, miscShard: number | null }}
+ */
+export function parsePlaywrightAreaId(areaId) {
+  const shardMatch = MISC_SHARD_RE.exec(areaId);
+  if (shardMatch) {
+    return { baseId: 'misc', miscShard: Number(shardMatch[1]) };
+  }
+  return { baseId: areaId, miscShard: null };
+}
+
+/**
+ * Deterministic shard buckets for misc specs (sorted paths, round-robin by index).
+ * @param {string[]} miscPaths
+ * @param {number} shardIndex 1-based
+ * @param {number} shardCount
+ */
+export function miscPathsForShard(miscPaths, shardIndex, shardCount) {
+  if (!Number.isInteger(shardIndex) || shardIndex < 1 || shardIndex > shardCount) {
+    throw new Error(`Invalid misc shard index: ${shardIndex} (count ${shardCount})`);
+  }
+  const bucket = shardIndex - 1;
+  return miscPaths.filter((_, i) => i % shardCount === bucket);
+}
+
+/**
+ * Matrix area ids for `.github/workflows/playwright.yml` (non-misc areas + misc shards).
+ * @returns {string[]}
+ */
+export function ciPlaywrightMatrixAreaIds() {
+  const nonMisc = CI_PLAYWRIGHT_GROUPS.filter((g) => g.id !== 'misc').map((g) => g.id);
+  return [...nonMisc, ...miscShardAreaIds()];
+}
+
 /** @type {{ id: string, label: string, matchers: RegExp[], catchAll?: boolean }[]} */
 export const CI_PLAYWRIGHT_GROUPS = [
   {
@@ -306,6 +353,22 @@ export function validateCiPlaywrightGroups() {
   const { files, fileToGroup, byGroup } = buildAssignmentMap();
   const errors = [];
   const seen = new Map();
+  const miscPaths = byGroup.misc ?? [];
+
+  const miscShardUnion = new Set();
+  for (let shard = 1; shard <= MISC_SHARD_COUNT; shard += 1) {
+    for (const path of miscPathsForShard(miscPaths, shard, MISC_SHARD_COUNT)) {
+      if (miscShardUnion.has(path)) {
+        errors.push(`${path}: appears in more than one misc shard`);
+      }
+      miscShardUnion.add(path);
+    }
+  }
+  for (const path of miscPaths) {
+    if (!miscShardUnion.has(path)) {
+      errors.push(`${path}: missing from misc shard partition`);
+    }
+  }
 
   for (const file of files) {
     const group = fileToGroup[file];
@@ -340,10 +403,14 @@ export function validateCiPlaywrightGroups() {
  * @returns {string[]}
  */
 export function testPathsForGroup(groupId) {
+  const { baseId, miscShard } = parsePlaywrightAreaId(groupId);
   const { byGroup } = buildAssignmentMap();
-  const paths = byGroup[groupId];
+  const paths = byGroup[baseId];
   if (!paths) {
     throw new Error(`Unknown CI Playwright group: ${groupId}`);
+  }
+  if (miscShard !== null) {
+    return miscPathsForShard(paths, miscShard, MISC_SHARD_COUNT);
   }
   return paths;
 }
@@ -368,7 +435,19 @@ if (isMain()) {
       const paths = result.byGroup[group.id];
       console.log(`${group.id}: ${paths.length} spec file(s)`);
     }
+    for (let shard = 1; shard <= MISC_SHARD_COUNT; shard += 1) {
+      const shardPaths = miscPathsForShard(
+        result.byGroup.misc,
+        shard,
+        MISC_SHARD_COUNT,
+      );
+      console.log(`misc-${shard}: ${shardPaths.length} spec file(s)`);
+    }
     console.log(`Total: ${result.files.length} spec file(s)`);
+    process.exit(0);
+  }
+  if (mode === 'matrix-areas') {
+    console.log(JSON.stringify(ciPlaywrightMatrixAreaIds()));
     process.exit(0);
   }
   if (mode === 'report') {
