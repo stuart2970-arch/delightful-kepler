@@ -197,9 +197,11 @@ test.describe('AddOnUpsellModal embedded checkout in styleflo iframe', () => {
         category === 'voice_pack' || category === 'sms_pack'
           ? 'Complete your purchase'
           : 'Complete your subscription'
-      await expect(frame.getByRole('heading', { name: expectedHeading })).toBeVisible({
-        timeout: 25000,
-      })
+      await expect
+        .poll(async () => frame.getByRole('heading', { name: expectedHeading }).isVisible(), {
+          timeout: 25000,
+        })
+        .toBe(true)
 
       const topNav = await page.evaluate(() => (window as Window & { __topNav?: string[] }).__topNav || [])
       expect(topNav.length).toBe(0)

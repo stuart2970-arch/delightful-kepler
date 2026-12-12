@@ -11,7 +11,6 @@ import {
   resolveEmbeddedCheckoutMode,
 } from '@/lib/billing/embedded-checkout-page-copy'
 import {
-  clearEmbeddedCheckoutPayload,
   readEmbeddedCheckoutPayload,
   stashEmbeddedCheckoutPayload,
 } from '@/lib/navigation/embedded-checkout-nav'
@@ -83,12 +82,12 @@ function BillingCheckoutInner() {
     const cached = readEmbeddedCheckoutPayload()
     const sessionIdParam = searchParams.get('session_id')
     if (cached?.clientSecret && (!sessionIdParam || cached.sessionId === sessionIdParam)) {
-      setClientSecret(cached.clientSecret)
       await resolveAndApplyMode({
         mode: cached.checkoutMode,
         sessionId: cached.sessionId,
         cachedMode: cached.checkoutMode,
       })
+      setClientSecret(cached.clientSecret)
       setLoading(false)
       return
     }
@@ -177,7 +176,6 @@ function BillingCheckoutInner() {
     void boot()
     return () => {
       cancelled = true
-      clearEmbeddedCheckoutPayload()
     }
   }, [createSession])
 
@@ -229,7 +227,11 @@ function BillingCheckoutInner() {
     <main className="min-h-screen bg-[#FAF9FC] py-8 px-4">
       <div className="mx-auto w-full max-w-xl">
         <h1 className="mb-6 text-center text-xl font-semibold text-[#260475]">{pageHeading}</h1>
-        <EmbeddedCheckoutProvider stripe={stripePromise} options={{ clientSecret }}>
+        <EmbeddedCheckoutProvider
+          key={clientSecret}
+          stripe={stripePromise}
+          options={{ clientSecret }}
+        >
           <EmbeddedCheckout />
         </EmbeddedCheckoutProvider>
       </div>
