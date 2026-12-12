@@ -164,7 +164,6 @@ test.describe('STYL-463 SMS metering', () => {
       'utf8',
     );
     expect(handlerSrc).toContain('recordOutboundSmsUsage');
-    expect(handlerSrc).not.toContain('checkSmsAllowance');
-    expect(handlerSrc).toContain('Do not block the reply when allowance is exhausted');
+    expect(handlerSrc).toContain('evaluateInboundReplyAllowance');
   });
 });

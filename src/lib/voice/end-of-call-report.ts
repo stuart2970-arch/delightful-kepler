@@ -345,8 +345,20 @@ export async function handleEndOfCallReport(
         return NextResponse.json({ error: 'Could not meter the call' }, { status: 500 });
       }
       try {
+        const { notifyUsageThreshold } = await import('@/lib/usage-threshold-notify');
+        await notifyUsageThreshold(tenantId, VOICE_USAGE_FEATURE_ID, supabase);
+      } catch (thresholdErr) {
+        console.error('[Vapi Webhook] Voice usage threshold email failed', {
+          callId,
+          message: thresholdErr instanceof Error ? thresholdErr.message : 'unknown',
+        });
+      }
+      try {
         const { runVoiceAutoTopupIfNeeded } = await import('@/lib/voice/voice-auto-topup');
-        await runVoiceAutoTopupIfNeeded(tenantId, supabase as unknown as import('@/lib/voice/voice-auto-topup').VoiceAutoTopupLedgerClient);
+        await runVoiceAutoTopupIfNeeded(
+          tenantId,
+          supabase as unknown as import('@/lib/voice/voice-auto-topup').VoiceAutoTopupLedgerClient,
+        );
       } catch (topupErr) {
         console.error('[Vapi Webhook] Voice auto top-up check failed', {
           callId,

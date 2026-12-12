@@ -16,6 +16,17 @@ import { resolveMockModelReply } from '@/lib/env/allow-mock-reply';
 import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
 import { countSmsSegments, recordOutboundSmsUsage } from '@/lib/sms/sms-allowance';
+import {
+  evaluateInboundReplyAllowance,
+  isSmsReplyBlockEnabled,
+  markConversationSmsReplyBlocked,
+  notifySmsTextsRunOut,
+  resolveSmsBusinessPhone,
+  smsRunoutPeriodKey,
+  SMS_RUNOUT_FINAL_REPLY_METER_LABEL,
+  trySendRunoutFinalReply,
+} from '@/lib/sms/sms-runout';
+import { notifySmsAccountHasNoTexts } from '@/lib/usage-threshold-notify';
 
 export type TwilioSmsFields = {
   from: string;
@@ -75,7 +86,7 @@ export async function handleInboundTwilioSms(
             customerPhone: senderE164,
             reason: 'stop',
           });
-        } else {
+        } else if (complianceKeyword === 'opt_in') {
           await liftSmsOptOut(supabase, {
             tenantId: tenantStub.id,
             customerPhone: senderE164,
@@ -105,7 +116,7 @@ export async function handleInboundTwilioSms(
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
     .select(
-      'id, company_name, rwg_business_name, booking_mode, booking_url, general_operating_hours, is_24_7',
+      'id, company_name, rwg_business_name, booking_mode, booking_url, general_operating_hours, is_24_7, trading_address_phone, rwg_phone',
     )
     .eq('id', tenantId)
     .maybeSingle();
@@ -154,6 +165,66 @@ export async function handleInboundTwilioSms(
     role: 'user',
     text: messageBody,
   });
+
+  if (isSmsReplyBlockEnabled()) {
+    const replyAllowance = await evaluateInboundReplyAllowance(tenantId, supabase);
+    if (replyAllowance.blockReply) {
+      await markConversationSmsReplyBlocked(supabase, conversation.id);
+
+      if (replyAllowance.gateReason === 'no_mobile_bolt_on') {
+        try {
+          await notifySmsAccountHasNoTexts(tenantId);
+        } catch (noticeErr: unknown) {
+          console.error('[Twilio SMS] No-texts account notice failed', noticeErr);
+        }
+      } else {
+        try {
+          await notifySmsTextsRunOut(tenantId, supabase);
+        } catch (noticeErr: unknown) {
+          console.error('[Twilio SMS] Texts run-out notice failed', noticeErr);
+        }
+      }
+
+      const businessPhone = resolveSmsBusinessPhone(tenant);
+      const allocated = replyAllowance.balance?.allocated ?? 0;
+      const runoutPeriodKey = replyAllowance.runoutPeriodKey ?? smsRunoutPeriodKey(allocated);
+
+      try {
+        const finalReply = await trySendRunoutFinalReply(supabase, {
+          tenantId,
+          customerPhoneE164: senderE164,
+          businessName,
+          businessPhone,
+          runoutPeriodKey,
+        });
+
+        if (finalReply.sent) {
+          await insertMessage(supabase, {
+            conversation_id: conversation.id,
+            tenant_id: tenantId,
+            role: 'assistant',
+            text: finalReply.body,
+          });
+          try {
+            await recordOutboundSmsUsage(
+              supabase,
+              tenantId,
+              countSmsSegments(finalReply.body),
+              SMS_RUNOUT_FINAL_REPLY_METER_LABEL,
+              finalReply.body,
+            );
+          } catch (meterErr: unknown) {
+            console.error('[Twilio SMS] Final run-out reply metering failed:', meterErr);
+          }
+          return { kind: 'twiml', message: finalReply.body, tenantId };
+        }
+      } catch (finalErr: unknown) {
+        console.error('[Twilio SMS] Final run-out reply failed', finalErr);
+      }
+
+      return { kind: 'twiml', message: '', tenantId };
+    }
+  }
 
   const [servicesRes, staffRes, integrationsRes] = await Promise.all([
     supabase
@@ -308,7 +379,6 @@ export async function handleInboundTwilioSms(
     text: storedAssistant,
   });
 
-  // Do not block the reply when allowance is exhausted (voice blocks new inbound calls, not SMS replies).
   try {
     await recordOutboundSmsUsage(
       supabase,

@@ -14,6 +14,7 @@ concurrency:
 
 env:
   PLAYWRIGHT_TEST: "true"
+  SUPABASE_CLI_VERSION: "3.2.0"
 
 jobs:
   playwright-changes:
@@ -79,7 +80,7 @@ jobs:
   playwright-area:
     name: Playwright (${{ matrix.area }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ startsWith(matrix.area, 'misc-') && 35 || 50 }}
     if: ${{ always() && !cancelled() && needs.playwright-changes.result == 'success' && needs.playwright-validate.result != 'failure' }}
     needs:
       - playwright-changes
@@ -95,7 +96,11 @@ jobs:
           - admin-superadmin
           - voice-telephony-vapi
           - channels-meta-whatsapp
-          - misc
+          - misc-1
+          - misc-2
+          - misc-3
+          - misc-4
+          - misc-5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -122,7 +127,9 @@ jobs:
             admin-superadmin) [[ "$AREA_ADMIN" == "true" || "$FORCE_ALL" == "true" ]] && should_run=true ;;
             voice-telephony-vapi) [[ "$AREA_VOICE" == "true" || "$FORCE_ALL" == "true" ]] && should_run=true ;;
             channels-meta-whatsapp) [[ "$AREA_CHANNELS" == "true" || "$FORCE_ALL" == "true" ]] && should_run=true ;;
-            misc) [[ "$AREA_MISC" == "true" || "$FORCE_ALL" == "true" ]] && should_run=true ;;
+            misc-*)
+              [[ "$AREA_MISC" == "true" || "$FORCE_ALL" == "true" ]] && should_run=true
+              ;;
           esac
           echo "run=$should_run" >> "$GITHUB_OUTPUT"
           if [[ "$should_run" != "true" ]]; then
@@ -153,11 +160,22 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           npx playwright install --with-deps chromium
 
+      - name: Restore Supabase Docker image cache
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/cache@v4
+        id: supabase-docker-cache
+        with:
+          path: /tmp/supabase-docker-cache.tar
+          key: supabase-docker-${{ env.SUPABASE_CLI_VERSION }}-${{ hashFiles('supabase/config.toml') }}
+          restore-keys: |
+            supabase-docker-${{ env.SUPABASE_CLI_VERSION }}-
+
       - name: Boot local Supabase and seed
         if: steps.gate.outputs.run == 'true'
-        run: |
-          npx supabase start --ignore-health-check
-          npx supabase db reset --yes
+        run: bash scripts/ci-supabase-up.sh
+        env:
+          SUPABASE_DOCKER_CACHE: /tmp/supabase-docker-cache.tar
+          SUPABASE_DOCKER_CACHE_SAVE: ${{ steps.supabase-docker-cache.outputs.cache-hit != 'true' && '1' || '0' }}
 
       - name: Trim optional Supabase containers (CI memory)
         if: steps.gate.outputs.run == 'true'
