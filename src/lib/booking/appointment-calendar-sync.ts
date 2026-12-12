@@ -236,11 +236,38 @@ export async function applyExternalEventStateToAppointment(params: {
 }): Promise<void> {
   const { row, state } = params
   if (state.kind === 'cancelled' || state.kind === 'missing') {
+    if (row.status && row.status !== APPOINTMENT_STATUS_BOOKED) {
+      return
+    }
+    const googleEventId = row.google_event_id?.trim()
+    const microsoftEventId = row.microsoft_event_id?.trim()
+    const updates = { status: APPOINTMENT_STATUS_CANCELLED }
+    if (googleEventId) {
+      await params.admin
+        .from('appointments')
+        .update(updates)
+        .eq('id', row.id)
+        .eq('tenant_id', params.tenantId)
+        .eq('status', APPOINTMENT_STATUS_BOOKED)
+        .eq('google_event_id', googleEventId)
+      return
+    }
+    if (microsoftEventId) {
+      await params.admin
+        .from('appointments')
+        .update(updates)
+        .eq('id', row.id)
+        .eq('tenant_id', params.tenantId)
+        .eq('status', APPOINTMENT_STATUS_BOOKED)
+        .eq('microsoft_event_id', microsoftEventId)
+      return
+    }
     await params.admin
       .from('appointments')
-      .update({ status: APPOINTMENT_STATUS_CANCELLED })
+      .update(updates)
       .eq('id', row.id)
       .eq('tenant_id', params.tenantId)
+      .eq('status', APPOINTMENT_STATUS_BOOKED)
     return
   }
   if (state.kind === 'active' && state.startIso && state.endIso) {

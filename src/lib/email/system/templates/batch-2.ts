@@ -1,3 +1,4 @@
+import { INBOUND_MINUTES_EXHAUSTED_MESSAGE } from '@/lib/telephony/voice-minute-gate'
 import { renderBrandedSystemEmail } from '../layout'
 import type { SystemEmailContent, SystemEmailTemplate } from '../types'
 
@@ -28,6 +29,10 @@ export const BATCH2_OTHER_PRICE_RISE = 'system.batch2.other-price-rise'
 export const BATCH2_BOLT_ON_ADDED = 'system.batch2.bolt-on-added'
 
 export const BATCH2_SMS_ALLOWANCE_RUNOUT = 'system.batch2.sms-allowance-runout'
+export const BATCH2_SMS_ALLOWANCE_WARNING = 'system.batch2.sms-allowance-warning'
+export const BATCH2_SMS_NO_ALLOWANCE = 'system.batch2.sms-no-allowance'
+export const BATCH2_VOICE_MINUTES_WARNING = 'system.batch2.voice-minutes-warning'
+export const BATCH2_VOICE_MINUTES_RUNOUT = 'system.batch2.voice-minutes-runout'
 export const BATCH2_AUTO_TOPUP_RECEIPT = 'system.batch2.auto-topup-receipt'
 export const BATCH2_AUTO_TOPUP_LIMIT = 'system.batch2.auto-topup-limit'
 export const BATCH2_AUTO_TOPUP_PAYMENT = 'system.batch2.auto-topup-payment'
@@ -264,15 +269,91 @@ function numberPhrase(data: Record<string, string>): string {
 }
 
 function smsAllowanceRunOut(data: Record<string, string>): SystemEmailContent {
+  const name = business(data)
   return branded({
-    subject: 'StyleFlo text allowance has run out',
-    subtitle: 'Text allowance used up',
+    subject: 'Your StyleFlo texts have run out',
+    subtitle: 'Texts used up',
     billingUrl: data.billingUrl,
     paragraphs: [
       'Hello,',
-      `Booking reminders for ${business(data)} have paused because there are no texts left on the monthly allowance or text packs.`,
-      'Buy a one-off text pack from billing to start reminders again. The pack is a single payment and lasts 3 months.',
-      'This email is sent once in each calendar month while the allowance is still used up.',
+      `${name} has used all of its texts, including any text packs.`,
+      'Until you top up:',
+      '• booking reminders are paused;',
+      "• your AI receptionist won't reply to customers who text you. Each customer gets one text asking them to call you, then no more replies. Their messages are still saved in your dashboard so you can get back to them.",
+      'Buy a text pack from billing to start again straight away. A pack is a one-off payment and lasts 3 months.',
+      'The StyleFlo team',
+    ],
+  })
+}
+
+function smsAllowanceWarning(data: Record<string, string>): SystemEmailContent {
+  const name = business(data)
+  const used = clean(data.used) || '0'
+  const total = clean(data.total) || '0'
+  return branded({
+    subject: "You've used 80% of your StyleFlo texts",
+    subtitle: 'Texts running low',
+    billingUrl: data.billingUrl,
+    paragraphs: [
+      'Hello,',
+      `${name} has used 80% of its texts for this period (${used} of ${total}).`,
+      'When the texts run out, booking reminders will pause and your AI receptionist will stop replying to customers by text.',
+      'To keep texts going, buy a text pack from billing. A pack is a one-off payment and lasts 3 months. You can also turn on auto top-up.',
+      'The StyleFlo team',
+    ],
+  })
+}
+
+function smsNoAllowance(data: Record<string, string>): SystemEmailContent {
+  const name = business(data)
+  return branded({
+    subject: 'Your StyleFlo account has no texts',
+    subtitle: 'No texts on the account',
+    billingUrl: data.billingUrl,
+    paragraphs: [
+      'Hello,',
+      `${name} has no texts on its StyleFlo account, so your AI receptionist can't reply to customers who text you. Each customer gets one text asking them to call you. Their messages are still saved in your dashboard.`,
+      'To start replying by text, buy a text pack or add the UK mobile bolt-on from billing.',
+      'The StyleFlo team',
+    ],
+  })
+}
+
+function voiceMinutesWarning(data: Record<string, string>): SystemEmailContent {
+  const name = business(data)
+  const used = clean(data.used) || '0'
+  const total = clean(data.total) || '0'
+  const paragraphs = [
+    'Hello,',
+    `${name} has used 80% of its voice minutes for this period (${used} of ${total} minutes).`,
+    'When the minutes run out, your AI receptionist will stop answering calls. Callers will hear a short message asking them to contact you another way.',
+    'To keep calls answered, buy a voice minutes pack from billing. A pack is a one-off payment and lasts 3 months.',
+  ]
+  if (clean(data.showVoiceAutoTopupOffer) === 'true') {
+    paragraphs[paragraphs.length - 1] =
+      `${paragraphs[paragraphs.length - 1]} You can also turn on auto top-up, so a new pack is bought for you before your minutes run out.`
+  }
+  paragraphs.push('The StyleFlo team')
+  return branded({
+    subject: "You've used 80% of your StyleFlo voice minutes",
+    subtitle: 'Voice minutes running low',
+    billingUrl: data.billingUrl,
+    paragraphs,
+  })
+}
+
+function voiceMinutesRunOut(data: Record<string, string>): SystemEmailContent {
+  const name = business(data)
+  return branded({
+    subject: 'Your StyleFlo voice minutes have run out',
+    subtitle: 'Voice minutes used up',
+    billingUrl: data.billingUrl,
+    paragraphs: [
+      'Hello,',
+      `${name} has used all of its voice minutes, including any voice packs.`,
+      `Until you top up, your AI receptionist won't answer calls. Callers hear: "${INBOUND_MINUTES_EXHAUSTED_MESSAGE}"`,
+      'Buy a voice minutes pack from billing to start answering calls again straight away. A pack is a one-off payment and lasts 3 months.',
+      'The StyleFlo team',
     ],
   })
 }
@@ -456,6 +537,27 @@ export const batch2Templates: readonly SystemEmailTemplate[] = [
       businessName: 'Harbour Salon',
       billingUrl: BILLING,
     }, smsAllowanceRunOut),
+  template(BATCH2_SMS_ALLOWANCE_WARNING, {
+      businessName: 'Harbour Salon',
+      billingUrl: BILLING,
+      used: '80',
+      total: '100',
+    }, smsAllowanceWarning),
+  template(BATCH2_SMS_NO_ALLOWANCE, {
+      businessName: 'Harbour Salon',
+      billingUrl: BILLING,
+    }, smsNoAllowance),
+  template(BATCH2_VOICE_MINUTES_WARNING, {
+      businessName: 'Harbour Salon',
+      billingUrl: BILLING,
+      used: '16',
+      total: '20',
+      showVoiceAutoTopupOffer: 'true',
+    }, voiceMinutesWarning),
+  template(BATCH2_VOICE_MINUTES_RUNOUT, {
+      businessName: 'Harbour Salon',
+      billingUrl: BILLING,
+    }, voiceMinutesRunOut),
   template(BATCH2_AUTO_TOPUP_RECEIPT, {
       businessName: 'Harbour Salon',
       purchasedOn: '2027-03-02',
