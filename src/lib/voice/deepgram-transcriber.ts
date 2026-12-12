@@ -29,7 +29,7 @@ export function buildDeepgramTranscriber(staffNames: string[] = []): DeepgramTra
     provider: 'deepgram',
     model: 'nova-3',
     language: 'en-GB',
-    endpointing: 150,
+    endpointing: 400,
     ...(keyterm.length > 0 ? { keyterm } : {}),
   };
 }

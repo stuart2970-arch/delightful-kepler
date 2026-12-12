@@ -17,9 +17,16 @@ test.describe('STYL-226: widget web calls do not record and use our webhook', ()
       expect(src).not.toContain('VAPI_WEBHOOK_SECRET');
       expect(src).not.toContain('vapiInstance.delete');
     }
-    expect(buildWebCallVapiStartFields('https://staging.styleflo.ai')).toEqual({
+    expect(buildWebCallVapiStartFields('https://staging.styleflo.ai')).toMatchObject({
       recordingEnabled: false,
       artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
+      startSpeakingPlan: {
+        waitSeconds: 0.7,
+        smartEndpointingEnabled: true,
+        transcriberEndpointingPlan: {
+          onNumberSeconds: 1.2,
+        },
+      },
     });
   });
 });

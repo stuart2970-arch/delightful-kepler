@@ -25,7 +25,10 @@ export async function markDashboardCalendarBooked(
 
   const { error } = await supabase
     .from('conversations')
-    .update({ configuration_json: next })
+    .update({
+      configuration_json: next,
+      resulted_in_booking: true,
+    })
     .eq('id', conversationId)
 
   if (error) {

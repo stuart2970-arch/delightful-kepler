@@ -265,6 +265,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-226-voice-log-hygiene\.spec\.ts$/,
       /tests\/styl-226-inbound-schema\.spec\.ts$/,
       /tests\/styl-452-ambient-audio-levels\.spec\.ts$/,
+      /tests\/styl-453-voice-booking-turns\.spec\.ts$/,
+      /tests\/unit\/styl-453-voice-start-speaking-plan\.spec\.ts$/,
     ],
   },
   {
