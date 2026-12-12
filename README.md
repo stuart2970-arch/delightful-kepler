@@ -5306,6 +5306,11 @@ Highlighted adjustments in the modal:
 * **Changes**: `SlidingAddonTierPicker` range input with readout, min/max labels, keyboard Home/End, `aria-valuetext`. `AddOnUpsellModal` uses catalogue name or “Voice Minutes Pack” / “SMS Pack”. Playwright `tests/styl-434-addon-tier-slider.spec.ts`; trimmed radiogroup assertion from `styl-434-addon-tier-cards.spec.ts`.
 * **Verify**: `npm run test:e2e:agent` — `styl-434-addon-tier-slider`, `styl-434-addon-tier-cards`, `styl-457-voice-packs-landline` (10 passed).
 
+### Session (Embedded checkout purchase vs subscription copy — 10 Dec 2026)
+* **User / Stuart**: On `/billing/checkout?session_id=…`, one-off SMS/voice packs showed “Complete your subscription”. Should follow Stripe Checkout `mode` (payment vs subscription).
+* **Changes**: Checkout API embeds `mode`; session stash carries `checkoutMode`; `session-details` returns `mode` and `addon_catalog_id`; checkout page heading and `document.title` from `embedded-checkout-page-copy.ts`. Playwright `tests/styl-embedded-checkout-heading.spec.ts`; addon embed spec asserts pack vs bolt-on headings.
+* **Verify**: `npm run test:e2e:agent` — `styl-embedded-checkout-heading`, `styl-addon-upsell-embedded-checkout`, unit copy spec (9 passed).
+
 ### Session (STYL-470 SMS reminders dashboard card — 11 Dec 2026)
 * **User / Stuart**: SMS-9 dashboard card on branch from STYL-464 (`cursor/styl-464-sms-reminder-settings-603c`, PR #222). Read-only. No migration. PR targets `staging`. Do not merge. Stay inside the styleflo.ai/app iframe. British English.
 * **Changes**: `GET /api/sms-reminders/dashboard` for the signed-in salon. The Agent tab shows an SMS reminders card when the salon has a StyleFlo mobile number: on/off and timing, texts left (allowance and packs), sent/skipped/failed for 7 and 30 days with skip reasons (opted out, out of texts, quiet hours), upcoming reminders, and a “Texts have run out. Reminders are paused.” state. Reminder settings stays on Telephony > Mobile. Buy a text pack opens the existing in-app `AddOnUpsellModal` (`sms_pack`).

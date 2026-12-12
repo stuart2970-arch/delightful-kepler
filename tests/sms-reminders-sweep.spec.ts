@@ -23,6 +23,10 @@ function admin(): SupabaseClient {
 }
 
 test.describe('UK mobile normalisation', () => {
+  test.beforeEach(async () => {
+    await admin().from('sms_opt_outs').delete().eq('tenant_id', ACME);
+  });
+
   test('accepts +44 and 07 mobiles and rejects landlines', () => {
     expect(normaliseUkMobile('+44 7700 900250')).toBe(CUSTOMER);
     expect(normaliseUkMobile('07700900250')).toBe(CUSTOMER);
@@ -82,6 +86,8 @@ test.describe('STYL-466 reminder sweep', () => {
   });
 
   test.beforeEach(async () => {
+    await db.from('sms_opt_outs').delete().eq('tenant_id', ACME);
+    await db.from('appointment_reminders').delete().eq('tenant_id', ACME);
     await db
       .from('tenants')
       .update({

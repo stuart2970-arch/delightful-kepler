@@ -50,11 +50,14 @@ export function checkoutAfterSuccessPath(
   return '/payment-confirmed'
 }
 
+export type EmbeddedCheckoutMode = 'payment' | 'subscription'
+
 export type EmbeddedCheckoutApiResponse = {
   clientSecret: string
   sessionId: string
   embedded: true
   returnUrl: string
+  mode: EmbeddedCheckoutMode
 }
 
 function resolveEmbeddedAfterPath(
@@ -141,16 +144,20 @@ export function applyEmbeddedCheckoutMode(
 }
 
 export function buildEmbeddedCheckoutApiResponse(
-  session: Pick<Stripe.Checkout.Session, 'id' | 'client_secret'>,
+  session: Pick<Stripe.Checkout.Session, 'id' | 'client_secret'> & {
+    mode?: Stripe.Checkout.Session.Mode
+  },
   afterSuccessPath?: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): EmbeddedCheckoutApiResponse {
   const clientSecret = session.client_secret || ''
+  const mode: EmbeddedCheckoutMode = session.mode === 'payment' ? 'payment' : 'subscription'
   return {
     clientSecret,
     sessionId: session.id,
     embedded: true,
     returnUrl: stripeEmbeddedReturnUrl(afterSuccessPath, env),
+    mode,
   }
 }
 
@@ -158,8 +165,8 @@ export function mockEmbeddedCheckoutApiResponse(
   sessionId = 'cs_test_mock',
   afterSuccessPath?: string | null,
   env: NodeJS.ProcessEnv = process.env,
+  mode: EmbeddedCheckoutMode = 'subscription',
 ): EmbeddedCheckoutApiResponse & {
-  mode: string
   amount_total?: number
   payment_method_collection?: string
   payment_method_options?: unknown
@@ -171,11 +178,10 @@ export function mockEmbeddedCheckoutApiResponse(
 } {
   return {
     ...buildEmbeddedCheckoutApiResponse(
-      { id: sessionId, client_secret: `${sessionId}_secret_mock` },
+      { id: sessionId, client_secret: `${sessionId}_secret_mock`, mode },
       afterSuccessPath,
       env,
     ),
-    mode: 'subscription',
     clientSecret: `${sessionId}_secret_mock`,
   }
 }

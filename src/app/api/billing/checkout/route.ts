@@ -604,9 +604,13 @@ export async function POST(req: Request) {
       });
 
       if (isPlaywrightStripeMock(apiKey)) {
-        const mockSession = mockEmbeddedCheckoutApiResponse('cs_test_mock', afterSuccessPath);
         return NextResponse.json({
-          ...mockSession,
+          ...mockEmbeddedCheckoutApiResponse(
+            isOneOff ? 'cs_test_mock_payment' : 'cs_test_mock',
+            afterSuccessPath,
+            process.env,
+            isOneOff ? 'payment' : 'subscription',
+          ),
           mode: sessionConfig.mode,
           cataloguePricePence: finalPricePence,
           packDescription: lineDescription,
