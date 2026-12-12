@@ -528,7 +528,9 @@ test.describe('STYL-199 mock reply guard', () => {
       });
       expect(spoken.status).toBe(200);
       expect(spoken.text).toContain(MODEL_MARKER);
-      expect(spoken.text).toContain(PASS2_MARKER);
+      expect(spoken.text).not.toContain(PASS2_MARKER);
+      expect(spoken.text).toMatch(/is confirmed/i);
+      expect(spoken.text).toContain(BOOK_EMAIL);
       expect(spoken.text).not.toContain('[BOOK_MEETING');
       expect(googleCalls.length).toBe(0);
 
