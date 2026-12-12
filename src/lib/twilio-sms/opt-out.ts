@@ -19,13 +19,16 @@ export const SMS_OPT_IN_KEYWORDS = ['START', 'UNSTOP', 'YES'] as const;
 export const SMS_OPT_OUT_REASONS = ['stop', 'twilio_21610', 'manual'] as const;
 
 export type SmsOptOutReason = (typeof SMS_OPT_OUT_REASONS)[number];
-export type SmsComplianceKeyword = 'opt_out' | 'opt_in';
+export const SMS_HELP_KEYWORDS = ['HELP'] as const;
+
+export type SmsComplianceKeyword = 'opt_out' | 'opt_in' | 'help';
 
 // Fixture tenant ids in seed data are not RFC versioned UUIDs, so this is the 8-4-4-4-12 shape rather than a strict UUID.
 const TENANT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const OPT_OUT_SET = new Set<string>(SMS_OPT_OUT_KEYWORDS);
 const OPT_IN_SET = new Set<string>(SMS_OPT_IN_KEYWORDS);
+const HELP_SET = new Set<string>(SMS_HELP_KEYWORDS);
 
 export function createSmsServiceClient(): SupabaseClient {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -67,6 +70,7 @@ export function classifySmsComplianceKeyword(body: string): SmsComplianceKeyword
   if (!word || /\s/.test(word)) return null;
   if (OPT_OUT_SET.has(word)) return 'opt_out';
   if (OPT_IN_SET.has(word)) return 'opt_in';
+  if (HELP_SET.has(word)) return 'help';
   return null;
 }
 

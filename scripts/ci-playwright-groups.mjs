@@ -104,6 +104,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/unit\/voice-auto-topup\.spec\.ts$/,
       /tests\/unit\/auto-topup-stripe\.spec\.ts$/,
       /tests\/unit\/sms-runout\.spec\.ts$/,
+      /tests\/styl-472-474-sms-voice-thresholds\.spec\.ts$/,
+      /tests\/unit\/usage-threshold-notify\.spec\.ts$/,
       /tests\/unit\/sms-allowance\.spec\.ts$/,
       /tests\/unit\/sms-segments\.spec\.ts$/,
       /tests\/unit\/styl-voice-gate-dashboard-allowance\.spec\.ts$/,

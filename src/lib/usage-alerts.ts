@@ -1,4 +1,4 @@
-/** In-app dashboard usage alerts. 80% is the warning. 100% is the limit. Email is out of scope. */
+/** In-app dashboard usage alerts. 80% is the warning. 100% is the limit. Emails use the same thresholds via notifyUsageThreshold. */
 export const USAGE_ALERT_WARNING_PERCENT = 80;
 export const USAGE_ALERT_LIMIT_PERCENT = 100;
 
