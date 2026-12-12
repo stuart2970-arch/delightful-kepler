@@ -11,6 +11,7 @@ import { applyCustomLlmModelSecretHeader, VAPI_SERVER_MESSAGES, vapiEndOfCallSer
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
 import { PHONE_ASSISTANT_MAX_DURATION_SECONDS } from '@/lib/voice/vapi-call-ingest-fields';
 import { buildDeepgramTranscriber, DEFAULT_VOICE_FALLBACK_ID } from '@/lib/voice/deepgram-transcriber';
+import { VAPI_VOICE_START_SPEAKING_PLAN } from '@/lib/voice/start-speaking-plan';
 import { findTenantByDialledTwilioNumber } from '@/lib/telephony/tenant-by-twilio-number';
 
 export const dynamic = 'force-dynamic';
@@ -203,15 +204,7 @@ export async function POST(request: Request) {
       backchannelingEnabled: true,
       ...(callServer ? { server: callServer } : {}),
       serverMessages: [...VAPI_SERVER_MESSAGES],
-      startSpeakingPlan: {
-        waitSeconds: 0.3,
-        smartEndpointingEnabled: true,
-        transcriberEndpointingPlan: {
-          onPunctuationSeconds: 0.1,
-          onNoPunctuationSeconds: 0.3,
-          onNumberSeconds: 0.3
-        }
-      },
+      startSpeakingPlan: VAPI_VOICE_START_SPEAKING_PLAN,
       transcriber: buildDeepgramTranscriber(staffKeyterms),
       model: modelOverrides,
       voice: {
