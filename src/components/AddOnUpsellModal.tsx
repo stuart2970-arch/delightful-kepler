@@ -51,9 +51,13 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
   const [voiceStep, setVoiceStep] = useState<number>(0);
   const [voiceAutoTopup, setVoiceAutoTopup] = useState<boolean>(false);
   const [voiceAutoTopupThreshold, setVoiceAutoTopupThreshold] = useState<number>(10);
+  const [voiceAutoTopupCapPacks, setVoiceAutoTopupCapPacks] = useState<number>(1);
 
   // 4. SMS Pack
   const [smsStep, setSmsStep] = useState<number>(0);
+  const [smsAutoTopup, setSmsAutoTopup] = useState<boolean>(false);
+  const [smsAutoTopupThreshold, setSmsAutoTopupThreshold] = useState<number>(20);
+  const [smsAutoTopupCapPacks, setSmsAutoTopupCapPacks] = useState<number>(1);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -102,7 +106,8 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
     customVoiceMinutes?: number,
     customSms?: number,
     autoTopup?: boolean,
-    autoTopupThreshold?: number
+    autoTopupThreshold?: number,
+    autoTopupMonthlyCapPence?: number,
   ) => {
     setIsSubscribing(addonCatalogId);
     setError(null);
@@ -126,6 +131,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
         customSms,
         autoTopup,
         autoTopupThreshold,
+        autoTopupMonthlyCapPence,
         returnUrl,
       });
 
@@ -138,21 +144,6 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
       console.error('Error initiating checkout:', err);
       setError(err.message || 'Checkout failed. Please try again.');
       setIsSubscribing(null);
-    }
-  };
-
-  const getCategoryTitle = () => {
-    switch (category) {
-      case 'landline': return 'Add a Landline Number';
-      case 'mobile': return 'Add a Mobile Number';
-      case 'whatsapp': return 'WhatsApp Integration (Unavailable)';
-      case 'voice_pack': return 'Voice Minutes Bolt-on';
-      case 'sms_pack': return 'SMS Messages Bolt-on';
-      case 'data_pack': return 'Knowledge Base Capacity';
-      case 'google_calendar': return 'Google Calendar Integration Bolt-on';
-      case 'microsoft_calendar': return 'Microsoft Outlook Calendar Integration Bolt-on';
-      case 'remove_branding': return 'Remove StyleFlo branding';
-      default: return 'Upgrade Feature';
     }
   };
 
@@ -187,11 +178,33 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
   const safeSmsStep = Math.min(smsStep, smsMaxSteps);
   const smsSelection = smsItem ? tierAtStep(smsItem, safeSmsStep) : null;
 
+  const getCategoryTitle = () => {
+    switch (category) {
+      case 'landline': return 'Add a Landline Number';
+      case 'mobile': return 'Add a Mobile Number';
+      case 'whatsapp': return 'WhatsApp Integration (Unavailable)';
+      case 'voice_pack': return voiceItem?.name || 'Voice Minutes Pack';
+      case 'sms_pack': return smsItem?.name || 'SMS Pack';
+      case 'data_pack': return 'Knowledge Base Capacity';
+      case 'google_calendar': return 'Google Calendar Integration Bolt-on';
+      case 'microsoft_calendar': return 'Microsoft Outlook Calendar Integration Bolt-on';
+      case 'remove_branding': return 'Remove StyleFlo branding';
+      default: return 'Upgrade Feature';
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-2xl p-6 max-w-2xl w-full shadow-2xl relative flex flex-col max-h-[90vh]">
+      <div
+        className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-2xl p-6 max-w-2xl w-full shadow-2xl relative flex flex-col max-h-[90vh]"
+        data-testid="addon-upsell-modal"
+        data-category={category}
+        role="dialog"
+        aria-modal="true"
+        aria-label={getCategoryTitle()}
+      >
         
         {/* Header */}
         <div className="flex justify-between items-center mb-5 shrink-0 border-b border-[var(--awb-color3)] pb-4">
@@ -199,8 +212,10 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
             <h3 className="text-xl font-extrabold text-[#260475]">{getCategoryTitle()}</h3>
             <p className="text-xs text-[#434549] mt-0.5">Customise your plan with flexible modular bolt-ons.</p>
           </div>
-          <button 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
             className="text-[#434549] hover:text-[#212326] p-1.5 rounded-lg hover:bg-[var(--awb-color3)] transition-colors"
             disabled={isSubscribing !== null}
           >
@@ -433,7 +448,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                   />
 
                   {/* Auto Top-up Option */}
-                  <div className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
+                  <div data-testid="voice-auto-topup" className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
                         <span className="text-lg">⚡</span>
@@ -454,12 +469,11 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     </div>
 
                     {voiceAutoTopup && (
-                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                        <div className="text-[#434549] leading-relaxed">
-                          Automatically repurchase <strong className="text-[#260475]">{voiceSelection?.voiceMinutes ?? 0} mins for {formatGbp(voiceSelection?.pricePence ?? 0)}</strong> when remaining credit falls below:
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col gap-3 text-xs">
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Top up when minutes left fall below
                           <select
+                            aria-label="Top up when minutes remaining fall below"
                             value={voiceAutoTopupThreshold}
                             onChange={(e) => setVoiceAutoTopupThreshold(Number(e.target.value))}
                             className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475] focus:outline-none focus:border-[#198fd9]"
@@ -470,7 +484,22 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                             <option value={20}>20 minutes</option>
                             <option value={30}>30 minutes</option>
                           </select>
-                        </div>
+                        </label>
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Monthly spending cap
+                          <select
+                            aria-label="Monthly spending cap"
+                            value={voiceAutoTopupCapPacks}
+                            onChange={(event) => setVoiceAutoTopupCapPacks(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            {[1, 2, 3].map((packs) => (
+                              <option key={packs} value={packs}>
+                                {packs} {packs === 1 ? 'pack' : 'packs'} ({formatGbp((voiceSelection?.pricePence ?? 0) * packs)})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
                     )}
                   </div>
@@ -494,6 +523,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         0,
                         voiceAutoTopup,
                         voiceAutoTopupThreshold,
+                        voiceAutoTopup ? (voiceSelection?.pricePence ?? 0) * voiceAutoTopupCapPacks : undefined,
                       )}
                       disabled={!isVoiceAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
@@ -517,7 +547,7 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
               {/* 4. SMS PACKS SLIDING SCALE                               */}
               {/* ========================================================= */}
               {category === 'sms_pack' && (
-                <div className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-xl p-5 hover:border-[#198fd9] transition-all shadow-sm">
+                <div data-testid="sms-pack-purchase" className="bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-xl p-5 hover:border-[#198fd9] transition-all shadow-sm">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
                     <div>
                       <div className="flex items-center gap-2">
@@ -549,6 +579,58 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                     formatAllowance={(tier) => `${tier.sms} texts (3-month validity)`}
                   />
 
+                  <div data-testid="sms-auto-topup" className="mt-4 bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-bold text-[#260475]">Auto top-up when texts are low</span>
+                        <p className="text-[11px] text-[#434549]">Buy this one-off text pack again when texts run low. Each buy is a single payment and lasts 3 months.</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={smsAutoTopup}
+                          onChange={(event) => setSmsAutoTopup(event.target.checked)}
+                          aria-label="Turn on SMS auto top-up"
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#198fd9]"></div>
+                      </label>
+                    </div>
+                    {smsAutoTopup && (
+                      <div className="pt-2.5 border-t border-indigo-100 flex flex-col gap-3 text-xs">
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Buy when texts left fall below
+                          <select
+                            aria-label="Top up when texts remaining fall below"
+                            value={smsAutoTopupThreshold}
+                            onChange={(event) => setSmsAutoTopupThreshold(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            <option value={10}>10 texts</option>
+                            <option value={20}>20 texts</option>
+                            <option value={50}>50 texts</option>
+                            <option value={100}>100 texts</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center justify-between gap-3 text-[#434549]">
+                          Monthly spending cap
+                          <select
+                            aria-label="Monthly spending cap"
+                            value={smsAutoTopupCapPacks}
+                            onChange={(event) => setSmsAutoTopupCapPacks(Number(event.target.value))}
+                            className="bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-xs font-bold text-[#260475]"
+                          >
+                            {[1, 2, 3].map((packs) => (
+                              <option key={packs} value={packs}>
+                                {packs} {packs === 1 ? 'pack' : 'packs'} ({formatGbp((smsSelection?.pricePence ?? 0) * packs)})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Feature Badges & Purchase Button */}
                   <div className="mt-4 pt-3 border-t border-[var(--awb-color3)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div className="flex flex-wrap gap-1.5">
@@ -566,6 +648,9 @@ export default function AddOnUpsellModal({ isOpen, onClose, category, tenantId }
                         smsSelection?.pricePence,
                         0,
                         smsSelection?.sms,
+                        smsAutoTopup,
+                        smsAutoTopupThreshold,
+                        smsAutoTopup ? (smsSelection?.pricePence ?? 0) * smsAutoTopupCapPacks : undefined,
                       )}
                       disabled={!isSmsAvailable || isSubscribing !== null}
                       className="w-full sm:w-auto bg-[#198fd9] hover:bg-[#157ab9] disabled:bg-gray-400 text-white text-xs font-bold py-2.5 px-6 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"

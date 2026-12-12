@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireTenantRole } from '@/lib/auth/require-tenant-role';
+import { smsAutoTopupPatchFromBody } from '@/lib/sms/sms-auto-topup';
+import { voiceAutoTopupPatchFromBody } from '@/lib/voice/voice-auto-topup';
 import { openingHoursForSave, mergeHolidaySettings } from '@/lib/opening-hours';
 import { isRwgUiEnabled } from '@/lib/rwg-ui';
 import { resolveBusinessCategoryId } from '@/lib/business-category';
+import {
+  parseSmsReminderTiming,
+  smsReminderEligibilityForTenant,
+} from '@/lib/sms-reminders/eligibility';
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -54,6 +60,49 @@ export async function PATCH(req: NextRequest) {
 
     if (!tenantId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const hasSmsReminderFields =
+      Object.prototype.hasOwnProperty.call(body, 'sms_reminders_enabled')
+      || Object.prototype.hasOwnProperty.call(body, 'smsRemindersEnabled')
+      || Object.prototype.hasOwnProperty.call(body, 'sms_reminder_timing')
+      || Object.prototype.hasOwnProperty.call(body, 'smsReminderTiming');
+
+    let smsReminderUpdate: Record<string, boolean | string> | null = null;
+    if (hasSmsReminderFields) {
+      const { data: tenantForSms } = await supabase
+        .from('tenants')
+        .select('twilio_mobile_number, sms_reminders_enabled, sms_reminder_timing')
+        .eq('id', tenantId)
+        .maybeSingle();
+
+      const enabling =
+        body.sms_reminders_enabled === true || body.smsRemindersEnabled === true;
+      if (enabling) {
+        const eligibility = smsReminderEligibilityForTenant(tenantForSms || {});
+        if (!eligibility.eligible) {
+          return NextResponse.json({ error: eligibility.reason }, { status: 403 });
+        }
+      }
+
+      const rawTiming = body.sms_reminder_timing ?? body.smsReminderTiming;
+      if (rawTiming !== undefined && rawTiming !== null && parseSmsReminderTiming(rawTiming) === null) {
+        return NextResponse.json(
+          { error: 'sms_reminder_timing must be 24h or morning_of.' },
+          { status: 400 },
+        );
+      }
+
+      smsReminderUpdate = {};
+      if (body.sms_reminders_enabled !== undefined) {
+        smsReminderUpdate.sms_reminders_enabled = Boolean(body.sms_reminders_enabled);
+      }
+      if (body.smsRemindersEnabled !== undefined) {
+        smsReminderUpdate.sms_reminders_enabled = Boolean(body.smsRemindersEnabled);
+      }
+      if (rawTiming !== undefined && rawTiming !== null) {
+        smsReminderUpdate.sms_reminder_timing = parseSmsReminderTiming(rawTiming)!;
+      }
     }
 
     const hasBusinessCategory = Object.prototype.hasOwnProperty.call(body, 'businessCategoryId')
@@ -152,11 +201,59 @@ export async function PATCH(req: NextRequest) {
       ...((is_24_7 !== undefined || is247 !== undefined) && { is_24_7: is_24_7 ?? is247 }),
       ...((open_public_holidays !== undefined || openPublicHolidays !== undefined) && { open_public_holidays: open_public_holidays ?? openPublicHolidays }),
       ...((max_advance_weeks !== undefined || maxAdvanceWeeks !== undefined) && { max_advance_weeks: max_advance_weeks ?? maxAdvanceWeeks }),
-      ...(body.voice_auto_topup !== undefined && { voice_auto_topup: body.voice_auto_topup }),
-      ...(body.voiceAutoTopup !== undefined && { voice_auto_topup: body.voiceAutoTopup }),
-      ...(body.voice_auto_topup_threshold !== undefined && { voice_auto_topup_threshold: body.voice_auto_topup_threshold }),
-      ...(body.voiceAutoTopupThreshold !== undefined && { voice_auto_topup_threshold: body.voiceAutoTopupThreshold }),
+      ...(smsReminderUpdate?.sms_reminders_enabled !== undefined && {
+        sms_reminders_enabled: smsReminderUpdate.sms_reminders_enabled,
+      }),
+      ...(smsReminderUpdate?.sms_reminder_timing !== undefined && {
+        sms_reminder_timing: smsReminderUpdate.sms_reminder_timing,
+      }),
     };
+
+    const smsAutoTopupTouched = [
+      'sms_auto_topup',
+      'smsAutoTopup',
+      'sms_auto_topup_threshold',
+      'smsAutoTopupThreshold',
+      'sms_auto_topup_pack_sms',
+      'smsAutoTopupPackSms',
+      'sms_auto_topup_monthly_cap_pence',
+      'smsAutoTopupMonthlyCapPence',
+    ].some((key) => body[key] !== undefined);
+    if (smsAutoTopupTouched) {
+      const { data: smsCatalog } = await supabase
+        .from('addon_catalog')
+        .select('monthly_price_pence, max_price_pence, price_step_pence, included_sms, max_sms')
+        .eq('id', 'sms_pack_100')
+        .maybeSingle();
+      const smsPatch = smsAutoTopupPatchFromBody(body, smsCatalog);
+      if (!smsPatch.ok) {
+        return NextResponse.json({ error: smsPatch.error }, { status: 400 });
+      }
+      Object.assign(advancedPolicyUpdate, smsPatch.patch || {});
+    }
+
+    const voiceAutoTopupTouched = [
+      'voice_auto_topup',
+      'voiceAutoTopup',
+      'voice_auto_topup_threshold',
+      'voiceAutoTopupThreshold',
+      'voice_auto_topup_amount',
+      'voiceAutoTopupAmount',
+      'voice_auto_topup_monthly_cap_pence',
+      'voiceAutoTopupMonthlyCapPence',
+    ].some((key) => body[key] !== undefined);
+    if (voiceAutoTopupTouched) {
+      const { data: voiceCatalog } = await supabase
+        .from('addon_catalog')
+        .select('monthly_price_pence, max_price_pence, price_step_pence, included_voice_minutes, max_voice_minutes')
+        .eq('id', 'voice_pack_20')
+        .maybeSingle();
+      const voicePatch = voiceAutoTopupPatchFromBody(body, voiceCatalog);
+      if (!voicePatch.ok) {
+        return NextResponse.json({ error: voicePatch.error }, { status: 400 });
+      }
+      Object.assign(advancedPolicyUpdate, voicePatch.patch || {});
+    }
 
     // Tier 3: Extended Address Profile Fields
     const extendedAddressUpdate: Record<string, any> = {

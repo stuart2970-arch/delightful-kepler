@@ -159,6 +159,12 @@ env:
     availability:
       - RUNTIME
 
+  # STYL-466: appointment SMS reminders stay off in production until launch is approved.
+  - variable: SMS_REMINDERS_ENABLED
+    value: "false"
+    availability:
+      - RUNTIME
+
   - variable: CRON_SECRET
     secret: CRON_SECRET
     availability:

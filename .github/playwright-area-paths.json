@@ -128,8 +128,13 @@
     ],
     "channels-meta-whatsapp": [
       "src/lib/channels/**",
+      "src/lib/sms/**",
+      "src/lib/sms-reminders/**",
+      "src/lib/twilio-sms.ts",
+      "src/app/api/reminders/**",
       "src/app/api/whatsapp/**",
       "src/app/api/twilio/**",
+      "src/app/api/webhooks/twilio/**",
       "src/app/api/webhooks/meta/**",
       "src/app/api/webhooks/whatsapp/**",
       "src/components/**/WhatsApp*.tsx",

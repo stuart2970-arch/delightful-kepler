@@ -21,6 +21,12 @@ import {
 import { checkSignupNames, hardNameRejection, reviewNameMessage } from '@/lib/moderation/messages';
 import BusinessCategoryPicker from '@/components/BusinessCategoryPicker';
 import { BUSINESS_CATEGORY_REQUIRED_MESSAGE } from '@/lib/business-category-featured';
+import {
+  parseSignupAddonPriceParamsFromSearchParams,
+  resolveSignupAddonTierForCheckout,
+  type ResolvedSignupAddonTier,
+} from '@/lib/billing/signup-addon-tier-params';
+import { formatAddonAllowanceSummary } from '@/lib/addon-text';
 
 const CHECKOUT_ERROR_COPY =
   'We could not start checkout. Please try again to complete your Foundation subscription.';
@@ -38,8 +44,9 @@ function RegisterContent() {
   const [pricing, setPricing] = useState<{
     planPrice: number;
     planName: string;
-    addons: Record<string, { name: string; price: number }>;
+    addons: Record<string, { name: string; price: number; catalog?: Record<string, unknown> }>;
   } | null>(null);
+  const signupAddonPriceParams = parseSignupAddonPriceParamsFromSearchParams(searchParams);
   const [pricingLoading, setPricingLoading] = useState(true);
 
   useEffect(() => {
@@ -50,12 +57,13 @@ function RegisterContent() {
         if (res.ok) {
           const data = await res.json();
           if (isMounted && data.plan) {
-            const addonMap: Record<string, { name: string; price: number }> = {};
+            const addonMap: Record<string, { name: string; price: number; catalog?: Record<string, unknown> }> = {};
             if (Array.isArray(data.addons)) {
               data.addons.forEach((a: any) => {
                 addonMap[a.id] = {
                   name: a.name,
                   price: Number(a.monthly_price_pence) / 100,
+                  catalog: a,
                 };
               });
             }
@@ -78,12 +86,43 @@ function RegisterContent() {
     };
   }, []);
 
+  const resolvedSignupAddonTiers: Record<string, ResolvedSignupAddonTier> = {};
+  const signupAddonPricesPence: Record<string, number> = {};
+  for (const addonId of addonsList) {
+    const catalog = pricing?.addons[addonId]?.catalog as Record<string, unknown> | undefined;
+    if (!catalog) continue;
+    const tier = resolveSignupAddonTierForCheckout(
+      catalog as Parameters<typeof resolveSignupAddonTierForCheckout>[0],
+      signupAddonPriceParams[addonId],
+    );
+    resolvedSignupAddonTiers[addonId] = tier;
+    signupAddonPricesPence[addonId] = tier.pricePence;
+  }
+
   const basePrice = pricing ? pricing.planPrice : 0;
   const addonsTotal = addonsList.reduce((sum, addonId) => {
+    const tier = resolvedSignupAddonTiers[addonId];
+    if (tier) return sum + tier.pricePence / 100;
     return sum + (pricing?.addons[addonId]?.price || 0);
   }, 0);
   const totalPrice = basePrice + addonsTotal;
   const formattedTotalPrice = pricingLoading ? '...' : `£${totalPrice.toFixed(2)}/mo`;
+
+  const selectedAddonSummaries = addonsList
+    .map((id) => {
+      const name = pricing?.addons[id]?.name;
+      if (!name) return null;
+      const tier = resolvedSignupAddonTiers[id];
+      const catalog = pricing?.addons[id]?.catalog as { category?: string; id?: string } | undefined;
+      if (!tier || !catalog) return name;
+      const allowance = formatAddonAllowanceSummary(catalog, {
+        voiceMinutes: tier.voiceMinutes,
+        sms: tier.sms,
+      });
+      const priceLabel = `£${(tier.pricePence / 100).toFixed(2)}/mo`;
+      return allowance ? `${name} (${priceLabel}, ${allowance})` : `${name} (${priceLabel})`;
+    })
+    .filter(Boolean) as string[];
 
   const selectedAddonNames = addonsList
     .map(id => pricing?.addons[id]?.name)
@@ -188,7 +227,11 @@ function RegisterContent() {
       tag: hasAddons
         ? `Foundation ${planPriceFormatted} a month + ${addonsList.length} Bolt-on${addonsList.length > 1 ? 's' : ''}`
         : `Foundation ${planPriceFormatted} a month`,
-      addonsDetail: selectedAddonNames.length > 0 ? selectedAddonNames.join(', ') : null,
+      addonsDetail: selectedAddonSummaries.length > 0
+        ? selectedAddonSummaries.join('; ')
+        : selectedAddonNames.length > 0
+          ? selectedAddonNames.join(', ')
+          : null,
     };
   };
 
@@ -215,6 +258,7 @@ function RegisterContent() {
         planTier: 'base_tier',
         customerEmail,
         addons: addonsList,
+        addonPrices: signupAddonPricesPence,
         returnUrl: returnTargetUrl,
       }),
     });
@@ -239,6 +283,7 @@ function RegisterContent() {
       window.location.assign(buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
+        addonPrices: signupAddonPricesPence,
         returnUrl: '/payment-confirmed',
       }));
       return true;
@@ -286,6 +331,7 @@ function RegisterContent() {
       const redirectUrl = publicAppPath(buildGoogleSignupCheckoutCallbackPath({
         plan: planParam || 'foundation',
         addons: addonsList,
+        addonPrices: signupAddonPricesPence,
       }));
 
       const supabase = getSupabaseBrowserClient();
@@ -383,6 +429,7 @@ function RegisterContent() {
       const checkoutNext = buildSignupCheckoutPath({
         plan: planParam || 'foundation',
         addons: addonsList,
+        addonPrices: signupAddonPricesPence,
         returnUrl: '/payment-confirmed',
       });
       const redirectUrl = buildEmailSignupRedirectUrl(checkoutNext);
@@ -400,6 +447,9 @@ function RegisterContent() {
             selected_plan: planParam,
             promo_applied: promoParam,
             ...(hasAddons ? { selected_addons: addonsList.join(',') } : {}),
+            ...(hasAddons && Object.keys(signupAddonPricesPence).length > 0
+              ? { selected_addon_prices: signupAddonPricesPence }
+              : {}),
             terms_accepted: true,
             terms_accepted_at: new Date().toISOString(),
             terms_version: 'v1.0',

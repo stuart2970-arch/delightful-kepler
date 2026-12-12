@@ -23,6 +23,23 @@ export interface AddonCatalogItem {
  * Does NOT hard-code numbers.
  * Examples: "30–130 voice minutes", "100–550 texts", "500 knowledge items".
  */
+export function formatAddonAllowanceSummary(
+  addon: AddonCatalogItem,
+  opts: { voiceMinutes?: number; sms?: number } = {},
+): string {
+  if (!addon) return ''
+  const category = addon.category || ''
+  if (category === 'mobile' || addon.id === 'mobile_addon') {
+    const sms = opts.sms ?? addon.included_sms ?? 0
+    return sms > 0 ? `${sms} texts` : ''
+  }
+  if (category === 'landline' || addon.id === 'landline_addon') {
+    const mins = opts.voiceMinutes ?? addon.included_voice_minutes ?? 0
+    return mins > 0 ? `${mins} voice minutes` : ''
+  }
+  return formatAllowanceRange(addon)
+}
+
 export function formatAllowanceRange(addon: AddonCatalogItem): string {
   if (!addon) return '';
   const category = addon.category || '';

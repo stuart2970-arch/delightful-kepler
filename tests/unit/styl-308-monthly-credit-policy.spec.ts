@@ -6,7 +6,7 @@ import {
   packExpiresAt,
   resolveAllocationExpiresAt,
 } from '../../src/lib/billing/credit-allocation-policy';
-import { loadRolloverBalance } from '../../src/lib/entitlements';
+import { loadMonthlyVoiceAllowanceInLedger, loadRolloverBalance } from '../../src/lib/entitlements';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const TENANT = '10000000-0000-0000-0000-000000000002';
@@ -84,6 +84,30 @@ test.describe('STYL-308 monthly allowances vs pack rollover', () => {
 
       const { balance } = await loadRolloverBalance(TENANT, admin);
       expect(balance.voice_minutes_allocated).toBe(25);
+    });
+
+    test('monthly voice ledger sum includes invoice_addon landline grants (STYL-457)', async () => {
+      const now = new Date().toISOString();
+      const monthEnd = new Date();
+      monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+      monthEnd.setUTCHours(23, 59, 59, 999);
+      await admin.from('usage_ledger').insert([
+        {
+          tenant_id: TENANT,
+          feature_id: 'voice_minutes',
+          quantity: 20,
+          usage_type: 'allocation',
+          sector_tag: 'invoice_addon:in_styl457:landline_addon:voice_minutes',
+          billing_period_start: now,
+          expires_at: monthEnd.toISOString(),
+          recorded_at: now,
+        },
+      ]);
+
+      const monthly = await loadMonthlyVoiceAllowanceInLedger(TENANT, admin);
+      expect(monthly.quantity).toBe(20);
+      const { balance } = await loadRolloverBalance(TENANT, admin);
+      expect(balance.voice_minutes_allocated).toBe(0);
     });
   });
 });

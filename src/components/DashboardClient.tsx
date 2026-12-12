@@ -18,6 +18,7 @@ import WhatsAppMetaView from './dashboard-views/WhatsAppMetaView';
 import RetentionPeriodCard from './dashboard-views/RetentionPeriodCard';
 import SetPasswordBanner from './SetPasswordBanner';
 import CapacityThresholdBanner from './CapacityThresholdBanner';
+import SmsRemindersDashboardCard from './dashboard-views/SmsRemindersDashboardCard';
 import AddOnUpsellModal, { AddOnCategory } from './AddOnUpsellModal';
 import { useDashboardStore, type ActiveTab } from '../lib/store';
 import { formatAllowanceRange } from '@/lib/addon-text';
@@ -372,6 +373,7 @@ export default function DashboardClient({
     domain, setDomain,
     rwgConfig, setRwgConfig,
     twilioShadowNumber, setTwilioShadowNumber,
+    twilioMobileNumber,
     services, setServices,
     staff, setStaff,
 
@@ -503,13 +505,32 @@ export default function DashboardClient({
           type: 'success',
           message: notificationMessage,
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('checkout_status');
+        cleanedParams.delete('session_id');
+        cleanedParams.delete('addon');
+        cleanedParams.delete('addon_id');
+        cleanedParams.delete('addonCatalogId');
+        const cleanedQuery = cleanedParams.toString();
+        window.history.replaceState(
+          {},
+          document.title,
+          cleanedQuery ? `${window.location.pathname}?${cleanedQuery}` : window.location.pathname,
+        );
       } else if (checkoutStatus === 'cancelled') {
         setCheckoutNotification({
           type: 'cancelled',
           message: 'Checkout was cancelled. No charges were made.',
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('checkout_status');
+        cleanedParams.delete('session_id');
+        const cleanedQuery = cleanedParams.toString();
+        window.history.replaceState(
+          {},
+          document.title,
+          cleanedQuery ? `${window.location.pathname}?${cleanedQuery}` : window.location.pathname,
+        );
       }
     }
   }, [setActiveTab]);
@@ -1160,7 +1181,7 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
         
         <div className={`flex-1 overflow-y-auto styleflo-scrollbar p-0 sm:p-6 lg:p-8 space-y-4 md:space-y-8 ${isMobileMenuOpen ? 'max-md:overflow-hidden max-md:touch-none' : ''}`}>
            <SetPasswordBanner />
-           <CapacityThresholdBanner thresholds={billingData?.thresholds || []} tenantId={tenantId} />
+           <CapacityThresholdBanner thresholds={billingData?.thresholds || []} tenantId={tenantId} smsRemindersPaused={Boolean(billingData?.smsRemindersPaused)} />
 
            {checkoutNotification && (
              <div className={`p-4 rounded-xl border flex items-center justify-between shadow-md transition-all ${
@@ -1189,7 +1210,12 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
            <div className="w-full space-y-8">
 
           {/* Chatbots Tab */}
-          {activeTab === 'chatbots' && <ChatbotManagerView />}
+          {activeTab === 'chatbots' && (
+            <>
+              {twilioMobileNumber ? <SmsRemindersDashboardCard tenantId={tenantId} /> : null}
+              <ChatbotManagerView />
+            </>
+          )}
 
           {/* Crawler Tab */}
           {activeTab === 'crawler' && <KnowledgeBaseView />}
