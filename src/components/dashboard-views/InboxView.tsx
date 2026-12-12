@@ -282,6 +282,14 @@ export default function InboxView() {
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {renderChannelBadge(conv)}
+                          {conv.configuration_json?.sms_reply_blocked_runout && (
+                            <span
+                              className="px-1.5 py-0.5 bg-amber-100 text-amber-900 rounded text-[9px] font-bold"
+                              data-testid="sms-reply-blocked-runout"
+                            >
+                              Not answered: no texts left
+                            </span>
+                          )}
                           {conv.resulted_in_booking && (
                             <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded text-[9px] font-bold">📅 Booked</span>
                           )}
