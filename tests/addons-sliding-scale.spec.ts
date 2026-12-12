@@ -111,7 +111,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
     expect(smsPack.max_price_pence).toBe(1499);
     expect(smsPack.price_step_pence).toBe(100);
     expect(smsPack.included_sms).toBe(100);
-    expect(smsPack.max_sms).toBe(300);
+    expect(smsPack.max_sms).toBe(550);
   });
 
   test('PATCH /api/tenants/settings updates voice auto top-up configuration', async ({ request }) => {
@@ -314,7 +314,7 @@ test.describe('Modular Add-Ons & Sliding Scale Checkout API', () => {
       data: {
         addonCatalogId: 'landline_addon',
         tenantId: '10000000-0000-0000-0000-000000000001',
-        customPricePence: 99999, // max is 1999p
+        customPricePence: 99999, // max is 1899p (landline catalogue)
       },
     });
     expect(res.status()).toBe(400);

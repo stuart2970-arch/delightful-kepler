@@ -237,6 +237,7 @@ These templates are ready. The auto top-up purchase path and the number-port eve
 | system.batch2.porting-held | 20. Number held during a port | Template ready, trigger deferred. Needs STYL-167. |
 | system.batch2.porting-completed | 20. Port completed | Template ready, trigger deferred. Needs STYL-167. |
 | system.batch2.porting-failed | 20. Port did not complete | Template ready, trigger deferred. Needs STYL-167. |
+| system.batch2.sms-allowance-runout | Texts used up | Sent when the SMS allowance and packs reach zero. Once per calendar month. Not gated by the batch 2 flag. |
 
 ## system.batch2.auto-topup-receipt
 
@@ -532,5 +533,25 @@ Reply to this email and it will reach StyleFlo support.
     
   </div>
 </div>
+```
+
+## system.batch2.sms-allowance-runout
+
+### Subject
+
+StyleFlo text allowance has run out
+
+### Text
+
+```
+Hello,
+
+Booking reminders for Harbour Salon have paused because there are no texts left on the monthly allowance or text packs.
+
+Buy a one-off text pack from billing to start reminders again. The pack is a single payment and lasts 3 months.
+
+This email is sent once in each calendar month while the allowance is still used up.
+
+Reply to this email and it will reach StyleFlo support.
 ```
 

@@ -199,7 +199,7 @@ test.describe('STYL-315 Foundation voice renewal', () => {
       insertedLandline = true;
     }
 
-    const invoiceId = 'in_styl315_with_landline';
+    const invoiceId = `in_styl315_with_landline_${Date.now()}`;
     const result = await handleStripeBillingEvent(renewalInvoice(invoiceId), { supabaseAdmin: admin });
     expect(result.status).toBe(200);
 

@@ -41,6 +41,14 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Missing session_id' }, { status: 400 });
     }
 
+    if (
+      sessionId.includes('{CHECKOUT_SESSION_ID}')
+      || sessionId.includes('%7B')
+      || sessionId.includes('%7b')
+    ) {
+      return NextResponse.json({ error: 'Invalid session_id' }, { status: 400 });
+    }
+
     if (isMockCheckoutSessionId(sessionId)) {
       if (resolveAppEnv(process.env) === 'production') {
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -120,8 +128,15 @@ export async function GET(req: Request) {
       is_trial_checkout: isTrialCheckout,
       recurring_amount: recurringAmount,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const code = typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: string }).code)
+      : '';
+    const message = err instanceof Error ? err.message : 'Failed to fetch session details';
     console.error('[Session Details API] Error:', err);
-    return NextResponse.json({ error: err.message || 'Failed to fetch session details' }, { status: 500 });
+    if (code === 'resource_missing' || /no such checkout\.session/i.test(message)) {
+      return NextResponse.json({ error: 'Checkout session not found' }, { status: 404 });
+    }
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
