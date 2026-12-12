@@ -12,6 +12,7 @@ import {
 } from './telephony/voice-minute-gate';
 import { PLAN_VOICE_PREFIX } from './billing/credit-grant-keys';
 import {
+  isMonthlyAllowanceSectorTag,
   isPurchasedPackSectorTag,
   resolveAllocationExpiresAt,
 } from './billing/credit-allocation-policy';
@@ -119,6 +120,48 @@ export const VOICE_CONSUMPTION_FEATURE_IDS = [
 ] as const;
 
 export const VOICE_USAGE_FEATURE_ID = 'voice_minutes';
+export const SMS_USAGE_FEATURE_ID = 'sms_messages';
+
+export type SmsMeteringBalance = {
+  allocated: number;
+  consumed: number;
+  remaining: number;
+};
+
+/**
+ * Total SMS allowance: mobile bolt-on monthly ledger grants plus purchased packs (STYL-463 / STYL-457 parity).
+ */
+export function resolveSmsAllowance(input: {
+  packAllocated: number;
+  packConsumed: number;
+  monthlyAllowanceInLedger: number;
+  addonCatalogLimit: number;
+  currentPeriodConsumed: number;
+}): SmsMeteringBalance {
+  const packAllocated = Number(input.packAllocated || 0);
+  const monthlyAllowance = Number(input.monthlyAllowanceInLedger || 0);
+  const addonCatalogLimit = Number(input.addonCatalogLimit || 0);
+
+  let allocated = 0;
+  let consumed = 0;
+
+  if (packAllocated > 0) {
+    allocated = packAllocated + monthlyAllowance;
+    consumed = Number(input.packConsumed || 0);
+  } else if (monthlyAllowance > 0) {
+    allocated = monthlyAllowance;
+    consumed = Number(input.currentPeriodConsumed || 0);
+  } else if (addonCatalogLimit > 0) {
+    allocated = addonCatalogLimit;
+    consumed = Number(input.currentPeriodConsumed || 0);
+  } else {
+    allocated = 0;
+    consumed = packAllocated > 0 ? Number(input.packConsumed || 0) : Number(input.currentPeriodConsumed || 0);
+  }
+
+  const remaining = Math.max(0, allocated - consumed);
+  return { allocated, consumed, remaining };
+}
 
 export function isVoiceConsumptionFeature(featureId: string | null | undefined): boolean {
   return (
@@ -322,6 +365,75 @@ export async function loadPurchasedPackVoiceAllocationInLedger(
   return { quantity, error: null };
 }
 
+export async function loadPurchasedPackSmsAllocationInLedger(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+  now = new Date(),
+): Promise<{ quantity: number; error: string | null }> {
+  const threeMonthsAgo = new Date(now);
+  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+  const result = await supabase
+    .from('usage_ledger')
+    .select('quantity, sector_tag')
+    .eq('tenant_id', tenantId)
+    .eq('usage_type', 'allocation')
+    .eq('feature_id', SMS_USAGE_FEATURE_ID)
+    .gte('expires_at', now.toISOString())
+    .gte('billing_period_start', threeMonthsAgo.toISOString());
+  if (result?.error) {
+    return { quantity: 0, error: result.error.message || 'usage_ledger read failed' };
+  }
+  const quantity = (result?.data ?? []).reduce((sum: number, row: { quantity?: number | null; sector_tag?: string | null }) => {
+    if (!isPurchasedPackSectorTag(row.sector_tag)) return sum;
+    return sum + Number(row.quantity || 0);
+  }, 0);
+  return { quantity, error: null };
+}
+
+export async function loadMonthlySmsAllowanceInLedger(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+  now = new Date(),
+): Promise<{ quantity: number; error: string | null }> {
+  const result = await supabase
+    .from('usage_ledger')
+    .select('quantity, sector_tag')
+    .eq('tenant_id', tenantId)
+    .eq('usage_type', 'allocation')
+    .eq('feature_id', SMS_USAGE_FEATURE_ID)
+    .gte('expires_at', now.toISOString());
+  if (result?.error) {
+    return { quantity: 0, error: result.error.message || 'usage_ledger read failed' };
+  }
+  const quantity = (result?.data ?? []).reduce((sum: number, row: { quantity?: number | null; sector_tag?: string | null }) => {
+    if (!isMonthlyAllowanceSectorTag(row.sector_tag)) return sum;
+    return sum + Number(row.quantity || 0);
+  }, 0);
+  return { quantity, error: null };
+}
+
+export async function loadMonthlyVoiceAllowanceInLedger(
+  tenantId: string,
+  supabase: { from: (table: string) => any } = createAdminClient(),
+  now = new Date(),
+): Promise<{ quantity: number; error: string | null }> {
+  const result = await supabase
+    .from('usage_ledger')
+    .select('quantity, sector_tag')
+    .eq('tenant_id', tenantId)
+    .eq('usage_type', 'allocation')
+    .eq('feature_id', 'voice_minutes')
+    .gte('expires_at', now.toISOString());
+  if (result?.error) {
+    return { quantity: 0, error: result.error.message || 'usage_ledger read failed' };
+  }
+  const quantity = (result?.data ?? []).reduce((sum: number, row: { quantity?: number | null; sector_tag?: string | null }) => {
+    if (!isMonthlyAllowanceSectorTag(row.sector_tag)) return sum;
+    return sum + Number(row.quantity || 0);
+  }, 0);
+  return { quantity, error: null };
+}
+
 export async function loadPlanVoiceAllocationInLedger(
   tenantId: string,
   supabase: { from: (table: string) => any } = createAdminClient(),
@@ -379,13 +491,22 @@ export async function loadTenantVoiceGateAllowance(
     planTier,
   });
 
+  const monthlyVoiceRead = await loadMonthlyVoiceAllowanceInLedger(tenantId, supabase);
+  if (monthlyVoiceRead.error) {
+    return { ok: false, error: monthlyVoiceRead.error };
+  }
+
   let currentPeriodConsumed = balanceRead.balance.voice_minutes_consumed;
-  if (balanceRead.balance.voice_minutes_allocated <= 0 && catalogLimit !== undefined) {
+  const usesMonthlyWindow =
+    balanceRead.balance.voice_minutes_allocated <= 0 && monthlyVoiceRead.quantity > 0;
+  if ((balanceRead.balance.voice_minutes_allocated <= 0 && catalogLimit !== undefined) || usesMonthlyWindow) {
     const period = await loadCurrentPeriodVoiceConsumption(tenantId, supabase);
     if (period.error) {
       return { ok: false, error: period.error };
     }
-    currentPeriodConsumed = period.consumed;
+    if (balanceRead.balance.voice_minutes_allocated <= 0 || usesMonthlyWindow) {
+      currentPeriodConsumed = period.consumed;
+    }
   }
 
   const planMinutes = typeof catalogLimit === 'number' ? catalogLimit : null;
@@ -411,6 +532,7 @@ export async function loadTenantVoiceGateAllowance(
     catalogLimit,
     planVoiceAllocatedInLedger: planVoiceInLedger,
     purchasedPackAllocationInLedger: purchasedPackInLedger,
+    monthlyAllowanceInLedger: monthlyVoiceRead.quantity,
   });
 
   return {
@@ -708,18 +830,45 @@ export async function checkFeatureEntitlement(
       return { allowed: true, limit: effectiveLimit, currentUsage };
     } else {
       const smsClient = dbClient ?? createAdminClient();
-      const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, smsClient);
-      currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
-      const effectiveLimit = balance.sms_allocated > 0 ? balance.sms_allocated : limit;
+      const [monthlySms, periodSms] = await Promise.all([
+        loadMonthlySmsAllowanceInLedger(tenantId, smsClient),
+        loadCurrentPeriodSmsConsumption(tenantId, smsClient),
+      ]);
+      if (monthlySms.error || periodSms.error) {
+        return { allowed: true };
+      }
+      const smsBalance = resolveSmsAllowance({
+        packAllocated: balance.sms_allocated,
+        packConsumed: balance.sms_consumed,
+        monthlyAllowanceInLedger: monthlySms.quantity,
+        addonCatalogLimit: limit == null ? 0 : Number(limit),
+        currentPeriodConsumed: periodSms.consumed,
+      });
+      currentUsage = smsBalance.consumed;
+      const effectiveLimit = smsBalance.allocated;
+      if (effectiveLimit <= 0) {
+        return {
+          allowed: false,
+          limit: 0,
+          currentUsage,
+          error: 'Feature not included in your plan.',
+        };
+      }
       if (currentUsage + requestedVolume > effectiveLimit) {
         return {
           allowed: false,
           limit: effectiveLimit,
           currentUsage,
-          error: `SMS quota exceeded. Allocated: ${effectiveLimit}. Used: ${currentUsage}.`
+          remaining: Math.max(0, effectiveLimit - currentUsage),
+          error: `SMS quota exceeded. Allocated: ${effectiveLimit}. Used: ${currentUsage}.`,
         };
       }
-      return { allowed: true, limit: effectiveLimit, currentUsage };
+      return {
+        allowed: true,
+        limit: effectiveLimit,
+        currentUsage,
+        remaining: Math.max(0, effectiveLimit - currentUsage),
+      };
     }
   }
 
@@ -817,8 +966,21 @@ export async function checkCapacityThresholds(
 
     if (feature.id === 'sms_messages') {
       const balance = await getRolloverBalance(tenantId);
-      const { consumed: monthSms } = await loadCurrentPeriodSmsConsumption(tenantId, supabase);
-      currentUsage = balance.sms_allocated > 0 ? balance.sms_consumed : monthSms;
+      const [monthlySms, periodSms] = await Promise.all([
+        loadMonthlySmsAllowanceInLedger(tenantId, supabase),
+        loadCurrentPeriodSmsConsumption(tenantId, supabase),
+      ]);
+      const catalogCap = limit == null ? 0 : Number(limit);
+      const smsBalance = resolveSmsAllowance({
+        packAllocated: balance.sms_allocated,
+        packConsumed: balance.sms_consumed,
+        monthlyAllowanceInLedger: monthlySms.quantity,
+        addonCatalogLimit: catalogCap,
+        currentPeriodConsumed: periodSms.consumed,
+      });
+      limit = smsBalance.allocated;
+      currentUsage = smsBalance.consumed;
+      if (limit <= 0) continue;
     } else if (feature.id !== 'voice_minutes') {
       // Standard monthly count
       const { data: usageRows } = await supabase

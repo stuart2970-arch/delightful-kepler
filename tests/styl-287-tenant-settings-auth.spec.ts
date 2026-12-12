@@ -218,7 +218,7 @@ test.describe('STYL-287 tenant settings auth', () => {
         tenantId: ACME,
         voice_auto_topup: true,
         voice_auto_topup_threshold: 15,
-        voice_auto_topup_amount: 50,
+        voice_auto_topup_amount: 30,
         voice_auto_topup_price_pence: 3000,
       },
     });
@@ -226,7 +226,7 @@ test.describe('STYL-287 tenant settings auth', () => {
     const body = await topup.json();
     expect(body.tenant.voice_auto_topup).toBe(true);
     expect(body.tenant.voice_auto_topup_threshold).toBe(15);
-    expect(body.tenant.voice_auto_topup_amount).toBe(7);
+    expect(body.tenant.voice_auto_topup_amount).toBe(30);
     expect(body.tenant.voice_auto_topup_price_pence).toBe(900);
   });
 });

@@ -606,7 +606,7 @@ test.describe('STYL-197 inbound minute gate', () => {
     expect(body).toContain('https://api.vapi.ai/twilio/inbound_call');
     expect(body).not.toContain(INBOUND_MINUTES_EXHAUSTED_MESSAGE);
     expect(warns.join('\n')).not.toContain('[Telephony Inbound] BLOCK');
-    expect(logs.join('\n')).toContain('reason: plan_default');
+    expect(logs.join('\n')).toContain('reason: under_allowance');
     expect(logs.join('\n')).toContain('allowance: 10');
   });
 

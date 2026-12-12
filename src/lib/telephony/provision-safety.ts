@@ -11,6 +11,27 @@ export function isImmutableVapiPhoneNumberId(phoneNumberId: string): boolean {
   return VAPI_IMMUTABLE_PHONE_NUMBER_ID_PREFIXES.some((prefix) => id.startsWith(prefix.toLowerCase()));
 }
 export const PENDING_RESERVATION_TTL_MS = 10 * 60 * 1000;
+export const VAPI_PHONE_DISPLAY_NAME_MAX_LENGTH = 40;
+
+/** Shown to tenants when paid-number provisioning fails after purchase (no vendor names). */
+export const TELEPHONY_PROVISION_USER_ERROR =
+  "We couldn't set up that number. Please try again or contact support.";
+
+export function formatVapiPhoneDisplayName(tenantId: string): string {
+  const id = tenantId.trim();
+  const shortId = id.slice(0, 8);
+  const name = `StyleFlo ${shortId}`;
+  if (name.length <= VAPI_PHONE_DISPLAY_NAME_MAX_LENGTH) return name;
+  return name.slice(0, VAPI_PHONE_DISPLAY_NAME_MAX_LENGTH);
+}
+
+export function trimVapiErrorBodyForLog(raw: string, maxLen = 500): string {
+  let text = raw.trim().slice(0, maxLen);
+  text = text.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]');
+  text = text.replace(/"twilioAuthToken"\s*:\s*"[^"]*"/gi, '"twilioAuthToken":"[redacted]"');
+  text = text.replace(/"authorization"\s*:\s*"[^"]*"/gi, '"authorization":"[redacted]"');
+  return text;
+}
 
 export class VendorTimeoutError extends Error {
   readonly label: string;
@@ -119,7 +140,7 @@ export function buildVapiPhoneImportPayload(input: {
       url: `${input.appUrl.replace(/\/+$/, '')}/api/webhooks/vapi/assistant`,
       headers: { 'X-Vapi-Secret': secret },
     },
-    name: `StyleFlo Tenant ${input.tenantId}`,
+    name: formatVapiPhoneDisplayName(input.tenantId),
   };
 }
 
@@ -181,6 +202,16 @@ export async function importTwilioNumberToVapi(input: {
       body: JSON.stringify(input.payload),
     });
     if (!res.ok) {
+      const bodyText = await res.text().catch(() => '');
+      const logged = trimVapiErrorBodyForLog(bodyText);
+      if (logged) {
+        console.error('[Telephony Provisioning] Vapi phone import failed', {
+          status: res.status,
+          body: logged,
+        });
+      } else {
+        console.error('[Telephony Provisioning] Vapi phone import failed', { status: res.status });
+      }
       return { ok: false, error: `Vapi import failed (${res.status}).` };
     }
     const body = await res.json().catch(() => ({}));
@@ -303,8 +334,9 @@ export async function reserveTenantPhonePurchase(
   tenantId: string,
   nowMs = Date.now(),
 ): Promise<
-  | { ok: true; reconcile?: false }
+  | { ok: true; reconcile?: false; reconcileOrphan?: false }
   | { ok: true; reconcile: true; reservation: PurchaseReservationRow }
+  | { ok: true; reconcileOrphan: true; reservation: PurchaseReservationRow }
   | { ok: false; status: 409 | 500; error: string }
 > {
   const table = store.from('tenant_phone_number_purchases');
@@ -331,6 +363,9 @@ export async function reserveTenantPhonePurchase(
           };
         }
         return { ok: true, reconcile: true, reservation: claimed.reservation };
+      }
+      if ((existing.data.status || '').trim() === 'orphan') {
+        return { ok: true, reconcileOrphan: true, reservation: existing.data as PurchaseReservationRow };
       }
       if (isPendingReservationExpired(existing.data, nowMs)) {
         const reclaimed = await reclaimExpiredPendingPurchase(store, tenantId, nowMs);
@@ -395,6 +430,33 @@ export async function saveReservationPhoneNumber(
     phone_number: phoneNumber,
     updated_at: new Date().toISOString(),
   }).eq('tenant_id', tenantId);
+}
+
+export async function reclaimOrphanPurchaseForRetry(
+  store: PurchaseStore,
+  tenantId: string,
+): Promise<{ reclaimed: boolean; error: { message?: string } | null }> {
+  const result = await store
+    .from('tenant_phone_number_purchases')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('status', 'orphan')
+    .select('tenant_id');
+  if (result?.error) {
+    return { reclaimed: false, error: result.error };
+  }
+  const rows = Array.isArray(result?.data) ? result.data : result?.data ? [result.data] : [];
+  if (!rows.length) {
+    return { reclaimed: false, error: null };
+  }
+  const inserted = await store.from('tenant_phone_number_purchases').insert({
+    tenant_id: tenantId,
+    status: 'pending',
+  });
+  if (inserted.error) {
+    return { reclaimed: false, error: inserted.error };
+  }
+  return { reclaimed: true, error: null };
 }
 
 export async function claimUnknownPhonePurchase(
