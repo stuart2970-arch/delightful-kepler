@@ -7,6 +7,7 @@ import { voiceCallBillableMinutes } from '@/lib/voice/voice-call-billable-minute
 import { purgeSavedVapiCallAfterIngest } from '@/lib/voice/vapi-call-delete';
 import { resolveVapiCallCostUsd, resolveVapiEndedReason } from '@/lib/voice/vapi-call-ingest-fields';
 import { maybeRaiseVapiEndedReasonOpsAlerts } from '@/lib/voice/vapi-voice-ops-alert';
+import { readConversationLeadState } from '@/lib/lead-notification/conversation-state';
 
 type AdminClient = SupabaseClient;
 
@@ -274,16 +275,10 @@ export async function handleEndOfCallReport(
     const channel = isPhoneCall ? 'phone' : 'web_voice';
 
     let resultedInBooking = transcript.includes('[BOOK_MEETING:');
-    if (!resultedInBooking && transcript) {
-      const { data: tenant } = await supabase.from('tenants').select('booking_url').eq('id', tenantId).maybeSingle();
-      if (tenant?.booking_url && transcript.includes(tenant.booking_url)) {
-        resultedInBooking = true;
-      }
-    }
 
     const { data: existingConv, error: existingError } = await supabase
       .from('conversations')
-      .select('id, chatbot_id')
+      .select('id, chatbot_id, configuration_json, resulted_in_booking')
       .eq('tenant_id', tenantId)
       .eq('user_session_id', sessionId)
       .maybeSingle();
@@ -291,6 +286,23 @@ export async function handleEndOfCallReport(
       await releaseClaim();
       console.error('[Vapi Webhook] Conversation lookup failed', { callId, code: existingError.code });
       return NextResponse.json({ error: 'Could not store the call report' }, { status: 500 });
+    }
+
+    if (!resultedInBooking && existingConv) {
+      if (existingConv.resulted_in_booking) {
+        resultedInBooking = true;
+      } else {
+        const leadState = readConversationLeadState(existingConv.configuration_json);
+        if (leadState.dashboard_calendar_booked) {
+          resultedInBooking = true;
+        }
+      }
+    }
+    if (!resultedInBooking && transcript) {
+      const { data: tenant } = await supabase.from('tenants').select('booking_url').eq('id', tenantId).maybeSingle();
+      if (tenant?.booking_url && transcript.includes(tenant.booking_url)) {
+        resultedInBooking = true;
+      }
     }
 
     let targetConvId: string | null = null;

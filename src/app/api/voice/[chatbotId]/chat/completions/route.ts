@@ -19,6 +19,7 @@ import { loadVoiceSalon } from '@/lib/voice-salon';
 import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { ensureVoiceConversation } from '@/lib/voice/ensure-voice-conversation';
 import { enforceVoiceCompletionRateLimits } from '@/lib/voice/voice-completion-rate-limit';
+import { voiceBookingConfirmationSpeech } from '@/lib/voice/voice-booking-speech';
 
 export const maxDuration = 300;
 
@@ -332,10 +333,11 @@ CRITICAL SCHEDULING & BOOKING RULES FOR VOICE CALLS:
 - RULE 1e (PREVENT REDUNDANT QUESTIONS): Never ask the caller for information they have already provided on this call (such as day, time, service, or staff choice). If day and time were already provided (e.g., "Friday at 8 PM"), immediately check availability using [CHECK_AVAILABILITY] without asking "What day and time were you hoping to book?" again.
 - RULE 1f (STAFF CONSISTENCY LOCK): Keep the caller's requested staff member locked throughout this call. DO NOT switch staff members in subsequent turns unless the caller explicitly requests to change staff, or the requested staff member has zero availability.
 - RULE 2 (CHECK AVAILABILITY FIRST): Once you know the Staff ID (or 'ANY') and Service ID, you MUST check availability before offering or confirming any slot. Reply politely (e.g. "Let me check availability for Friday at 8 PM for you"), and append EXACTLY: [CHECK_AVAILABILITY: StaffID, ServiceID, StartDate, EndDate]. StartDate and EndDate should be ISO strings WITH the ${timezone} offset (e.g. +01:00).
-- RULE 3 (DETAILS CAPTURE): Once an available slot is confirmed by checking availability, ask the caller for BOTH their email address AND mobile phone number before finalizing the booking.
-- RULE 3b (MANDATORY LETTER-BY-LETTER EMAIL READBACK OVER VOICE): Over voice calls, names and email addresses are frequently mistranscribed or misheard (e.g., "stuart" transcribed as "stewart", "john" as "jon"). When the caller provides their email address, you MUST read back the username portion by spelling it out LETTER-BY-LETTER (for example: "Is that s - t - u - a - r - t 2 9 7 at hotmail dot com?") and ask the caller to confirm if that exact spelling is correct BEFORE calling [BOOK_MEETING].
-- RULE 3c (EMAIL CORRECTION & RE-CONFIRMATION): If the caller corrects any letter or spelling of their email (e.g. "No, it is s - t - u - a - r - t"), update the email address, read back the corrected spelling letter-by-letter to confirm, and only then proceed with executing [BOOK_MEETING].
-- RULE 4 (EXECUTE BOOKING): Once you have BOTH their email (spelled out and confirmed) and mobile phone number, execute the booking by outputting EXACTLY: [BOOK_MEETING: StaffID, ServiceID, CustomerName, CustomerEmail, CustomerPhone, StartTime, EndTime].
+- RULE 3 (DETAILS CAPTURE — TWO STEPS): Once an available slot is confirmed, collect contact details in order: (1) email address, confirm spelling once; (2) mobile phone number, confirm once. Do not ask for both in one breath and do not move to [BOOK_MEETING] until both are confirmed.
+- RULE 3b (ONE EMAIL READBACK ONLY): When the caller first gives their email (or corrects it), read back the username LETTER-BY-LETTER exactly once (for example: "Is that s - t - u - a - r - t 2 9 7 at hotmail dot com?") and ask yes or no. After they confirm the email, NEVER read the email back again on later turns unless they explicitly correct the spelling.
+- RULE 3c (PHONE IN CHUNKS): Callers often dictate mobile numbers in short pauses (e.g. "079", then "1234", then "5678"). Treat consecutive user turns that are mostly digits as ONE phone number being assembled. Acknowledge the digits received and ask them to continue — do NOT repeat the email readback and do not restart contact collection.
+- RULE 3d (PHONE READBACK): Once the full mobile number is captured, read the complete number back once and ask the caller to confirm before booking.
+- RULE 4 (EXECUTE BOOKING): After email and mobile are both confirmed, say only a brief holding line (for example "One moment while I book that for you.") — do NOT say the appointment is already confirmed — then output EXACTLY: [BOOK_MEETING: StaffID, ServiceID, CustomerName, CustomerEmail, CustomerPhone, StartTime, EndTime]. The system will speak the final confirmation after the booking runs; do not confirm twice.
 - RULE 4b (SUCCESSFUL BOOKING LOCK): Once a booking has been executed by [BOOK_MEETING], the appointment is LOCKED AND CONFIRMED. You are STRICTLY FORBIDDEN from running [CHECK_AVAILABILITY] again for the same booking turn, or claiming the slot was taken by someone else.
 - RULE 5: Use exact UUID strings for StaffID and ServiceID from JSON configs (or 'ANY' for StaffID).
 ` : '';
@@ -594,7 +596,7 @@ ${globalDisclaimer}`;
               // Nothing streamed yet: stream pre-bracket text or fallback holding phrase so caller hears exactly one phrase
               const phrase = preBracketText || (availMatch 
                 ? 'Let me just check that for you. '
-                : 'Thank you! Processing your booking confirmation now... ');
+                : 'One moment while I book that for you. ');
               holdingPhraseSpoken = phrase.trim();
 
               const fillerChunk = {
@@ -664,6 +666,10 @@ ${globalDisclaimer}`;
 
             const isBookingSuccess = bookMatch && bookingResultKind(toolResult) === 'booked';
             if (isBookingSuccess && voiceConversation?.id) {
+              await supabaseAdmin
+                .from('conversations')
+                .update({ resulted_in_booking: true })
+                .eq('id', voiceConversation.id);
               const { data: integrations } = await supabaseAdmin
                 .from('tenant_integrations')
                 .select('provider, refresh_token')
@@ -680,9 +686,26 @@ ${globalDisclaimer}`;
                 await markDashboardCalendarBooked(supabaseAdmin, voiceConversation.id);
               }
             }
+            const bookingConfirmation = isBookingSuccess && bookMatch
+              ? voiceBookingConfirmationSpeech({
+                  toolResult,
+                  staffId: requestedStaffId,
+                  serviceId: targetServiceId,
+                  slotStart: bookMatch[6].trim().replace(/['"]/g, ''),
+                  custEmail: bookMatch[4].trim().replace(/['"]/g, ''),
+                  timezone,
+                  services: Array.isArray(servicesRes)
+                    ? servicesRes.map((row) => ({ id: String((row as { id?: string }).id), name: (row as { name?: string }).name }))
+                    : [],
+                  staff: Array.isArray(staffRes)
+                    ? staffRes.map((row) => ({ id: String((row as { id?: string }).id), name: (row as { name?: string }).name }))
+                    : [],
+                })
+              : null;
+
             const directSpeech = toolFailed
               ? calendarFallbackMessage('unreachable', bookingUrl)
-              : directAvailabilitySpeech(availabilityOutcome, toolResult);
+              : bookingConfirmation || directAvailabilitySpeech(availabilityOutcome, toolResult);
 
             if (directSpeech) {
               const fallbackSpeech = directSpeech;
@@ -697,9 +720,7 @@ ${globalDisclaimer}`;
               };
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(fallbackChunk)}\n\n`));
             } else {
-              const pass2Prompt = isBookingSuccess
-                ? `[SYSTEM BOOKING SUCCESS RESULT]:\n${toolResult}\nCRITICAL INSTRUCTION: The booking WAS EXECUTED SUCCESSFULLY and IS CONFIRMED. DO NOT check availability again. DO NOT say the slot was taken or unavailable. Enthusiastically and politely confirm to the customer that their appointment is booked!`
-                : `[SYSTEM RESULT]:\n${toolResult}\nSpeak the result naturally to the caller in plain conversational English without markdown, codes, or bracket tags. CRITICAL INSTRUCTION: Maintain the exact staff member (${requestedStaffId !== 'ANY' ? 'the requested staff member' : 'any available staff member'}) and time slot agreed upon by the caller. DO NOT switch staff members unless the caller explicitly asked to change staff or the requested staff member has zero availability. If the result says a calendar could not be checked, do not invent times for that person.`;
+              const pass2Prompt = `[SYSTEM RESULT]:\n${toolResult}\nSpeak the result naturally to the caller in plain conversational English without markdown, codes, or bracket tags. CRITICAL INSTRUCTION: Maintain the exact staff member (${requestedStaffId !== 'ANY' ? 'the requested staff member' : 'any available staff member'}) and time slot agreed upon by the caller. DO NOT switch staff members unless the caller explicitly asked to change staff or the requested staff member has zero availability. If the result says a calendar could not be checked, do not invent times for that person.`;
 
               try {
                 const mockPass2Text = Array.isArray(mockPass2Reply) ? mockPass2Reply.join('') : mockPass2Reply;
