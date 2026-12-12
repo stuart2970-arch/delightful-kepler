@@ -121,7 +121,10 @@
       "src/app/api/voice/**",
       "src/app/api/voice-personas/**",
       "src/app/api/telephony/inbound/**",
-      "src/app/api/webhooks/vapi/**"
+      "src/app/api/webhooks/vapi/**",
+      "public/audio/ambient/**",
+      "src/widget/**",
+      "src/components/dashboard-views/ChatbotManagerView.tsx"
     ],
     "channels-meta-whatsapp": [
       "src/lib/channels/**",
