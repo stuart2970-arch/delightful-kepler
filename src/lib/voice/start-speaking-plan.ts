@@ -2,7 +2,7 @@
 export const VAPI_VOICE_START_SPEAKING_PLAN = {
   waitSeconds: 0.7,
   smartEndpointingEnabled: true,
-  transcriberEndpointingPlan: {
+  transcriptionEndpointingPlan: {
     onPunctuationSeconds: 0.2,
     onNoPunctuationSeconds: 0.65,
     onNumberSeconds: 1.2,
