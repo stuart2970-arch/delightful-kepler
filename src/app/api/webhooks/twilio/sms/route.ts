@@ -147,8 +147,11 @@ export async function POST(request: NextRequest) {
     }
 
     return twimlResponse(outcome.message);
-  } catch {
-    console.error('[Twilio SMS Webhook] Error');
-    return twimlResponse('Thank you for contacting us. We have received your message and will get back to you shortly.');
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : String(err);
+    console.error('[Twilio SMS Webhook] Error:', errMessage);
+    return twimlResponse(
+      'Sorry, we could not process your message just now. Please try again in a moment.',
+    );
   }
 }
