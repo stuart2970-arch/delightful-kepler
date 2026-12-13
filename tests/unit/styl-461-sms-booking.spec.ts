@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildSmsUserSessionId, smsConversationIdleMs } from '@/lib/twilio-sms/session';
+import {
+  buildFreshSmsUserSessionId,
+  buildSmsUserSessionId,
+  smsConversationIdleMs,
+} from '@/lib/twilio-sms/session';
 import { buildSmsSystemPrompt } from '@/lib/twilio-sms/prompt';
 import { runSmsAssistantTurn } from '@/lib/twilio-sms/run-turn';
 import { BOOKING_UNCONFIRMED_SUFFIX } from '@/lib/chat/stream-reply';
@@ -11,6 +15,14 @@ test.describe('STYL-461 SMS booking helpers', () => {
   test('session key is stable per sender and idle window matches web chat', () => {
     expect(buildSmsUserSessionId('+447700900123')).toBe('twilio_sms_+447700900123');
     expect(smsConversationIdleMs()).toBe(CHAT_CONVERSATION_IDLE_MS);
+  });
+
+  test('fresh session id extends canonical key after idle gap', () => {
+    const base = buildSmsUserSessionId('+447700900123');
+    const fresh = buildFreshSmsUserSessionId('+447700900123');
+    expect(fresh.startsWith(`${base}_`)).toBe(true);
+    expect(fresh).not.toBe(base);
+    expect(buildFreshSmsUserSessionId('+447700900123')).not.toBe(fresh);
   });
 
   test('SMS system prompt requires availability and booking tags for calendar tenants', () => {
