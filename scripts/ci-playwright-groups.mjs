@@ -224,6 +224,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
     matchers: [
       /tests\/twilio-sms\.spec\.ts$/,
       /tests\/styl-461-sms-booking\.spec\.ts$/,
+      /tests\/styl-461-sms-idle-thread\.spec\.ts$/,
       /styl-462-sms-opt-out\.spec\.ts$/,
       /tests\/sms-reminders-settings\.spec\.ts$/,
       /tests\/sms-reminder-message\.spec\.ts$/,

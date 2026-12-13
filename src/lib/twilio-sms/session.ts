@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   CHAT_CONVERSATION_IDLE_MS,
@@ -9,6 +10,18 @@ export const SMS_CHANNEL = 'sms' as const;
 export function buildSmsUserSessionId(senderE164: string): string {
   const digits = senderE164.replace(/[^\d+]/g, '');
   return `twilio_sms_${digits || 'unknown'}`;
+}
+
+/** New thread after the idle window — unique per tenant (STYL-461 / STYL-430 index). */
+export function buildFreshSmsUserSessionId(senderE164: string): string {
+  return `${buildSmsUserSessionId(senderE164)}_${randomUUID()}`;
+}
+
+function isDuplicateSessionInsertError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === '23505') return true;
+  const msg = (error.message || '').toLowerCase();
+  return msg.includes('duplicate key') || msg.includes('conversations_tenant_session_uidx');
 }
 
 type EnsureSmsConversationParams = {
@@ -34,14 +47,16 @@ export async function ensureSmsConversation(
   params: EnsureSmsConversationParams,
 ): Promise<SmsConversationRow> {
   const nowMs = params.nowMs ?? Date.now();
-  const userSessionId = buildSmsUserSessionId(params.senderE164);
+  const canonicalSessionId = buildSmsUserSessionId(params.senderE164);
 
   const { data: latestConversation, error: convError } = await supabase
     .from('conversations')
-    .select('id, created_at, channel, caller_number')
+    .select('id, created_at, channel, caller_number, user_session_id')
     .eq('tenant_id', params.tenantId)
     .eq('chatbot_id', params.chatbotId)
-    .eq('user_session_id', userSessionId)
+    .or(
+      `user_session_id.eq.${canonicalSessionId},user_session_id.like.${canonicalSessionId}_%,caller_number.eq.${params.senderE164}`,
+    )
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -83,17 +98,30 @@ export async function ensureSmsConversation(
     return { id: reuseId, channel: SMS_CHANNEL, caller_number: params.senderE164 };
   }
 
-  const { data: created, error: createError } = await supabase
-    .from('conversations')
-    .insert({
-      tenant_id: params.tenantId,
-      chatbot_id: params.chatbotId,
-      user_session_id: userSessionId,
-      channel: SMS_CHANNEL,
-      caller_number: params.senderE164,
-    })
-    .select('id, channel, caller_number')
-    .single();
+  const startingFreshThread = Boolean(latestConversation);
+  let userSessionId = startingFreshThread
+    ? buildFreshSmsUserSessionId(params.senderE164)
+    : canonicalSessionId;
+
+  const insertRow = () =>
+    supabase
+      .from('conversations')
+      .insert({
+        tenant_id: params.tenantId,
+        chatbot_id: params.chatbotId,
+        user_session_id: userSessionId,
+        channel: SMS_CHANNEL,
+        caller_number: params.senderE164,
+      })
+      .select('id, channel, caller_number')
+      .single();
+
+  let { data: created, error: createError } = await insertRow();
+
+  if (isDuplicateSessionInsertError(createError) && userSessionId === canonicalSessionId) {
+    userSessionId = buildFreshSmsUserSessionId(params.senderE164);
+    ({ data: created, error: createError } = await insertRow());
+  }
 
   if (createError || !created) {
     throw new Error(`SMS conversation creation failed: ${createError?.message || 'unknown'}`);
