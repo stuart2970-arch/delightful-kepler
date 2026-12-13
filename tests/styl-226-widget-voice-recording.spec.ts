@@ -23,7 +23,7 @@ test.describe('STYL-226: widget web calls do not record and use our webhook', ()
       startSpeakingPlan: {
         waitSeconds: 0.7,
         smartEndpointingEnabled: true,
-        transcriberEndpointingPlan: {
+        transcriptionEndpointingPlan: {
           onNumberSeconds: 1.2,
         },
       },

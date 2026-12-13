@@ -146,6 +146,10 @@ This runbook documents the key fixes and architecture enhancements implemented d
 
 ### Session Chat History Log
 
+### Session (Vapi web call 400 — transcriptionEndpointingPlan — 13 Dec 2026)
+* **User / Stuart**: Staging Vapi `POST /call/web` returned HTTP 400 (surfaced as 502 `vapi_upstream`) because `startSpeakingPlan` used unknown field `transcriberEndpointingPlan`; Vapi expects `transcriptionEndpointingPlan` (STYL-453 / PR #212).
+* **Agent**: Renamed the key in `src/lib/voice/start-speaking-plan.ts` (shared by web-call seal and phone `assistant-request` webhook). Kept timings 0.2 / 0.65 / 1.2. Extended `tests/unit/styl-453-voice-start-speaking-plan.spec.ts` to assert Vapi-accepted keys only; updated `tests/styl-226-widget-voice-recording.spec.ts`. No migration was applied.
+
 ### Session (PR #237 staging merge — misc CI shutdown — 11 Dec 2026)
 * **Agent**: Merged `origin/staging` into `cursor/staging-billing-fixes-cc85`; README kept both the billing purchase-fix session note and the Telephony Vapi session note from #236. Playwright misc on `a5aa3a0` ended when the GitHub runner received a shutdown signal; no failing assertion was in the log. This note retriggers CI. No migration was applied.
 
