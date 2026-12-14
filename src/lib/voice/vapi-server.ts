@@ -9,6 +9,7 @@
  */
 
 import { applyVapiNoRecordingFlags } from '@/lib/voice/vapi-recording-policy';
+import { VAPI_VOICE_START_SPEAKING_PLAN } from '@/lib/voice/start-speaking-plan';
 
 export const VAPI_SERVER_MESSAGES = [
   'conversation-update',
@@ -99,6 +100,9 @@ export function sealWebCallAssistant(
   for (const [key, value] of Object.entries(input || {})) {
     if (DROPPED_ASSISTANT_KEYS.has(key)) continue;
     assistant[key] = value;
+  }
+  if (!assistant.startSpeakingPlan) {
+    assistant.startSpeakingPlan = VAPI_VOICE_START_SPEAKING_PLAN;
   }
   assistant.serverMessages = [...VAPI_SERVER_MESSAGES];
   assistant.server = {
