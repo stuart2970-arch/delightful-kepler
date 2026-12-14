@@ -57,7 +57,11 @@ test.describe('STYL-404 calendar push review fixes', () => {
             }),
             update: () => ({
               eq: () => ({
-                eq: () => Promise.resolve({ error: null }),
+                eq: () => ({
+                  eq: () => ({
+                    eq: () => Promise.resolve({ error: null }),
+                  }),
+                }),
               }),
             }),
           }

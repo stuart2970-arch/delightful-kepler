@@ -14,6 +14,7 @@ import {
   APPOINTMENT_STATUS_CANCELLED,
 } from '@/lib/booking/appointment-status';
 import { sendBusinessBookingCancelledEmail } from '@/lib/booking/notify-business-booking-change';
+import { writeManageBookingAudit } from '@/lib/booking/booking-audit-log';
 
 function getSupabaseAdmin(): SupabaseClient {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -80,8 +81,31 @@ export async function cancelBookingViaManage(appointmentId: string): Promise<{ o
     .eq('status', APPOINTMENT_STATUS_BOOKED);
 
   if (updateError) {
+    await writeManageBookingAudit(admin, {
+      tenantId: appt.tenant_id as string,
+      outcome: 'rejected',
+      reason: 'customer_cancel_db_update_failed',
+      httpStatus: 500,
+      staffId: appt.staff_id as string,
+      serviceId: appt.service_id as string,
+      slotStart: appt.start_time as string,
+      slotEnd: appt.end_time as string,
+      customerEmail: appt.customer_email as string,
+    });
     return { ok: false, message: 'We could not cancel this booking. Please try again or contact the small business.' };
   }
+
+  await writeManageBookingAudit(admin, {
+    tenantId: appt.tenant_id as string,
+    outcome: 'accepted',
+    reason: 'customer_cancel',
+    httpStatus: 200,
+    staffId: appt.staff_id as string,
+    serviceId: appt.service_id as string,
+    slotStart: appt.start_time as string,
+    slotEnd: appt.end_time as string,
+    customerEmail: appt.customer_email as string,
+  });
 
   const formattedStart = new Date(appt.start_time as string).toLocaleString('en-GB', { timeZone: timezone });
   try {
@@ -166,10 +190,10 @@ export async function rescheduleBookingViaManage(
     return { ok: false, message: 'We could not verify availability. Please try again later.' };
   }
 
-  const oldEventId = (appt.microsoft_event_id as string | null) || (appt.google_event_id as string | null);
-  if (oldEventId) {
-    await deleteCalendarEvent({ tenantId, staff: staffTarget, eventId: oldEventId });
-  }
+  const oldGoogleEventId = (appt.google_event_id as string | null)?.trim() || null;
+  const oldMicrosoftEventId = (appt.microsoft_event_id as string | null)?.trim() || null;
+  const oldPrimaryEventId = oldMicrosoftEventId || oldGoogleEventId;
+  const hadExternalEvent = Boolean(oldPrimaryEventId);
 
   let newEventId: string | null = null;
   let provider: 'google' | 'microsoft' | undefined;
@@ -188,21 +212,100 @@ export async function rescheduleBookingViaManage(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn('[PublicManage] Calendar recreate failed:', message);
+    if (hadExternalEvent) {
+      await writeManageBookingAudit(admin, {
+        tenantId,
+        outcome: 'rejected',
+        reason: 'customer_reschedule_calendar_create_failed',
+        httpStatus: 500,
+        staffId,
+        serviceId: appt.service_id as string,
+        slotStart: startUtc.toISOString(),
+        slotEnd: endUtc.toISOString(),
+        customerEmail: appt.customer_email as string,
+      });
+      return {
+        ok: false,
+        message: 'We could not reschedule this booking. Please contact the small business.',
+      };
+    }
+  }
+
+  if (hadExternalEvent && !newEventId) {
+    await writeManageBookingAudit(admin, {
+      tenantId,
+      outcome: 'rejected',
+      reason: 'customer_reschedule_calendar_create_missing_id',
+      httpStatus: 500,
+      staffId,
+      serviceId: appt.service_id as string,
+      slotStart: startUtc.toISOString(),
+      slotEnd: endUtc.toISOString(),
+      customerEmail: appt.customer_email as string,
+    });
+    return {
+      ok: false,
+      message: 'We could not reschedule this booking. Please contact the small business.',
+    };
   }
 
   const updates: Record<string, unknown> = {
     start_time: startUtc.toISOString(),
     end_time: endUtc.toISOString(),
-    google_event_id: provider === 'microsoft' ? appt.google_event_id : newEventId,
+    status: APPOINTMENT_STATUS_BOOKED,
+    google_event_id: provider === 'microsoft' ? appt.google_event_id : newEventId ?? appt.google_event_id,
   };
   if (provider === 'microsoft' && newEventId) {
     updates.microsoft_event_id = newEventId;
   }
 
-  const { error } = await admin.from('appointments').update(updates).eq('id', appointmentId);
-  if (error) {
+  let updateQuery = admin
+    .from('appointments')
+    .update(updates)
+    .eq('id', appointmentId)
+    .eq('tenant_id', tenantId)
+    .eq('status', APPOINTMENT_STATUS_BOOKED);
+
+  if (oldGoogleEventId) {
+    updateQuery = updateQuery.eq('google_event_id', oldGoogleEventId);
+  } else if (oldMicrosoftEventId) {
+    updateQuery = updateQuery.eq('microsoft_event_id', oldMicrosoftEventId);
+  }
+
+  const { error, data: updatedRows } = await updateQuery.select('id');
+  if (error || !updatedRows?.length) {
+    await writeManageBookingAudit(admin, {
+      tenantId,
+      outcome: 'rejected',
+      reason: 'customer_reschedule_db_update_failed',
+      httpStatus: 500,
+      staffId,
+      serviceId: appt.service_id as string,
+      slotStart: startUtc.toISOString(),
+      slotEnd: endUtc.toISOString(),
+      customerEmail: appt.customer_email as string,
+    });
+    if (newEventId) {
+      await deleteCalendarEvent({ tenantId, staff: staffTarget, eventId: newEventId });
+    }
     return { ok: false, message: 'We could not reschedule this booking. Please contact the small business.' };
   }
+
+  if (oldPrimaryEventId) {
+    await deleteCalendarEvent({ tenantId, staff: staffTarget, eventId: oldPrimaryEventId });
+  }
+
+  await writeManageBookingAudit(admin, {
+    tenantId,
+    outcome: 'accepted',
+    reason: 'customer_reschedule',
+    httpStatus: 200,
+    staffId,
+    serviceId: appt.service_id as string,
+    slotStart: startUtc.toISOString(),
+    slotEnd: endUtc.toISOString(),
+    customerEmail: appt.customer_email as string,
+  });
 
   return { ok: true };
 }

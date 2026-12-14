@@ -154,11 +154,6 @@ This runbook documents the key fixes and architecture enhancements implemented d
 * **User / Stuart**: Staging Vapi `POST /call/web` returned HTTP 400 (surfaced as 502 `vapi_upstream`) because `startSpeakingPlan` used unknown field `transcriberEndpointingPlan`; Vapi expects `transcriptionEndpointingPlan` (STYL-453 / PR #212).
 * **Agent**: Renamed the key in `src/lib/voice/start-speaking-plan.ts` (shared by web-call seal and phone `assistant-request` webhook). Kept timings 0.2 / 0.65 / 1.2. Extended `tests/unit/styl-453-voice-start-speaking-plan.spec.ts` to assert Vapi-accepted keys only; updated `tests/styl-226-widget-voice-recording.spec.ts`. No migration was applied.
 
-### Session (hotfix main — STYL-453 + #245 only — 14 Dec 2026)
-* **User / Stuart**: Approved promoting staging PR #212 (STYL-453 voice turns) and #245 (Vapi `transcriptionEndpointingPlan` rename) to `main`; excluded #240, #211, #213.
-* **Agent**: Branch `hotfix/styl-453-voice-turns` from `a733f02`; cherry-picked `9a606575` and `ef8a7817` with README/ci-playwright conflict trims (STYL-453 log + matchers only). Verified 14 code/test files match `origin/staging` at `f592a552`.
-* **Verify**: `npm run typecheck`; `npm run test:e2e:agent -- tests/unit/styl-453-voice-start-speaking-plan.spec.ts tests/styl-226-widget-voice-recording.spec.ts` (4 passed).
-
 ### Session (PR #237 staging merge — misc CI shutdown — 11 Dec 2026)
 * **Agent**: Merged `origin/staging` into `cursor/staging-billing-fixes-cc85`; README kept both the billing purchase-fix session note and the Telephony Vapi session note from #236. Playwright misc on `a5aa3a0` ended when the GitHub runner received a shutdown signal; no failing assertion was in the log. This note retriggers CI. No migration was applied.
 
@@ -5277,10 +5272,23 @@ Highlighted adjustments in the modal:
 * **Changes**: `useEmbedVisualViewportBox` pins the drawer and backdrop to `visualViewport` height/offset when the menu is open inside an embed; `useEmbeddedLayout` hydrates from `false` to avoid SSR mismatch; mobile scroll lock uses `visualViewport.width`; Playwright `styl-mobile-drawer-scroll` uses iPhone 13 viewport, asserts tall iframe + `data-embed-vv-height`, scrolls to **Account Settings**, and exercises embedded header **Log out**.
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-mobile-drawer-scroll.spec.ts` (2 passed).
 
+### Session (STYL-456 manage reschedule vs Google push — 10 Dec 2026)
+* **User / Stuart**: High-priority prod incident — customer rescheduled via manage link; appointment row showed new time but `status = cancelled` after a Google calendar push arrived during reschedule. Root cause: public manage reschedule deleted the old calendar event before updating the row; push sync reconciled the still-linked old event id as cancelled. PR into `staging` only; leave prod row `b33e0080-…` unchanged.
+* **Changes**: `rescheduleBookingViaManage` creates the new event, updates the row (`status = booked`, new times, new provider event id, optimistic match on prior event id), then deletes the old event; audit rows via `booking_audit_log` (`manage_link` source migration `20261212140000_styl456_manage_booking_audit_source.sql`). `applyExternalEventStateToAppointment` only cancels when still `booked` and provider event id still matches. Google `sendUpdates: 'all'` on create/delete. Playwright `tests/styl-456-reschedule-push-race.spec.ts` in `booking-calendar` CI group.
+* **Verify**: Local Supabase; `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-456-reschedule-push-race.spec.ts` (3 passed).
+
+### Session (STYL-452 voice ambient background loudness — 10 Dec 2026)
+* **User / Stuart**: Staging web voice calls had overpowering ambient bed (office default ~−40 dBFS RMS). Re-master loud presets to salon level (~−52 dBFS), distinct barber/diner files, dashboard copy/preview parity, phone Vapi webhook consistency, regression test with CI ceilings.
+* **Changes**: Remastered `office.wav` and `coffee-shop.wav` via ffmpeg gain; `barber.wav` derived from salon (EQ/echo/pitch); `diner.wav` derived from restaurant; `src/lib/voice/ambient-audio-levels.ts` + `tests/styl-452-ambient-audio-levels.spec.ts` (ceilings −46 dBFS RMS / −18 dBFS peak); `ChatbotManagerView` copy; Playwright voice area path map for `public/audio/ambient/**`. Widget and `api/webhooks/vapi/assistant` already resolve the same `/audio/ambient/*.wav` URLs.
+* **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npx playwright test tests/styl-452-ambient-audio-levels.spec.ts` (2 passed).
+* **Follow-up (12 Dec 2026)**: Merged `origin/staging` into PR #211; README session log conflict kept both histories. CI failed on `spawnSync ffmpeg ENOENT` — `measureAmbientWavLevels` now parses pcm_s16le WAV in Node (no ffmpeg on Actions runners). Post–PR #213 merge (`62dd2cd`): README kept STYL-456 (#213) and STYL-452 sessions; `ci-playwright-groups.mjs` auto-merged (STYL-456 + STYL-452 matchers).
+
 ### Session (STYL-453 voice booking turn endpointing — 10 Dec 2026)
 * **User / Stuart**: Prod web voice call booked successfully but fragmented mobile dictation ended turns too early (repeated email spell-outs), spoke a double booking confirmation, and saved `resulted_in_booking = false`. Fix on `staging` with regression tests; no Vapi/prod tenant changes.
 * **Changes**: Shared `VAPI_VOICE_START_SPEAKING_PLAN` (web widget, `sealWebCallAssistant`, phone assistant); Deepgram `endpointing` 400ms; voice scheduling rules for one email readback, phone chunks, and single pre-book holding line; successful `[BOOK_MEETING]` uses `formatBookingConfirmation` instead of LLM pass-two; `markDashboardCalendarBooked` and completion route set `resulted_in_booking`; end-of-call report honours `dashboard_calendar_booked` when artifact transcript lacks `BOOK_MEETING` (merged with STYL-472/474 `notifyUsageThreshold` on voice metering).
 * **Verify**: `NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck`; `npm run test:e2e:agent -- tests/styl-453-voice-booking-turns.spec.ts tests/unit/styl-453-voice-start-speaking-plan.spec.ts tests/unit/vapi-deepgram-transcriber.spec.ts tests/styl-226-widget-voice-recording.spec.ts` (12 passed).
+* **Follow-up (12 Dec 2026)**: Merged `origin/staging` at `4af38c9` (PR #240 misc shards, #235, #213, #211); README + `ci-playwright-groups.mjs` kept STYL-452/453 voice matchers and both end-of-call behaviours.
+
 ### Session (STYL-457 voice packs and landline minutes — 10 Dec 2026)
 * **User / Stuart (Highest)**: Prod voice banner Upgrade showed empty voice pack picker because STYL-367 hid `voice_pack` from purchase surfaces; voice packs are on sale again. Landline `invoice_addon` voice grants were not counted in the inbound gate or dashboard banner. Staging voice pack sliding prices were behind prod (£14.99–£39.99, 30–130 minutes). PR base `staging` only.
 * **Root cause**: `HIDDEN_PURCHASE_CATEGORIES` in `public-catalogue.ts`; monthly ledger grants excluded from `loadRolloverBalance` / `resolveVoiceAllowance` (only `one_off` packs rolled in). Repo seed/migrations had £15–£50 and 20–100 minutes vs prod £14.99–£39.99 and 30–130.
@@ -5352,6 +5360,11 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: One PR into `staging` from head `1a33f8ed`. Block inbound AI SMS when texts run out (and when there is no allowance), send one final customer text per run-out period, email at 80% and 100% for texts and voice, keep dashboard banners aligned. British English. Approved email copy in Jira comments 10723–10727.
 * **Changes**: Migration `20261211160000_styl472_sms_runout_final_replies.sql`; `evaluateInboundReplyAllowance`, final reply dedupe, `notifyUsageThreshold` in `usage-threshold-notify.ts`; batch-2 templates (SMS warning/run-out/no-allowance, voice warning/run-out); voice end-of-call hook; HELP compliance keyword; inbox badge “Not answered: no texts left”.
 * **Verify**: `npm run test:e2e:agent -- tests/styl-472-474-sms-voice-thresholds.spec.ts tests/unit/usage-threshold-notify.spec.ts tests/unit/sms-runout.spec.ts tests/styl-263-batch2-system-emails.spec.ts` (local Supabase CLI).
+
+### Session (Playwright misc CI shards — 12 Dec 2026)
+* **User / Stuart**: Split the oversized Playwright `misc` area into parallel `misc-1`…`misc-5` jobs (~15 specs each) so runners finish under org time limits; cache Supabase Docker images in CI; keep aggregate check **Typecheck and Playwright**.
+* **Changes**: `MISC_SHARD_COUNT` and shard listing in `scripts/ci-playwright-groups.mjs`; `scripts/ci-supabase-up.sh` with docker load/save and start retries; `.github/workflows/playwright.yml` matrix and `actions/cache`; regression `tests/unit/ci-playwright-misc-shards.spec.ts`.
+* **Verify**: `node scripts/ci-playwright-groups.mjs validate`; `npm run test:e2e -- tests/unit/ci-playwright-misc-shards.spec.ts`.
 
 ### Session (STYL-461 returning SMS after idle gap — 13 Dec 2026)
 * **User / Stuart**: Prod regression on main `66c0f077`: returning SMS customers after 30+ minutes idle received the catch-all TwiML only; no AI reply, no stored messages. Postgres `23505` on `conversations_tenant_session_uidx` when inserting a second row with the same `twilio_sms_<phone>` session id.
