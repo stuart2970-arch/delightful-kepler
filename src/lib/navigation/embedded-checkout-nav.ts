@@ -1,5 +1,7 @@
 'use client'
 
+import type { EmbeddedCheckoutMode } from '@/lib/billing/embedded-checkout'
+import { resolveEmbeddedCheckoutMode } from '@/lib/billing/embedded-checkout-page-copy'
 import type { BillingCheckoutOpenResult } from '@/lib/navigation/billing-checkout'
 
 const SESSION_KEY = 'styleflo_embedded_checkout_payload'
@@ -8,6 +10,7 @@ export type EmbeddedCheckoutSessionPayload = {
   clientSecret: string
   sessionId: string
   returnUrl?: string
+  checkoutMode?: EmbeddedCheckoutMode
 }
 
 export function stashEmbeddedCheckoutPayload(payload: EmbeddedCheckoutSessionPayload): void {
@@ -53,10 +56,22 @@ export function billingCheckoutResponseToNav(
         : ''
   const sessionId = typeof data.sessionId === 'string' ? data.sessionId : ''
   if (clientSecret && sessionId) {
+    const checkoutMode = resolveEmbeddedCheckoutMode({
+      mode: data.mode,
+      addonCatalogId:
+        typeof data.addonCatalogId === 'string'
+          ? data.addonCatalogId
+          : typeof (data.metadata as Record<string, string> | undefined)?.addon_catalog_id ===
+              'string'
+            ? (data.metadata as Record<string, string>).addon_catalog_id
+            : undefined,
+      sessionId,
+    })
     navigateToEmbeddedCheckoutPage({
       clientSecret,
       sessionId,
       returnUrl: typeof data.returnUrl === 'string' ? data.returnUrl : undefined,
+      checkoutMode,
     })
     return { ok: true, navigated: true }
   }
