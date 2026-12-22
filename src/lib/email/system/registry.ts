@@ -3,6 +3,7 @@ import { batch1Templates } from './templates/batch-1'
 import { batch2Templates } from './templates/batch-2'
 import { batch3Templates } from './templates/batch-3'
 import { batch4Templates } from './templates/batch-4'
+import { whatsappTemplates } from './templates/whatsapp'
 import { exampleSystemEmailTemplate } from './templates/example'
 import type { SystemEmailContent, SystemEmailTemplate } from './types'
 
@@ -32,6 +33,7 @@ export function listSystemEmailTemplates(env: NodeJS.ProcessEnv = process.env): 
     ...batch2Templates,
     ...batch3Templates,
     ...batch4Templates,
+    ...whatsappTemplates,
   ]
   if (isExampleSystemTemplateEnabled(env)) {
     templates.push(exampleSystemEmailTemplate)

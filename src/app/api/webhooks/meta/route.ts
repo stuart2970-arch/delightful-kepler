@@ -17,6 +17,11 @@ import {
   logUnmatchedWhatsAppPhoneNumberId,
   resolveWhatsAppBusinessAccessToken,
 } from '@/lib/whatsapp/resolve-inbound-account';
+import {
+  evaluateWhatsAppReplyGate,
+  logWhatsAppReplyBlocked,
+  notifyWhatsAppRepliesBlockedOnce,
+} from '@/lib/whatsapp/whatsapp-reply-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -356,6 +361,16 @@ export async function POST(request: NextRequest) {
 
                   // Record inbound message in whatsapp_messages & increment daily usage
                   await recordInboundWhatsAppMessage(supabaseAdmin, waTenantId, contactId, messageId, incomingText);
+
+                  const replyGate = await evaluateWhatsAppReplyGate(
+                    { tenantId: waTenantId, accountStatus: waAccountStatus },
+                    supabaseAdmin,
+                  );
+                  if (!replyGate.allowed) {
+                    logWhatsAppReplyBlocked(waTenantId, replyGate.reason);
+                    await notifyWhatsAppRepliesBlockedOnce(waTenantId, replyGate.reason);
+                    continue;
+                  }
 
                   // 5. Route to Conversational Journey
                   await processMessageJourney({
