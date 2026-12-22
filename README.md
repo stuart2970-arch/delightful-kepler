@@ -5380,3 +5380,9 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: Split the oversized Playwright `misc` area into parallel `misc-1`…`misc-5` jobs (~15 specs each) so runners finish under org time limits; cache Supabase Docker images in CI; keep aggregate check **Typecheck and Playwright**.
 * **Changes**: `MISC_SHARD_COUNT` and shard listing in `scripts/ci-playwright-groups.mjs`; `scripts/ci-supabase-up.sh` with docker load/save and start retries; `.github/workflows/playwright.yml` matrix and `actions/cache`; regression `tests/unit/ci-playwright-misc-shards.spec.ts`.
 * **Verify**: `node scripts/ci-playwright-groups.mjs validate`; `npm run test:e2e -- tests/unit/ci-playwright-misc-shards.spec.ts`.
+
+### Session (STYL-518 sitemap knowledge import — 22 Dec 2026)
+* **User / Stuart**: Fix Jira bug STYL-518 on staging. Knowledge import from a sitemap only saved the first web page. Pressing Update Knowledge while sitemap pages were ticked imported only the address in the box. Banner count and Add Selected to Queue count disagreed. Approved: "Yes, build the STYL-518 fix on staging".
+* **Cause**: `handleIngestSelectedSitemap` only copied ticked URLs into the crawl box after Add Selected to Queue. Update Knowledge still crawled `crawlUrl`, usually the home page typed in to discover the sitemap. Select Up To 20 left a static banner, so later ticks could show 25 on the button while the banner still said 20.
+* **Changes**: Update Knowledge queues and crawls the ticked sitemap pages while the list is showing. Queued URLs appear in the address box. Selection changes keep the banner count aligned with the queue button. Playwright `tests/styl-518-sitemap-knowledge-import.spec.ts`.
+* **Verify**: Unfixed run failed (crawled only the home page; banner stayed at 20 while the button showed 25). After the fix: `npm run test:e2e:agent -- tests/styl-518-sitemap-knowledge-import.spec.ts` (2 passed).

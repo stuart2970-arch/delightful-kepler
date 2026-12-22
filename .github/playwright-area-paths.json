@@ -58,6 +58,7 @@
       "public/turnstile.html",
       "scripts/build-widget.js",
       "src/components/dashboard-views/KnowledgeBaseView.tsx",
+      "tests/styl-518-sitemap-knowledge-import.spec.ts",
       "src/components/dashboard-views/InboxView.tsx",
       "src/components/**/Chatbot*.tsx"
     ],
