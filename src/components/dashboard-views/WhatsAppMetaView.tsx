@@ -49,6 +49,7 @@ function starterTemplateStatusClass(status: string): string {
   const normalized = status.toUpperCase();
   if (normalized === 'APPROVED') return 'text-emerald-800';
   if (normalized === 'REJECTED' || normalized === 'DISABLED') return 'text-rose-800';
+  if (normalized === 'PAUSED') return 'text-orange-800';
   if (normalized === 'PENDING' || normalized === 'IN_APPEAL') return 'text-amber-800';
   return 'text-gray-600';
 }
@@ -879,7 +880,12 @@ export default function WhatsAppMetaView() {
                           &quot;{body?.text}&quot;
                         </p>
                         {status ? (
-                          <span className={`text-[10px] font-bold block ${starterTemplateStatusClass(status)}`}>{status}</span>
+                          <span
+                            className={`text-[10px] font-bold block ${starterTemplateStatusClass(status)}`}
+                            data-testid={`starter-template-status-${template.name}`}
+                          >
+                            {status}
+                          </span>
                         ) : null}
                       </div>
                     );

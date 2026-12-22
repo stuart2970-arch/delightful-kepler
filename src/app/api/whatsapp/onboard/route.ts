@@ -12,6 +12,11 @@ import {
   listStarterTemplateStatuses,
 } from '@/lib/meta';
 import { publicWhatsAppAccount } from '@/lib/whatsapp-starter-templates';
+import {
+  mergeTemplateStatuses,
+  parseStoredTemplateStatuses,
+  persistTemplateStatusesForAccount,
+} from '@/lib/channels/whatsapp-template-status';
 import { encryptToken, encryptPin, decryptToken, decryptPin, maskPhoneNumber } from '@/lib/crypto';
 import {
   canMarkWhatsAppConnected,
@@ -84,22 +89,33 @@ export async function GET(req: NextRequest) {
 
     const { data: account } = await supabaseAdmin
       .from('whatsapp_accounts')
-      .select('id, waba_id, phone_number_id, display_phone, display_name, mode, status, card_missing, payment_status, quality_rating, messaging_limit, updated_at, business_token_enc')
+      .select('id, waba_id, phone_number_id, display_phone, display_name, mode, status, card_missing, payment_status, quality_rating, messaging_limit, updated_at, business_token_enc, starter_template_statuses')
       .eq('tenant_id', tenantId)
       .maybeSingle();
 
-    let starterTemplateStatuses: Record<string, string> | null = null;
+    const storedTemplateStatuses = parseStoredTemplateStatuses(account?.starter_template_statuses);
+    let starterTemplateStatuses: Record<string, string> | null =
+      Object.keys(storedTemplateStatuses).length > 0 ? storedTemplateStatuses : null;
     if (account?.business_token_enc && account.waba_id) {
       try {
         const accessToken = decryptToken(account.business_token_enc);
         if (accessToken) {
-          starterTemplateStatuses = await listStarterTemplateStatuses({
+          const liveStatuses = await listStarterTemplateStatuses({
             wabaId: account.waba_id,
             accessToken,
           });
+          if (liveStatuses) {
+            starterTemplateStatuses = mergeTemplateStatuses(storedTemplateStatuses, liveStatuses);
+            await persistTemplateStatusesForAccount(
+              supabaseAdmin,
+              { id: account.id, tenant_id: tenantId },
+              starterTemplateStatuses,
+            );
+          }
         }
       } catch {
-        starterTemplateStatuses = null;
+        starterTemplateStatuses =
+          Object.keys(storedTemplateStatuses).length > 0 ? storedTemplateStatuses : null;
       }
     }
 
