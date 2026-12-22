@@ -12,6 +12,11 @@ import {
 } from '@/lib/meta';
 import { decryptToken } from '@/lib/crypto';
 import { secretsEqual } from '@/lib/security/secrets-equal';
+import {
+  findWhatsAppAccountByPhoneNumberId,
+  logUnmatchedWhatsAppPhoneNumberId,
+  resolveWhatsAppBusinessAccessToken,
+} from '@/lib/whatsapp/resolve-inbound-account';
 
 export const dynamic = 'force-dynamic';
 
@@ -236,26 +241,26 @@ export async function POST(request: NextRequest) {
                     `[Meta WhatsApp Inbound] From ${senderPhone} to phoneId ${phoneNumberId}: "${incomingText}"`
                   );
 
-                  // 2. Resolve Tenant Account from whatsapp_accounts
+                  // 2. Resolve Tenant Account from whatsapp_accounts only (WA-1)
                   let waTenantId: string | undefined;
                   let waDecryptedToken: string | undefined;
+                  let waAccountStatus: string | undefined;
 
-                  if (phoneNumberId) {
-                    const { data: waAccount } = await supabaseAdmin
-                      .from('whatsapp_accounts')
-                      .select('tenant_id, business_token_enc')
-                      .eq('phone_number_id', phoneNumberId)
-                      .maybeSingle();
+                  const waAccount = await findWhatsAppAccountByPhoneNumberId(supabaseAdmin, phoneNumberId);
+                  if (!waAccount) {
+                    logUnmatchedWhatsAppPhoneNumberId(phoneNumberId);
+                    continue;
+                  }
 
-                    if (waAccount) {
-                      waTenantId = waAccount.tenant_id;
-                      if (waAccount.business_token_enc) {
-                        try {
-                          waDecryptedToken = decryptToken(waAccount.business_token_enc);
-                        } catch (tokErr) {
-                          console.warn('[Meta Webhook] Token decrypt error:', tokErr);
-                        }
-                      }
+                  waTenantId = waAccount.tenant_id;
+                  waAccountStatus = waAccount.status || undefined;
+                  if (waAccount.business_token_enc) {
+                    try {
+                      waDecryptedToken = decryptToken(waAccount.business_token_enc);
+                    } catch {
+                      console.warn('[Meta Webhook] Token decrypt error for matched WhatsApp account', {
+                        phoneNumberId: phoneNumberId || 'missing',
+                      });
                     }
                   }
 
@@ -307,8 +312,8 @@ export async function POST(request: NextRequest) {
                     // Record inbound message
                     await recordInboundWhatsAppMessage(supabaseAdmin, waTenantId, contactId, messageId, incomingText);
 
-                    // Acknowledge opt-out via WhatsApp
-                    const dispatchToken = waDecryptedToken || process.env.META_ACCESS_TOKEN;
+                    // Acknowledge opt-out via WhatsApp using the owning business token only
+                    const dispatchToken = resolveWhatsAppBusinessAccessToken(waDecryptedToken);
                     if (dispatchToken && phoneNumberId) {
                       await sendWhatsAppMessage({
                         phoneNumberId,
@@ -330,7 +335,7 @@ export async function POST(request: NextRequest) {
 
                     await recordInboundWhatsAppMessage(supabaseAdmin, waTenantId, contactId, messageId, incomingText);
 
-                    const dispatchToken = waDecryptedToken || process.env.META_ACCESS_TOKEN;
+                    const dispatchToken = resolveWhatsAppBusinessAccessToken(waDecryptedToken);
                     if (dispatchToken && phoneNumberId) {
                       await sendWhatsAppMessage({
                         phoneNumberId,
@@ -365,6 +370,7 @@ export async function POST(request: NextRequest) {
                     messageId,
                     waTenantId,
                     waDecryptedToken,
+                    waAccountStatus,
                     contactId,
                   });
                 }
@@ -483,6 +489,7 @@ async function processMessageJourney(params: {
   messageId?: string;
   waTenantId?: string;
   waDecryptedToken?: string;
+  waAccountStatus?: string;
   contactId?: string | null;
 }) {
   const {
@@ -492,7 +499,6 @@ async function processMessageJourney(params: {
     senderId,
     senderName,
     phoneNumberId,
-    displayPhone,
     recipientId,
     incomingText,
     messageId,
@@ -506,53 +512,57 @@ async function processMessageJourney(params: {
   let tenant: any = null;
 
   if (channel === 'whatsapp') {
-    // Try lookup by whatsapp_phone_number_id
+    if (!waTenantId) {
+      logUnmatchedWhatsAppPhoneNumberId(phoneNumberId);
+      return { success: false, replyText: '' };
+    }
+
+    const { data: tenantRow } = await supabaseAdmin
+      .from('tenants')
+      .select('*')
+      .eq('id', waTenantId)
+      .maybeSingle();
+    tenant = tenantRow;
+
     if (phoneNumberId) {
       const { data: bot } = await supabaseAdmin
         .from('chatbots')
-        .select('*, tenants(*)')
+        .select('*')
+        .eq('tenant_id', waTenantId)
         .eq('whatsapp_phone_number_id', phoneNumberId)
         .limit(1)
         .maybeSingle();
+      chatbot = bot;
 
-      if (bot) {
-        chatbot = bot;
-        tenant = bot.tenants;
-      } else {
+      if (!chatbot) {
         const { data: jsonBot } = await supabaseAdmin
           .from('chatbots')
-          .select('*, tenants(*)')
+          .select('*')
+          .eq('tenant_id', waTenantId)
           .eq('configuration_json->>whatsapp_phone_number_id', phoneNumberId)
           .limit(1)
           .maybeSingle();
-
-        if (jsonBot) {
-          chatbot = jsonBot;
-          tenant = jsonBot.tenants;
-        }
+        chatbot = jsonBot;
       }
     }
 
-    // Fallback: match by phone number or mobile number
-    if (!chatbot && displayPhone) {
-      const cleanDisplay = displayPhone.replace(/[^\d]/g, '');
-      const { data: tenantFound } = await supabaseAdmin
-        .from('tenants')
+    if (!chatbot) {
+      const { data: tenantBot } = await supabaseAdmin
+        .from('chatbots')
         .select('*')
-        .or(`twilio_mobile_number.ilike.%${cleanDisplay}%,twilio_shadow_number.ilike.%${cleanDisplay}%`)
+        .eq('tenant_id', waTenantId)
+        .order('created_at', { ascending: true })
         .limit(1)
         .maybeSingle();
+      chatbot = tenantBot;
+    }
 
-      if (tenantFound) {
-        tenant = tenantFound;
-        const { data: bot } = await supabaseAdmin
-          .from('chatbots')
-          .select('*')
-          .eq('tenant_id', tenantFound.id)
-          .limit(1)
-          .maybeSingle();
-        chatbot = bot;
-      }
+    if (!chatbot) {
+      console.warn('[Meta Webhook] Matched WhatsApp account has no chatbot for this tenant', {
+        phoneNumberId: phoneNumberId || 'missing',
+        tenantId: waTenantId,
+      });
+      return { success: false, replyText: '' };
     }
   } else if (channel === 'instagram') {
     if (recipientId) {
@@ -604,8 +614,8 @@ async function processMessageJourney(params: {
     }
   }
 
-  // Universal Fallback: Resolve primary active chatbot & tenant to guarantee response
-  if (!chatbot) {
+  // Instagram and Messenger keep the previous unmatched fallback. WhatsApp never uses it.
+  if (!chatbot && channel !== 'whatsapp') {
     const { data: fallbackBot } = await supabaseAdmin
       .from('chatbots')
       .select('*, tenants(*)')
@@ -620,17 +630,19 @@ async function processMessageJourney(params: {
     }
   }
 
-  const tenantId = tenant?.id || chatbot?.tenant_id;
+  const tenantId = channel === 'whatsapp' ? waTenantId : tenant?.id || chatbot?.tenant_id;
   const chatbotId = chatbot?.id;
   const botName = chatbot?.name || tenant?.company_name || 'StyleFlo Assistant';
 
-  // Resolve Meta Access Token (whatsapp_accounts decrypted token -> chatbot override -> tenant override -> environment variable)
+  // WhatsApp uses only the owning business token. Other Meta channels keep their existing token order.
   const metaAccessToken =
-    waDecryptedToken ||
-    chatbot?.meta_access_token ||
-    tenant?.meta_access_token ||
-    process.env.META_ACCESS_TOKEN ||
-    process.env.META_WHATSAPP_TOKEN;
+    channel === 'whatsapp'
+      ? resolveWhatsAppBusinessAccessToken(waDecryptedToken)
+      : waDecryptedToken ||
+        chatbot?.meta_access_token ||
+        tenant?.meta_access_token ||
+        process.env.META_ACCESS_TOKEN ||
+        process.env.META_WHATSAPP_TOKEN;
 
   // 2. Mark incoming WhatsApp message as read (blue double ticks)
   if (channel === 'whatsapp' && phoneNumberId && messageId && metaAccessToken) {
@@ -786,7 +798,7 @@ ${contextText}
   // 8. Dispatch Outbound Reply to Meta Graph API
   if (metaAccessToken) {
     if (channel === 'whatsapp') {
-      const targetPhoneId = phoneNumberId || chatbot?.whatsapp_phone_number_id || process.env.META_WHATSAPP_PHONE_NUMBER_ID;
+      const targetPhoneId = phoneNumberId;
       if (targetPhoneId) {
         const sendResult = await sendWhatsAppMessage({
           phoneNumberId: targetPhoneId,
@@ -798,7 +810,7 @@ ${contextText}
         // Record outbound message in whatsapp_messages & increment daily usage
         if (sendResult.success && sendResult.data?.messages?.[0]?.id) {
           const outboundMsgId = sendResult.data.messages[0].id;
-          const resolvedTenantId = waTenantId || tenantId;
+          const resolvedTenantId = waTenantId;
           if (resolvedTenantId) {
             try {
               await supabaseAdmin.from('whatsapp_messages').insert({

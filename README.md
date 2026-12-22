@@ -5386,3 +5386,8 @@ Highlighted adjustments in the modal:
 * **Cause**: `handleIngestSelectedSitemap` only copied ticked URLs into the crawl box after Add Selected to Queue. Update Knowledge still crawled `crawlUrl`, usually the home page typed in to discover the sitemap. Select Up To 20 left a static banner, so later ticks could show 25 on the button while the banner still said 20.
 * **Changes**: Update Knowledge queues and crawls the ticked sitemap pages while the list is showing. Queued URLs appear in the address box. Selection changes keep the banner count aligned with the queue button. Playwright `tests/styl-518-sitemap-knowledge-import.spec.ts`.
 * **Verify**: Unfixed run failed (crawled only the home page; banner stayed at 20 while the button showed 25). After the fix: `npm run test:e2e:agent -- tests/styl-518-sitemap-knowledge-import.spec.ts` (2 passed).
+
+### Session (WA-1 WhatsApp strict tenant resolution — 22 Dec 2026)
+* **User / Stuart**: Start the WhatsApp build so production can be live before 1 February 2027. Lane A: WA-1, WA-2, WA-3, WA-10. Work on staging only. Do not merge. Do not change production, Meta, or Stripe live mode.
+* **Verified on staging `f973043`**: unmatched `phone_number_id` still used the most recently created chatbot of any tenant, and outbound send still fell back to `META_ACCESS_TOKEN` / `META_WHATSAPP_TOKEN`.
+* **Changes**: inbound WhatsApp now resolves only through `whatsapp_accounts.phone_number_id`. Unmatched numbers get no AI reply and write no tenant rows. Logs include the phone number id only. WhatsApp send uses the owning business token. Playwright `tests/wa-1-whatsapp-tenant-resolution.spec.ts`.

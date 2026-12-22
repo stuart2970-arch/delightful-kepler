@@ -105,6 +105,13 @@ export async function sendWhatsAppMessage({
     };
   }
 
+  if (process.env.PLAYWRIGHT_TEST === 'true') {
+    return {
+      success: true,
+      data: { messages: [{ id: `wamid.playwright.${Date.now()}.${cleanTo}` }] },
+    };
+  }
+
   const url = `${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`;
 
   const payload = {
@@ -151,6 +158,7 @@ export async function markWhatsAppMessageAsRead(
   accessToken: string
 ): Promise<void> {
   if (!phoneNumberId || !messageId || !accessToken) return;
+  if (process.env.PLAYWRIGHT_TEST === 'true') return;
 
   try {
     await fetch(`${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`, {
