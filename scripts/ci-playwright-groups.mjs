@@ -101,6 +101,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/homepage-widget\.spec\.ts$/,
       /tests\/greeting\.spec\.ts$/,
       /tests\/knowledge-base\.spec\.ts$/,
+      /tests\/styl-518-sitemap-knowledge-import\.spec\.ts$/,
       /tests\/styl-190-phone-calls-channel\.spec\.ts$/,
       /tests\/styl-197-usage-metering\.spec\.ts$/,
       /tests\/styl-199-mock-reply-guard\.spec\.ts$/,

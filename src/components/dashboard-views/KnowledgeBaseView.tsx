@@ -318,6 +318,23 @@ export default function KnowledgeBaseView() {
     }
   };
 
+  const sitemapSelectionMessage = (count: number) =>
+    `Selected ${count} ${count === 1 ? 'page' : 'pages'}.`;
+
+  const queueSelectedSitemapUrls = () => {
+    const queuedUrls = Array.from(selectedSitemapUrls);
+    if (queuedUrls.length === 0) return '';
+    const queuedText = queuedUrls.join(', ');
+    setCrawlUrl(queuedText);
+    setDiscoveredSitemapUrls([]);
+    setSelectedSitemapUrls(new Set());
+    setSitemapMessage({
+      type: 'info',
+      text: `Queued ${queuedUrls.length} ${queuedUrls.length === 1 ? 'page' : 'pages'} for import.`,
+    });
+    return queuedText;
+  };
+
   const handleToggleSitemapUrl = (url: string) => {
     const nextSet = new Set(selectedSitemapUrls);
     if (nextSet.has(url)) {
@@ -326,33 +343,29 @@ export default function KnowledgeBaseView() {
       nextSet.add(url);
     }
     setSelectedSitemapUrls(nextSet);
+    setSitemapMessage({ type: 'info', text: sitemapSelectionMessage(nextSet.size) });
   };
 
   const handleSelectAllSitemap = () => {
     // Arbitrary reasonable limit (e.g., 20) to prevent abuse if they just click "select all" on a huge site
     const limit = 20;
+    const selectedCount = Math.min(limit, discoveredSitemapUrls.length);
     setSelectedSitemapUrls(new Set(discoveredSitemapUrls.slice(0, limit)));
-    setSitemapMessage({ type: 'info', text: `Selected the first ${Math.min(limit, discoveredSitemapUrls.length)} pages to respect reasonable ingestion limits.` });
+    setSitemapMessage({ type: 'info', text: `Selected the first ${selectedCount} pages to respect reasonable ingestion limits.` });
   };
 
   const handleIngestSelectedSitemap = async () => {
-    if (selectedSitemapUrls.size === 0) return;
-    
-    // Convert Set back to string for the existing crawlUrl state, then trigger crawl
-    setCrawlUrl(Array.from(selectedSitemapUrls).join(', '));
-    setDiscoveredSitemapUrls([]); // Hide the UI
-    setSitemapMessage(null);
-    
-    // We defer the actual crawling to the user clicking the main button, or we can just trigger it directly:
-    // It's safer to just populate the text area and let them click the main button.
+    queueSelectedSitemapUrls();
   };
 
 
   const handleTriggerCrawl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!crawlUrl.trim() || !crawlBotId) return;
+    const sitemapListShowing = discoveredSitemapUrls.length > 0 && selectedSitemapUrls.size > 0;
+    const crawlSource = sitemapListShowing ? queueSelectedSitemapUrls() : crawlUrl;
+    if (!crawlSource.trim() || !crawlBotId) return;
 
-    const rawUrls = crawlUrl.split(/[\s,]+/).map((u) => u.trim()).filter((u) => u);
+    const rawUrls = crawlSource.split(/[\s,]+/).map((u) => u.trim()).filter((u) => u);
     const urls = dedupeKnowledgeImportUrls(rawUrls);
     const skipped = rawUrls.length - urls.length;
     if (urls.length === 0) {
@@ -715,7 +728,7 @@ export default function KnowledgeBaseView() {
                         value={crawlUrl}
                         onChange={(e) => setCrawlUrl(e.target.value)}
                         className="w-full bg-white border border-[#f2f3f5] rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 text-[var(--awb-color8)] min-h-[42px] resize-y"
-                        required
+                        required={selectedSitemapUrls.size === 0}
                         rows={2}
                       />
                       
@@ -845,7 +858,7 @@ export default function KnowledgeBaseView() {
                 )}
                 <button
                   type="submit"
-                  disabled={isCrawling || !crawlBotId || (ingestMode === 'url' ? !crawlUrl : ingestMode === 'text' ? (!rawTextContent || !rawTextSource) : !selectedFile)}
+                  disabled={isCrawling || !crawlBotId || (ingestMode === 'url' ? (!crawlUrl.trim() && selectedSitemapUrls.size === 0) : ingestMode === 'text' ? (!rawTextContent || !rawTextSource) : !selectedFile)}
                   className="bg-[#198fd9] text-white font-semibold rounded-[4px] px-[29px] py-[13px] hover:bg-[#198fd9] text-white font-semibold rounded-[4px] px-[29px] py-[13px] text-[var(--awb-color8)] text-sm font-semibold py-2 px-5 rounded-xl shadow-lg shadow-indigo-500/10 transition-colors disabled:opacity-50"
                 >
                   {isCrawling || isShopifyExecuting ? 'Updating...' : ingestMode === 'url' ? 'Update Knowledge' : ingestMode === 'text' ? 'Add Text to Knowledge' : 'Upload Document'}
