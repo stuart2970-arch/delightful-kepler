@@ -63,7 +63,6 @@ test.describe('WA-1 WhatsApp inbound tenant resolution', () => {
   let ownerTenantId: string | null = null;
   let otherTenantId: string | null = null;
   let ownerChatbotId: string | null = null;
-  let otherChatbotId: string | null = null;
 
   test.beforeAll(async () => {
     if (!supabaseAdmin) throw new Error('Local Supabase service role is required');
@@ -104,16 +103,11 @@ test.describe('WA-1 WhatsApp inbound tenant resolution', () => {
     ownerChatbotId = ownerBot?.id || null;
 
     // Newer chatbot on the other tenant: the old fallback picked the latest chatbot of any tenant.
-    const { data: otherBot } = await supabaseAdmin
-      .from('chatbots')
-      .insert({
-        tenant_id: otherTenantId,
-        name: `WA1 Other Bot ${stamp}`,
-        created_at: new Date(Date.now() + 60_000).toISOString(),
-      })
-      .select('id')
-      .single();
-    otherChatbotId = otherBot?.id || null;
+    await supabaseAdmin.from('chatbots').insert({
+      tenant_id: otherTenantId,
+      name: `WA1 Other Bot ${stamp}`,
+      created_at: new Date(Date.now() + 60_000).toISOString(),
+    });
 
     await supabaseAdmin.from('whatsapp_accounts').insert({
       tenant_id: ownerTenantId,

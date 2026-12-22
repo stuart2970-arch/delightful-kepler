@@ -5399,3 +5399,7 @@ Highlighted adjustments in the modal:
 ### Session (WA-3 WhatsApp allowance metering — 22 Dec 2026)
 * **Depends on**: WA-2.
 * **Changes**: one outbound AI reply counts as one `whatsapp_messages` ledger consumption against the bolt-on allowance plus any packs. Allowance is checked before send. Status callbacks no longer increment outbound a second time. Emails go at 80% and 100%. When the allowance and packs are used up, the AI takes a message and emails the business. No migration. Pack prices unchanged. Playwright `tests/wa-3-whatsapp-allowance-metering.spec.ts`.
+
+### Session (WA-10 WhatsApp dashboard usage card — 22 Dec 2026)
+* **Depends on**: WA-3.
+* **Changes**: `GET /api/whatsapp/usage` and a WhatsApp tab card showing messages used and remaining, packs, 80%/100% alerts, and the run-out notice. Playwright `tests/wa-10-whatsapp-usage-card.spec.ts`.
