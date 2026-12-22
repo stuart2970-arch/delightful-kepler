@@ -263,18 +263,15 @@ export async function POST(request: NextRequest) {
                   );
 
                   // 2. Resolve Tenant Account from whatsapp_accounts only (WA-1)
-                  let waTenantId: string | undefined;
-                  let waDecryptedToken: string | undefined;
-                  let waAccountStatus: string | undefined;
-
                   const waAccount = await findWhatsAppAccountByPhoneNumberId(supabaseAdmin, phoneNumberId);
                   if (!waAccount) {
                     logUnmatchedWhatsAppPhoneNumberId(phoneNumberId);
                     continue;
                   }
 
-                  waTenantId = waAccount.tenant_id;
-                  waAccountStatus = waAccount.status || undefined;
+                  const waTenantId = waAccount.tenant_id;
+                  const waAccountStatus = waAccount.status || undefined;
+                  let waDecryptedToken: string | undefined;
                   if (waAccount.business_token_enc) {
                     try {
                       waDecryptedToken = decryptToken(waAccount.business_token_enc);

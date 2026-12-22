@@ -12,6 +12,8 @@ export type WhatsAppAccountRow = {
 };
 
 export type WhatsAppAccountLookup = {
+  // Supabase's generated client is too deep for a structural match here.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
 };
 
