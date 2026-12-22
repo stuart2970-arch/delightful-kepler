@@ -295,6 +295,7 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/styl-219-meta-channel-labels\.spec\.ts$/,
       /tests\/unit\/styl-256-whatsapp-templates\.spec\.ts$/,
       /tests\/wa-1-whatsapp-tenant-resolution\.spec\.ts$/,
+      /tests\/wa-2-whatsapp-entitlement-gate\.spec\.ts$/,
     ],
   },
   {

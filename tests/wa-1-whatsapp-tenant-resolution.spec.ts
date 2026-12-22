@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import path from 'path';
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import { encryptToken } from '../src/lib/crypto';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env.test'), override: true });
 
@@ -122,6 +123,13 @@ test.describe('WA-1 WhatsApp inbound tenant resolution', () => {
       display_name: `WA1 Owner Salon ${stamp}`,
       mode: 'cloud',
       status: 'connected',
+      business_token_enc: encryptToken('wa1-owner-business-token'),
+    });
+
+    await supabaseAdmin.from('tenant_active_addons').insert({
+      tenant_id: ownerTenantId,
+      addon_catalog_id: 'whatsapp_addon',
+      is_active: true,
     });
 
     await supabaseAdmin.from('whatsapp_accounts').insert({
@@ -142,6 +150,7 @@ test.describe('WA-1 WhatsApp inbound tenant resolution', () => {
     await supabaseAdmin.from('whatsapp_messages').delete().in('tenant_id', tenantIds);
     await supabaseAdmin.from('whatsapp_contacts').delete().in('tenant_id', tenantIds);
     await supabaseAdmin.from('whatsapp_usage_daily').delete().in('tenant_id', tenantIds);
+    await supabaseAdmin.from('tenant_active_addons').delete().in('tenant_id', tenantIds);
     await supabaseAdmin.from('whatsapp_accounts').delete().in('tenant_id', tenantIds);
     await supabaseAdmin.from('messages').delete().in('tenant_id', tenantIds);
     await supabaseAdmin.from('conversations').delete().in('tenant_id', tenantIds);

@@ -5391,3 +5391,7 @@ Highlighted adjustments in the modal:
 * **User / Stuart**: Start the WhatsApp build so production can be live before 1 February 2027. Lane A: WA-1, WA-2, WA-3, WA-10. Work on staging only. Do not merge. Do not change production, Meta, or Stripe live mode.
 * **Verified on staging `f973043`**: unmatched `phone_number_id` still used the most recently created chatbot of any tenant, and outbound send still fell back to `META_ACCESS_TOKEN` / `META_WHATSAPP_TOKEN`.
 * **Changes**: inbound WhatsApp now resolves only through `whatsapp_accounts.phone_number_id`. Unmatched numbers get no AI reply and write no tenant rows. Logs include the phone number id only. WhatsApp send uses the owning business token. Playwright `tests/wa-1-whatsapp-tenant-resolution.spec.ts`.
+
+### Session (WA-2 WhatsApp entitlement gate — 22 Dec 2026)
+* **Depends on**: WA-1.
+* **Changes**: AI replies send only when `whatsapp_addon` is active and `whatsapp_accounts.status` is `connected`. Otherwise the inbound message is stored, no AI reply is sent, the skip is logged, and the business is emailed at most once. Playwright `tests/wa-2-whatsapp-entitlement-gate.spec.ts`.

@@ -21,6 +21,7 @@ import {
 } from '../src/lib/email/system/deliver'
 import { batch1Templates } from '../src/lib/email/system/templates/batch-1'
 import { batch2Templates } from '../src/lib/email/system/templates/batch-2'
+import { whatsappTemplates } from '../src/lib/email/system/templates/whatsapp'
 import { batch3Templates } from '../src/lib/email/system/templates/batch-3'
 import { batch4Templates } from '../src/lib/email/system/templates/batch-4'
 import { createTestNormalUser, createTestSuperadminUser, type TestUserSession } from './test-auth-helper'
@@ -90,6 +91,7 @@ test.describe('STYL-262 system email registry', () => {
       ...batch2Templates.map((template) => template.key),
       ...batch3Templates.map((template) => template.key),
       ...batch4Templates.map((template) => template.key),
+      ...whatsappTemplates.map((template) => template.key),
     ])
     expect(keys).not.toContain(EXAMPLE_SYSTEM_EMAIL_TEMPLATE_KEY)
     expect(getSystemEmailTemplate(EXAMPLE_SYSTEM_EMAIL_TEMPLATE_KEY, env)).toBeNull()
