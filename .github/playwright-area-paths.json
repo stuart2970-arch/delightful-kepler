@@ -140,6 +140,7 @@
       "src/app/api/webhooks/twilio/**",
       "src/app/api/webhooks/meta/**",
       "src/app/api/webhooks/whatsapp/**",
+      "src/lib/meta.ts",
       "src/components/**/WhatsApp*.tsx",
       "src/components/**/Meta*.tsx"
     ],
