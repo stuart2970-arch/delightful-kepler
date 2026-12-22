@@ -205,7 +205,6 @@ export async function POST(request: NextRequest) {
               if (value.messages && Array.isArray(value.messages)) {
                 for (const msg of value.messages) {
                   const phoneNumberId = value.metadata?.phone_number_id;
-                  const displayPhone = value.metadata?.display_phone_number;
                   const senderPhone = msg.from; // Customer's phone number
                   const messageId = msg.id;
                   const contactName = value.contacts?.[0]?.profile?.name || 'Customer';
