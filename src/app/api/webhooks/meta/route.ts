@@ -22,6 +22,15 @@ import {
   logWhatsAppReplyBlocked,
   notifyWhatsAppRepliesBlockedOnce,
 } from '@/lib/whatsapp/whatsapp-reply-gate';
+import {
+  checkWhatsAppAllowance,
+  recordOutboundWhatsAppAiUsage,
+} from '@/lib/whatsapp/whatsapp-allowance';
+import {
+  notifyWhatsAppMessageTaken,
+  observeWhatsAppBalanceAfterUse,
+  WHATSAPP_RUNOUT_CUSTOMER_REPLY,
+} from '@/lib/whatsapp/whatsapp-runout';
 
 export const dynamic = 'force-dynamic';
 
@@ -154,6 +163,12 @@ export async function POST(request: NextRequest) {
                   const errorObj = st.errors ? st.errors : null;
 
                   try {
+                    const { data: existingMsg } = await supabaseAdmin
+                      .from('whatsapp_messages')
+                      .select('tenant_id, pricing_category')
+                      .eq('wa_message_id', waMsgId)
+                      .maybeSingle();
+
                     const { data: updatedMsg } = await supabaseAdmin
                       .from('whatsapp_messages')
                       .update({
@@ -167,7 +182,8 @@ export async function POST(request: NextRequest) {
                       .maybeSingle();
 
                     const tenantId = updatedMsg?.tenant_id;
-                    if (tenantId && pricingCategory) {
+                    const alreadyCategorised = Boolean(existingMsg?.pricing_category);
+                    if (tenantId && pricingCategory && !alreadyCategorised) {
                       const today = new Date().toISOString().split('T')[0];
                       const { data: existingUsage } = await supabaseAdmin
                         .from('whatsapp_usage_daily')
@@ -188,7 +204,7 @@ export async function POST(request: NextRequest) {
                         {
                           tenant_id: tenantId,
                           date: today,
-                          outbound: (existingUsage?.outbound || 0) + 1,
+                          outbound: existingUsage?.outbound || 0,
                           by_category: currentCat,
                           updated_at: new Date().toISOString(),
                         },
@@ -369,6 +385,43 @@ export async function POST(request: NextRequest) {
                   if (!replyGate.allowed) {
                     logWhatsAppReplyBlocked(waTenantId, replyGate.reason);
                     await notifyWhatsAppRepliesBlockedOnce(waTenantId, replyGate.reason);
+                    continue;
+                  }
+
+                  const allowance = await checkWhatsAppAllowance(waTenantId, supabaseAdmin);
+                  if (!allowance.allowed) {
+                    console.warn('[Meta Webhook] WhatsApp AI reply skipped: allowance', {
+                      tenantId: waTenantId,
+                      reason: allowance.reason,
+                    });
+                    await observeWhatsAppBalanceAfterUse(waTenantId, supabaseAdmin);
+                    await notifyWhatsAppMessageTaken({
+                      tenantId: waTenantId,
+                      messageId: messageId || `missing-${Date.now()}`,
+                      customerPhone: senderPhone,
+                      messageBody: incomingText,
+                    });
+                    const runoutToken = resolveWhatsAppBusinessAccessToken(waDecryptedToken);
+                    if (runoutToken && phoneNumberId) {
+                      const sendResult = await sendWhatsAppMessage({
+                        phoneNumberId,
+                        to: senderPhone,
+                        text: WHATSAPP_RUNOUT_CUSTOMER_REPLY,
+                        accessToken: runoutToken,
+                      });
+                      if (sendResult.success && sendResult.data?.messages?.[0]?.id) {
+                        await supabaseAdmin.from('whatsapp_messages').insert({
+                          tenant_id: waTenantId,
+                          contact_id: contactId || null,
+                          wa_message_id: sendResult.data.messages[0].id,
+                          direction: 'outbound',
+                          type: 'text',
+                          status: 'sent',
+                          body: WHATSAPP_RUNOUT_CUSTOMER_REPLY,
+                          billable: false,
+                        });
+                      }
+                    }
                     continue;
                   }
 
@@ -836,9 +889,10 @@ ${contextText}
                 type: 'text',
                 status: 'sent',
                 body: replyText,
-                pricing_category: 'service',
                 billable: false,
               });
+
+              await recordOutboundWhatsAppAiUsage(supabaseAdmin, resolvedTenantId);
 
               const today = new Date().toISOString().split('T')[0];
               const { data: usage } = await supabaseAdmin

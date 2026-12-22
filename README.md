@@ -5395,3 +5395,7 @@ Highlighted adjustments in the modal:
 ### Session (WA-2 WhatsApp entitlement gate — 22 Dec 2026)
 * **Depends on**: WA-1.
 * **Changes**: AI replies send only when `whatsapp_addon` is active and `whatsapp_accounts.status` is `connected`. Otherwise the inbound message is stored, no AI reply is sent, the skip is logged, and the business is emailed at most once. Playwright `tests/wa-2-whatsapp-entitlement-gate.spec.ts`.
+
+### Session (WA-3 WhatsApp allowance metering — 22 Dec 2026)
+* **Depends on**: WA-2.
+* **Changes**: one outbound AI reply counts as one `whatsapp_messages` ledger consumption against the bolt-on allowance plus any packs. Allowance is checked before send. Status callbacks no longer increment outbound a second time. Emails go at 80% and 100%. When the allowance and packs are used up, the AI takes a message and emails the business. No migration. Pack prices unchanged. Playwright `tests/wa-3-whatsapp-allowance-metering.spec.ts`.
