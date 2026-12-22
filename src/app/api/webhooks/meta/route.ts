@@ -4,7 +4,6 @@ import { generateText, embed } from 'ai';
 import { google } from '@ai-sdk/google';
 import {
   sendWhatsAppMessage,
-  sendWhatsAppTemplateMessage,
   markWhatsAppMessageAsRead,
   sendMessengerMessage,
   sendInstagramMessage,
@@ -12,6 +11,9 @@ import {
 } from '@/lib/meta';
 import { decryptToken } from '@/lib/crypto';
 import { secretsEqual } from '@/lib/security/secrets-equal';
+import { handleWhatsAppAssistantReply } from '@/lib/channels/handle-whatsapp-reply';
+import { dispatchWhatsAppCustomerReply } from '@/lib/channels/whatsapp-dispatch';
+import { parseWhatsAppInboundAt } from '@/lib/channels/whatsapp-session-window';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,6 +111,10 @@ export async function POST(request: NextRequest) {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
+    const mockModelReply =
+      request.headers.get('x-mock-model-reply') || request.headers.get('x-mock-whatsapp-model-reply');
+    const mockPass2Reply =
+      request.headers.get('x-mock-pass2-reply') || request.headers.get('x-mock-whatsapp-pass2-reply');
 
     // -------------------------------------------------------------
     // 1. WHATSAPP CLOUD API PARSING
@@ -262,6 +268,7 @@ export async function POST(request: NextRequest) {
                   // 3. Upsert whatsapp_contacts & track 24h customer service window
                   let contactId: string | null = null;
                   let isOptedOut = false;
+                  const lastInboundAt = parseWhatsAppInboundAt(msg.timestamp);
 
                   if (waTenantId) {
                     try {
@@ -272,7 +279,7 @@ export async function POST(request: NextRequest) {
                             tenant_id: waTenantId,
                             wa_id: senderPhone,
                             profile_name: contactName,
-                            last_inbound_at: new Date().toISOString(),
+                            last_inbound_at: lastInboundAt.toISOString(),
                             updated_at: new Date().toISOString(),
                           },
                           { onConflict: 'tenant_id,wa_id' }
@@ -310,11 +317,14 @@ export async function POST(request: NextRequest) {
                     // Acknowledge opt-out via WhatsApp
                     const dispatchToken = waDecryptedToken || process.env.META_ACCESS_TOKEN;
                     if (dispatchToken && phoneNumberId) {
-                      await sendWhatsAppMessage({
+                      await dispatchWhatsAppCustomerReply({
                         phoneNumberId,
                         to: senderPhone,
-                        text: 'You have been unsubscribed from automated messages. Reply START to resubscribe.',
                         accessToken: dispatchToken,
+                        lastInboundAt,
+                        freeFormText:
+                          'You have been unsubscribed from automated messages. Reply START to resubscribe.',
+                        customerName: contactName,
                       });
                     }
                     continue;
@@ -332,11 +342,14 @@ export async function POST(request: NextRequest) {
 
                     const dispatchToken = waDecryptedToken || process.env.META_ACCESS_TOKEN;
                     if (dispatchToken && phoneNumberId) {
-                      await sendWhatsAppMessage({
+                      await dispatchWhatsAppCustomerReply({
                         phoneNumberId,
                         to: senderPhone,
-                        text: 'Welcome back! You have resubscribed to messages. How can we help you today? 😊',
                         accessToken: dispatchToken,
+                        lastInboundAt,
+                        freeFormText:
+                          'Welcome back! You have resubscribed to messages. How can we help you today? 😊',
+                        customerName: contactName,
                       });
                     }
                     continue;
@@ -352,20 +365,33 @@ export async function POST(request: NextRequest) {
                   // Record inbound message in whatsapp_messages & increment daily usage
                   await recordInboundWhatsAppMessage(supabaseAdmin, waTenantId, contactId, messageId, incomingText);
 
-                  // 5. Route to Conversational Journey
-                  await processMessageJourney({
+                  // 5. WhatsApp replies use the shared booking engine. Do not fall back to
+                  // another tenant's chatbot when this phone number id is unmatched (WA-1).
+                  if (!waTenantId) {
+                    console.warn(
+                      '[Meta Webhook] No WhatsApp account matched this phone number id; skipping AI reply.',
+                    );
+                    continue;
+                  }
+
+                  const replyToken =
+                    waDecryptedToken ||
+                    process.env.META_ACCESS_TOKEN ||
+                    process.env.META_WHATSAPP_TOKEN;
+
+                  await handleWhatsAppAssistantReply({
                     supabaseAdmin,
-                    channel: 'whatsapp',
-                    userSessionId: `wa_${senderPhone}`,
-                    senderId: senderPhone,
+                    tenantId: waTenantId,
+                    phoneNumberId: phoneNumberId || '',
+                    senderPhone,
                     senderName: contactName,
-                    phoneNumberId,
-                    displayPhone,
                     incomingText,
                     messageId,
-                    waTenantId,
-                    waDecryptedToken,
+                    accessToken: replyToken,
                     contactId,
+                    lastInboundAt,
+                    mockModelReply,
+                    mockPass2Reply,
                   });
                 }
               }

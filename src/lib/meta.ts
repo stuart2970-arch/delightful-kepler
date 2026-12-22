@@ -16,6 +16,27 @@ export {
 export const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v21.0';
 export const META_GRAPH_BASE_URL = process.env.META_GRAPH_BASE_URL || `https://graph.facebook.com/${META_GRAPH_VERSION}`;
 
+export const PLAYWRIGHT_META_MOCK_LOG =
+  process.env.META_GRAPH_MOCK_LOG || '/tmp/styleflo-meta-mock.jsonl';
+
+function isPlaywrightMetaMock(): boolean {
+  return process.env.PLAYWRIGHT_TEST === 'true';
+}
+
+async function recordPlaywrightMetaCall(entry: Record<string, unknown>): Promise<void> {
+  if (!isPlaywrightMetaMock()) return;
+  try {
+    const { appendFile } = await import('node:fs/promises');
+    await appendFile(PLAYWRIGHT_META_MOCK_LOG, `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`);
+  } catch (err) {
+    console.warn('[Meta] Playwright mock log failed:', err);
+  }
+}
+
+function playwrightMockMessageId(): string {
+  return `wamid.playwright.${Date.now()}.${Math.random().toString(16).slice(2, 10)}`;
+}
+
 export interface SendWhatsAppMessageParams {
   phoneNumberId: string;
   to: string;
@@ -105,6 +126,17 @@ export async function sendWhatsAppMessage({
     };
   }
 
+  if (isPlaywrightMetaMock()) {
+    const id = playwrightMockMessageId();
+    await recordPlaywrightMetaCall({
+      kind: 'text',
+      phoneNumberId,
+      to: cleanTo,
+      text,
+    });
+    return { success: true, data: { messages: [{ id }] } };
+  }
+
   const url = `${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`;
 
   const payload = {
@@ -151,6 +183,15 @@ export async function markWhatsAppMessageAsRead(
   accessToken: string
 ): Promise<void> {
   if (!phoneNumberId || !messageId || !accessToken) return;
+
+  if (isPlaywrightMetaMock()) {
+    await recordPlaywrightMetaCall({
+      kind: 'read',
+      phoneNumberId,
+      messageId,
+    });
+    return;
+  }
 
   try {
     await fetch(`${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`, {
@@ -791,6 +832,19 @@ export async function sendWhatsAppTemplateMessage({
   const cleanTo = to.replace(/[^\d]/g, '');
   if (!phoneNumberId || !cleanTo || !accessToken) {
     return { success: false, error: 'Missing required parameters' };
+  }
+
+  if (isPlaywrightMetaMock()) {
+    const id = playwrightMockMessageId();
+    await recordPlaywrightMetaCall({
+      kind: 'template',
+      phoneNumberId,
+      to: cleanTo,
+      templateName,
+      languageCode,
+      components,
+    });
+    return { success: true, data: { messages: [{ id }] } };
   }
 
   const url = `${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`;
