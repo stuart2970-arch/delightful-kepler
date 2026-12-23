@@ -30,6 +30,24 @@ test.describe('WA-8 WhatsApp template status helpers', () => {
     expect(parseTemplateStatusUpdate('waba_owner', { event: 'APPROVED' })).toBeNull();
   });
 
+  test('parses other valid Meta template languages and rejects invalid language codes', () => {
+    expect(parseTemplateStatusUpdate('waba_owner', {
+      event: 'PENDING',
+      message_template_name: 'booking_link',
+      message_template_language: 'fr',
+    })?.language).toBe('fr');
+    expect(parseTemplateStatusUpdate('waba_owner', {
+      event: 'APPROVED',
+      message_template_name: 'booking_link',
+      message_template_language: 'pt_BR',
+    })?.language).toBe('pt_BR');
+    expect(parseTemplateStatusUpdate('waba_owner', {
+      event: 'APPROVED',
+      message_template_name: 'booking_link',
+      message_template_language: 'not a language',
+    })).toBeNull();
+  });
+
   test('stored statuses keep only named Meta values', () => {
     expect(parseStoredTemplateStatuses({
       booking_link: 'approved',
@@ -106,5 +124,57 @@ test.describe('WA-8 WhatsApp template status helpers', () => {
     expect(updates[0]).toMatchObject({ id: 'acct-owner', tenantId: 'tenant-owner' });
     expect(rows[0].starter_template_statuses).toEqual({ booking_link: 'REJECTED' });
     expect(rows[1].starter_template_statuses).toEqual({ booking_link: 'PENDING' });
+  });
+
+  test('stores another valid language without overwriting the en_GB dashboard status', async () => {
+    const rows = [
+      {
+        id: 'acct-owner',
+        tenant_id: 'tenant-owner',
+        waba_id: 'waba-owner',
+        starter_template_statuses: { booking_link: 'APPROVED' },
+      },
+    ];
+
+    const supabaseAdmin = {
+      from() {
+        return {
+          select() {
+            return {
+              async eq(_column: string, wabaId: string) {
+                return { data: rows.filter((row) => row.waba_id === wabaId), error: null };
+              },
+            };
+          },
+          update(values: { starter_template_statuses: Record<string, string> }) {
+            return {
+              eq(_idColumn: string, id: string) {
+                return {
+                  async eq(_tenantColumn: string, tenantId: string) {
+                    const row = rows.find((item) => item.id === id && item.tenant_id === tenantId);
+                    if (row) row.starter_template_statuses = values.starter_template_statuses;
+                    return { error: null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+
+    const result = await applyTemplateStatusUpdate(supabaseAdmin, {
+      wabaId: 'waba-owner',
+      templateName: 'booking_link',
+      language: 'fr',
+      status: 'PENDING',
+      reason: null,
+    });
+
+    expect(result.updatedTenantIds).toEqual(['tenant-owner']);
+    expect(rows[0].starter_template_statuses).toEqual({
+      booking_link: 'APPROVED',
+      'booking_link:fr': 'PENDING',
+    });
   });
 });

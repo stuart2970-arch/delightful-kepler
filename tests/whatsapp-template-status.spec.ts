@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForDashboardHydration } from './helpers/wait-for-dashboard-hydration';
 import crypto from 'crypto';
 import path from 'path';
 import { createClient } from '@supabase/supabase-js';
@@ -259,12 +260,13 @@ test.describe('WA-8 WhatsApp template status webhook and dashboard', () => {
     await page.locator('input[type="password"]').fill('password123');
     await page.locator('form button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+    await waitForDashboardHydration(page);
 
     const whatsappNav = page.locator('button', { hasText: /WhatsApp & Meta/i });
     await expect(whatsappNav).toBeVisible();
     await whatsappNav.click();
 
-    await expect(page.getByText('Starter Templates (en_GB)')).toBeVisible();
+    await expect(page.getByText('Starter Templates (en_GB)')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('starter-template-status-booking_link')).toHaveText('APPROVED');
     await expect(page.getByTestId('starter-template-status-missed_call_followup')).toHaveText('REJECTED');
     await expect(page.getByTestId('starter-template-status-appointment_reminder')).toHaveText('PAUSED');

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForDashboardHydration } from './helpers/wait-for-dashboard-hydration';
 import { verifyOAuthState } from '../src/lib/auth/oauth-state';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -58,6 +59,7 @@ async function loginAsUser(page: any, email: string) {
   await page.locator('input[type="password"]').fill('password123');
   await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+  await waitForDashboardHydration(page);
 }
 
 test.describe.serial('Multi-Colleague Dashboard & RBAC Rota Systems', () => {
@@ -91,6 +93,8 @@ test.describe.serial('Multi-Colleague Dashboard & RBAC Rota Systems', () => {
       await page.goto('/dashboard');
       if (page.url().includes('/login')) {
         await loginAsUser(page, 'admin@acme.com');
+      } else {
+        await waitForDashboardHydration(page);
       }
     });
 

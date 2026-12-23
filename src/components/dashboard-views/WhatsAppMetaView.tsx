@@ -9,6 +9,7 @@ import {
   metaMessagingChannelBadgeLabel,
   resolveWhatsAppConnectionState,
 } from '@/lib/channels/meta-messaging-status';
+import WhatsAppUsageCard from '@/components/dashboard-views/WhatsAppUsageCard';
 
 type MetaChannelComingSoonCardProps = {
   emoji: string
@@ -770,6 +771,7 @@ export default function WhatsAppMetaView() {
       {/* SUB-TAB 1: WHATSAPP SETUP (Meta Embedded Signup v4) */}
       {activeSubTab === 'whatsapp' && (
         <div className="space-y-6">
+          <WhatsAppUsageCard />
           {!isConnected ? (
             <MetaChannelComingSoonCard
               emoji="💬"

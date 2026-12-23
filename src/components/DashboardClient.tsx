@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import ServiceEditor from './ServiceEditor';
@@ -246,6 +246,11 @@ export default function DashboardClient({
   const [businessCategoryId, setBusinessCategoryId] = useState(initialBusinessCategoryId);
   const [businessCategoryName, setBusinessCategoryName] = useState(initialBusinessCategoryName);
   const [categoryPromptDismissed, setCategoryPromptDismissed] = useState(true);
+  const dashboardRootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dashboardRootRef.current?.setAttribute('data-hydrated', 'true');
+  }, []);
+
   // Synchronize state with store whenever props or tenantId change
   useEffect(() => {
     useDashboardStore.setState({
@@ -1033,7 +1038,12 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
   // Scheduling Handlers
 
   return (
-    <div className="flex flex-col min-h-0 bg-[var(--awb-color1)] text-[var(--awb-color7)] font-sans rounded-2xl border border-[var(--awb-color3)] shadow-sm overflow-hidden">
+    <div
+      ref={dashboardRootRef}
+      data-testid="dashboard-root"
+      data-hydrated="false"
+      className="flex flex-col min-h-0 bg-[var(--awb-color1)] text-[var(--awb-color7)] font-sans rounded-2xl border border-[var(--awb-color3)] shadow-sm overflow-hidden"
+    >
       {!categoryPromptDismissed && !businessCategoryId && (
         <div role="status" data-testid="business-category-prompt" className="bg-[#F4EFFC] text-[#260475] px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#EBE7F2]">
           <p className="text-sm font-medium">Add your business category so your receptionist knows what you do. You can dismiss this reminder.</p>

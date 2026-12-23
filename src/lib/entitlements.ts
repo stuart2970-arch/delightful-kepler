@@ -981,6 +981,12 @@ export async function checkCapacityThresholds(
       limit = smsBalance.allocated;
       currentUsage = smsBalance.consumed;
       if (limit <= 0) continue;
+    } else if (feature.id === 'whatsapp_messages') {
+      const { loadTenantWhatsAppAllowance } = await import('@/lib/whatsapp/whatsapp-allowance');
+      const snapshot = await loadTenantWhatsAppAllowance(tenantId, supabase);
+      if (!snapshot.ok || snapshot.balance.allocated <= 0) continue;
+      limit = snapshot.balance.allocated;
+      currentUsage = snapshot.balance.consumed;
     } else if (feature.id !== 'voice_minutes') {
       // Standard monthly count
       const { data: usageRows } = await supabase

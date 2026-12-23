@@ -10,6 +10,32 @@
 export const MESSAGE_TEMPLATE_STATUS_UPDATE_FIELD = 'message_template_status_update';
 
 const TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
+/** Meta template language codes such as en, en_GB, fr, pt_BR. */
+const META_TEMPLATE_LANGUAGE_PATTERN = /^[a-z]{2,3}(?:_[A-Za-z]{2})?$/;
+const STORED_STATUS_KEY_PATTERN = /^[a-z0-9_]{1,512}(?::[a-z]{2,3}(?:_[A-Za-z]{2})?)?$/;
+
+export function isDashboardTemplateLanguage(language: string | null | undefined): boolean {
+  return !language || language === 'en' || language === 'en_GB';
+}
+
+export function isValidMetaTemplateLanguage(language: string): boolean {
+  return META_TEMPLATE_LANGUAGE_PATTERN.test(language);
+}
+
+/**
+ * Dashboard cards are keyed by starter template name for en / en_GB.
+ * Other valid Meta languages are stored beside that key so they are kept
+ * without overwriting the en_GB status shown in the dashboard.
+ */
+export function templateStatusStorageKey(
+  templateName: string,
+  language: string | null | undefined,
+): string | null {
+  if (!TEMPLATE_NAME_PATTERN.test(templateName)) return null;
+  if (isDashboardTemplateLanguage(language)) return templateName;
+  if (!language || !isValidMetaTemplateLanguage(language)) return null;
+  return `${templateName}:${language}`;
+}
 
 export interface TemplateStatusUpdate {
   wabaId: string;
@@ -30,7 +56,7 @@ export function parseStoredTemplateStatuses(value: unknown): Record<string, stri
   const statuses: Record<string, string> = {};
   for (const [name, status] of Object.entries(value as Record<string, unknown>)) {
     const normalised = normaliseTemplateStatus(status);
-    if (!TEMPLATE_NAME_PATTERN.test(name) || !normalised) continue;
+    if (!STORED_STATUS_KEY_PATTERN.test(name) || !normalised) continue;
     statuses[name] = normalised;
   }
   return statuses;
@@ -70,6 +96,7 @@ export function parseTemplateStatusUpdate(
   const language = typeof payload.message_template_language === 'string'
     ? payload.message_template_language.trim()
     : null;
+  if (language && !isValidMetaTemplateLanguage(language)) return null;
 
   const reason = typeof payload.reason === 'string' && payload.reason.trim() && payload.reason.trim() !== 'NONE'
     ? payload.reason.trim()
@@ -99,7 +126,8 @@ export async function applyTemplateStatusUpdate(
   supabaseAdmin: any,
   update: TemplateStatusUpdate,
 ): Promise<{ updatedTenantIds: string[] }> {
-  if (update.language && update.language !== 'en_GB' && update.language !== 'en') {
+  const storageKey = templateStatusStorageKey(update.templateName, update.language);
+  if (!storageKey) {
     return { updatedTenantIds: [] };
   }
 
@@ -121,7 +149,7 @@ export async function applyTemplateStatusUpdate(
   for (const account of matching) {
     const nextStatuses = mergeTemplateStatuses(
       parseStoredTemplateStatuses(account.starter_template_statuses),
-      { [update.templateName]: update.status },
+      { [storageKey]: update.status },
     );
 
     const { error: updateError } = await supabaseAdmin
