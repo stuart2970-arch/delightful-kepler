@@ -8,7 +8,11 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]
 cd "$ROOT"
 
 run_e2e() {
-  NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}" npm run test:e2e -- "$@"
+  # Webpack drops inactive pages, which keeps the signed-out API sweep inside
+  # this VM's memory. CI still uses the default Turbopack test server.
+  PLAYWRIGHT_WEBPACK="${PLAYWRIGHT_WEBPACK:-true}" \
+    NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}" \
+    npm run test:e2e -- "$@"
 }
 
 in_docker_group() {

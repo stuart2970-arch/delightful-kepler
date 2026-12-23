@@ -1,5 +1,6 @@
 import './direct-route-test-env';
 import { test, expect } from '@playwright/test';
+import { waitForDashboardHydration } from './helpers/wait-for-dashboard-hydration';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -445,6 +446,7 @@ test.describe('STYL-197 dashboard usage alerts', () => {
     await page.locator('input[type="password"]').fill('Password123!');
     await page.locator('form button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
+    await waitForDashboardHydration(page);
 
     await expect(page.getByText('You have now used 80% of your allocated Shared Voice Minutes.')).toBeVisible();
     await expect(page.getByText('You have now used 80% of your allocated Monthly Message Allowance.')).toBeVisible();
