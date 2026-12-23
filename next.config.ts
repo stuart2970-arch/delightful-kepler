@@ -81,6 +81,10 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '25mb',
     },
+    // Playwright compiles every API route in the signed-out sweep. Evict
+    // Turbopack's in-memory cache after each disk snapshot so that sweep
+    // does not exhaust the machine.
+    ...(playwrightServer ? { turbopackMemoryEviction: 'full' as const } : {}),
   },
   async headers() {
     const stagingNoIndex = isStaging
