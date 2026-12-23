@@ -11,6 +11,11 @@ import {
 } from '@/lib/meta';
 import { decryptToken } from '@/lib/crypto';
 import { secretsEqual } from '@/lib/security/secrets-equal';
+import {
+  MESSAGE_TEMPLATE_STATUS_UPDATE_FIELD,
+  applyTemplateStatusUpdate,
+  parseTemplateStatusUpdate,
+} from '@/lib/channels/whatsapp-template-status';
 import { handleWhatsAppAssistantReply } from '@/lib/channels/handle-whatsapp-reply';
 import { dispatchWhatsAppCustomerReply } from '@/lib/channels/whatsapp-dispatch';
 import { parseWhatsAppInboundAt } from '@/lib/channels/whatsapp-session-window';
@@ -143,6 +148,16 @@ export async function POST(request: NextRequest) {
         // Check WhatsApp changes
         if (entry.changes && Array.isArray(entry.changes)) {
           for (const change of entry.changes) {
+            // WA-8: keep stored template statuses in sync with Meta.
+            // Resolve the owning business by WABA id only; never fall back to another tenant.
+            if (change.field === MESSAGE_TEMPLATE_STATUS_UPDATE_FIELD && change.value) {
+              const update = parseTemplateStatusUpdate(entry.id, change.value);
+              if (update) {
+                await applyTemplateStatusUpdate(supabaseAdmin, update);
+              }
+              continue;
+            }
+
             // Handle quality & account updates
             if (change.field === 'phone_number_quality_update' && change.value) {
               const qualityVal = change.value;

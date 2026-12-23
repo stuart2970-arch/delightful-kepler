@@ -296,6 +296,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/meta-webhook-signature\.spec\.ts$/,
       /tests\/styl-219-meta-channel-labels\.spec\.ts$/,
       /tests\/unit\/styl-256-whatsapp-templates\.spec\.ts$/,
+      /tests\/whatsapp-template-status\.spec\.ts$/,
+      /tests\/unit\/whatsapp-template-status\.spec\.ts$/,
       /tests\/wa-1-whatsapp-tenant-resolution\.spec\.ts$/,
       /tests\/wa-2-whatsapp-entitlement-gate\.spec\.ts$/,
       /tests\/wa-3-whatsapp-allowance-metering\.spec\.ts$/,
