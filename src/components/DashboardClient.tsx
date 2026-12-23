@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import ServiceEditor from './ServiceEditor';
@@ -246,9 +246,9 @@ export default function DashboardClient({
   const [businessCategoryId, setBusinessCategoryId] = useState(initialBusinessCategoryId);
   const [businessCategoryName, setBusinessCategoryName] = useState(initialBusinessCategoryName);
   const [categoryPromptDismissed, setCategoryPromptDismissed] = useState(true);
-  const [dashboardHydrated, setDashboardHydrated] = useState(false);
+  const dashboardRootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setDashboardHydrated(true);
+    dashboardRootRef.current?.setAttribute('data-hydrated', 'true');
   }, []);
 
   // Synchronize state with store whenever props or tenantId change
@@ -1039,8 +1039,9 @@ const globalBotId = '00000000-0000-0000-0000-000000000000';
 
   return (
     <div
+      ref={dashboardRootRef}
       data-testid="dashboard-root"
-      data-hydrated={dashboardHydrated ? 'true' : 'false'}
+      data-hydrated="false"
       className="flex flex-col min-h-0 bg-[var(--awb-color1)] text-[var(--awb-color7)] font-sans rounded-2xl border border-[var(--awb-color3)] shadow-sm overflow-hidden"
     >
       {!categoryPromptDismissed && !businessCategoryId && (
