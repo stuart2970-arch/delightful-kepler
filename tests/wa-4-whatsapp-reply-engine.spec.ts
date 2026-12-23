@@ -151,6 +151,25 @@ test.describe('WA-4 WhatsApp reply engine parity', () => {
       },
       { onConflict: 'phone_number_id' },
     );
+
+    const { data: existingAddon } = await supabaseAdmin
+      .from('tenant_active_addons')
+      .select('id')
+      .eq('tenant_id', seedTenantId)
+      .eq('addon_catalog_id', 'whatsapp_addon')
+      .maybeSingle();
+    if (existingAddon?.id) {
+      await supabaseAdmin
+        .from('tenant_active_addons')
+        .update({ is_active: true })
+        .eq('id', existingAddon.id);
+    } else {
+      await supabaseAdmin.from('tenant_active_addons').insert({
+        tenant_id: seedTenantId,
+        addon_catalog_id: 'whatsapp_addon',
+        is_active: true,
+      });
+    }
   });
 
   test.beforeEach(() => {

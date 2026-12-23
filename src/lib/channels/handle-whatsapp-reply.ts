@@ -10,6 +10,7 @@ import { runWhatsAppAssistantTurn } from '@/lib/channels/whatsapp-run-turn';
 import { dispatchWhatsAppCustomerReply } from '@/lib/channels/whatsapp-dispatch';
 import { isWithinWhatsAppCustomerServiceWindow } from '@/lib/channels/whatsapp-session-window';
 import { markWhatsAppMessageAsRead } from '@/lib/meta';
+import { recordOutboundWhatsAppAiUsage } from '@/lib/whatsapp/whatsapp-allowance';
 
 const RESERVED_CHATBOT_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -314,8 +315,8 @@ export async function handleWhatsAppAssistantReply(
           assistantText: rawModelText || replyText,
           userText: incomingText,
         });
-      } catch {
-        console.error('[WhatsApp Reply] Lead notification error');
+      } catch (err) {
+        console.error('[WhatsApp Reply] Lead notification error', err);
       }
     }
 
@@ -392,6 +393,8 @@ export async function handleWhatsAppAssistantReply(
         },
         { onConflict: 'tenant_id,date' },
       );
+
+      await recordOutboundWhatsAppAiUsage(supabaseAdmin, tenantId);
     } catch (err) {
       console.warn('[WhatsApp Reply] Outbound usage record error:', err);
     }

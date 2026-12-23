@@ -140,7 +140,11 @@
       "src/app/api/webhooks/twilio/**",
       "src/app/api/webhooks/meta/**",
       "src/app/api/webhooks/whatsapp/**",
+      "src/lib/whatsapp/**",
+      "src/lib/entitlements.ts",
       "src/lib/meta.ts",
+      "src/lib/email/system/registry.ts",
+      "src/lib/email/system/templates/whatsapp.ts",
       "src/components/**/WhatsApp*.tsx",
       "src/components/**/Meta*.tsx"
     ],

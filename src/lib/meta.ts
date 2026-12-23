@@ -183,6 +183,7 @@ export async function markWhatsAppMessageAsRead(
   accessToken: string
 ): Promise<void> {
   if (!phoneNumberId || !messageId || !accessToken) return;
+  if (process.env.PLAYWRIGHT_TEST === 'true') return;
 
   if (isPlaywrightMetaMock()) {
     await recordPlaywrightMetaCall({
