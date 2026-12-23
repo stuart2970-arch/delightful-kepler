@@ -42,7 +42,7 @@ function inboundPayload(phoneNumberId: string, messageId: string, from: string, 
                 {
                   from,
                   id: messageId,
-                  timestamp: '1734860000',
+                  timestamp: String(Math.floor(Date.now() / 1000)),
                   text: { body: text },
                   type: 'text',
                 },

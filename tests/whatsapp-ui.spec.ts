@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForDashboardHydration } from './helpers/wait-for-dashboard-hydration';
 import * as path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
@@ -179,6 +180,7 @@ test.describe('Phases 4 & 5: WhatsApp Embedded Signup v4 UI & Superadmin Telemet
     await page.locator('input[type="password"]').fill('password123');
     await page.locator('form button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+    await waitForDashboardHydration(page);
 
     // 2. Verify sidebar shows active WhatsApp & Meta navigation item (not locked or unavailable)
     const whatsappNav = page.locator('button', { hasText: /WhatsApp & Meta/i });

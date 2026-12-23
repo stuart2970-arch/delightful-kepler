@@ -290,6 +290,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/whatsapp-onboard-webhook\.spec\.ts$/,
       /tests\/whatsapp-purge\.spec\.ts$/,
       /tests\/whatsapp-ui\.spec\.ts$/,
+      /tests\/wa-4-whatsapp-reply-engine\.spec\.ts$/,
+      /tests\/unit\/wa-4-whatsapp-session-window\.spec\.ts$/,
       /tests\/meta-data-deletion-erasure\.spec\.ts$/,
       /tests\/meta-webhook-signature\.spec\.ts$/,
       /tests\/styl-219-meta-channel-labels\.spec\.ts$/,

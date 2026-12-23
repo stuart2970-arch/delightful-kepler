@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "path";
 import { deterministicCiFontsEnabled } from "./src/lib/fonts/ci-font-mode";
 import {
   buildBillingContentSecurityPolicy,
@@ -65,10 +66,68 @@ const nextConfig: NextConfig = {
         },
       }
     : {},
-  webpack: (config: { devtool?: false | string; cache?: false | object }, { dev }: { dev: boolean }) => {
-    if (dev && playwrightServer) {
+  webpack: (
+    config: {
+      devtool?: false | string;
+      cache?: false | object;
+      resolve?: {
+        alias?: Record<string, string | false>;
+        fallback?: Record<string, false>;
+      };
+      plugins?: unknown[];
+    },
+    {
+      isServer,
+      nextRuntime,
+      webpack,
+    }: {
+      isServer: boolean;
+      nextRuntime?: "nodejs" | "edge";
+      webpack: {
+        NormalModuleReplacementPlugin: new (
+          resourceRegExp: RegExp,
+          newResource: (resource: { request: string }) => void,
+        ) => unknown;
+      };
+    },
+  ) => {
+    // Key Playwright webpack limits off PLAYWRIGHT_TEST so the signed-out
+    // sweep can drop inactive pages and stay inside the machine memory.
+    if (playwrightServer) {
       config.devtool = false;
       config.cache = false;
+      config.plugins = config.plugins || [];
+      if (isServer && nextRuntime !== "edge") {
+        // Webpack 5 does not resolve the node: URI scheme unless it is rewritten.
+        config.plugins.push(
+          new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
+            resource.request = resource.request.replace(/^node:/, "");
+          }),
+        );
+      } else {
+        // Edge and client compilations must not load Node builtins.
+        const emptyNodeModule = path.join(process.cwd(), "src/lib/env/empty-node-module.ts");
+        config.plugins.push(
+          new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
+            resource.request = emptyNodeModule;
+          }),
+        );
+      }
+    }
+    if (deterministicCiFontsEnabled()) {
+      const ciFonts = path.join(process.cwd(), "src/lib/fonts/ci-font-entry.ts");
+      const fontsDir = path.join(process.cwd(), "src/lib/fonts");
+      config.resolve = config.resolve || {};
+      // Next resolves `@/` before a bare alias, so also pin the real fonts directory.
+      config.resolve.alias = {
+        ...(config.resolve.alias || {}),
+        "@/lib/fonts": ciFonts,
+        "@/lib/fonts/index": ciFonts,
+        "@/lib/fonts/index.ts": ciFonts,
+        [fontsDir]: ciFonts,
+        [path.join(fontsDir, "index.ts")]: ciFonts,
+        [path.join(fontsDir, "index")]: ciFonts,
+      };
     }
     return config;
   },
@@ -81,6 +140,10 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '25mb',
     },
+    // Playwright compiles every API route in the signed-out sweep. Evict
+    // Turbopack's in-memory cache after each disk snapshot so that sweep
+    // does not exhaust the machine.
+    ...(playwrightServer ? { turbopackMemoryEviction: 'full' as const } : {}),
   },
   async headers() {
     const stagingNoIndex = isStaging
