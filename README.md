@@ -5441,3 +5441,4 @@ Highlighted adjustments in the modal:
 ### Session (PR #261 restack onto staging after PR #260 — 24 Dec 2026)
 * **User / Stuart**: PR #260 merged into `origin/staging` at `d447187` and conflicted with PR #261. Merge staging, keep both CookieYes and WhatsApp Connect session logs, then re-verify.
 * **Changes**: Merged `origin/staging` into `cursor/whatsapp-connect-signup-0274`. Conflict was only in `README.md`. `.github/playwright-area-paths.json` auto-merged both WhatsApp Connect specs and CookieYes layout mapping.
+* **Verify**: typecheck; Playwright 20 passed (connect-signup, unit badges, STYL-219, STYL-401, STYL-226 cookie-domain).
