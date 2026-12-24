@@ -8,6 +8,7 @@ import { browserAuthHeaders } from '@/lib/auth/client-auth-headers';
 import { getMondayDate, formatMondayTabLabel, formatMondayFull, generateRollingSchedule, addDaysToDate } from '../../lib/dateUtils';
 import { rotaWeeksForEditor, workingDaysForStaffSave } from '@/lib/staff-rota';
 import { openCalendarOAuthPopup } from '@/lib/integrations/calendar-oauth-popup';
+import { DESIGNMYNIGHT_BOOKING_MODE } from '@/lib/designmynight/constants';
 import {
   normaliseOpeningHours,
   openingHoursForSave,
@@ -970,7 +971,8 @@ export default function SchedulingView() {
                 { id: 'walk_in_only', label: 'Walk-ins Only', desc: 'No appointments needed. Clients are told they can walk in anytime during opening hours.' },
                 { id: 'single_calendar', label: 'Single Unified Calendar', desc: 'All bookings drop into one central Google Calendar.' },
                 { id: 'multi_calendar', label: 'Multi-Calendar (Per Staff)', desc: 'Bookings map to individual Google Calendars per staff.' },
-                { id: 'external_platform', label: 'External Booking Link', desc: 'Use an existing system like Vagaro or Fresha.' }
+                { id: 'external_platform', label: 'External Booking Link', desc: 'Use an existing system like Vagaro or Fresha.' },
+                { id: DESIGNMYNIGHT_BOOKING_MODE, label: 'DesignMyNight (Access Collins)', desc: 'Book tables through DesignMyNight. Deposits and pre-orders use DesignMyNight’s payment link.' },
               ].map(mode => (
                 <label key={mode.id} className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-colors ${
                   bookingMode === mode.id ? 'bg-blue-50 border border-blue-200 border-indigo-500/50' : 'bg-[var(--awb-color1)] border-[var(--awb-color3)] hover:border-[var(--awb-color3)]'
@@ -1006,6 +1008,12 @@ export default function SchedulingView() {
               <div className="mb-4 pl-1">
                 <label className="block text-xs font-semibold text-[var(--awb-color6)] mb-1">External Booking URL</label>
                 <input type="url" value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} className="w-full bg-[var(--awb-color1)] border border-[var(--awb-color3)] rounded-lg px-3 py-2 text-sm text-[var(--awb-color8)] focus:border-indigo-500 outline-none" placeholder="https://www.fresha.com/a/your-salon" />
+              </div>
+            )}
+
+            {bookingMode === DESIGNMYNIGHT_BOOKING_MODE && (
+              <div className="mb-4 p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900" data-testid="designmynight-booking-mode-note">
+                Bookings go through DesignMyNight (Access Collins). Deposits and pre-orders hand off to DesignMyNight&apos;s payment link. Connect Venue ID, App ID and API key in Integrations.
               </div>
             )}
 

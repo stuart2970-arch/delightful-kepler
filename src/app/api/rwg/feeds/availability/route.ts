@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { APPOINTMENT_STATUS_BOOKED } from '../../../../../lib/booking/appointment-status';
 import { STAFF_PUBLIC_COLUMNS, type StaffPublicRow } from '../../../../../lib/staff/public-columns';
 import { isRwgUiEnabled } from '../../../../../lib/rwg-ui';
+import { applyRwgFeedBookingModeFilter } from '../../../../../lib/rwg-feed-filters';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +23,13 @@ export async function GET() {
   try {
     const supabase = feedSupabase();
 
-    // We only want availability from tenants that have RwG enabled and are not external_platform
-    const { data: tenants, error: tenantError } = await supabase
-      .from('tenants')
-      .select('id')
-      .eq('is_rwg_enabled', true)
-      .neq('booking_mode', 'external_platform');
+    // RwG-enabled tenants only. Exclude external_platform and designmynight.
+    const { data: tenants, error: tenantError } = await applyRwgFeedBookingModeFilter(
+      supabase
+        .from('tenants')
+        .select('id')
+        .eq('is_rwg_enabled', true),
+    );
 
     if (tenantError) return NextResponse.json({ error: 'DB Error' }, { status: 500 });
     const tenantIds = tenants.map(t => t.id);
