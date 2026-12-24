@@ -27,6 +27,8 @@ import {
   trySendRunoutFinalReply,
 } from '@/lib/sms/sms-runout';
 import { notifySmsAccountHasNoTexts } from '@/lib/usage-threshold-notify';
+import { loadEnabledDesignMyNightStatus } from '@/lib/booking/designmynight-flow';
+import { isDesignMyNightBookingMode } from '@/lib/booking/designmynight-tool-tags';
 
 export type TwilioSmsFields = {
   from: string;
@@ -249,11 +251,15 @@ export async function handleInboundTwilioSms(
       (row.provider === 'google_calendar' || row.provider === 'microsoft_calendar') &&
       Boolean(row.refresh_token),
   );
-  const hasBookingCapabilities =
+  const dmnStatus = isDesignMyNightBookingMode(bookingMode)
+    ? await loadEnabledDesignMyNightStatus(tenantId)
+    : null;
+  const hasCalendarBooking =
     (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') &&
     configuredServices.length > 0 &&
     configuredStaff.length > 0 &&
     hasConnectedCalendar;
+  const hasBookingCapabilities = hasCalendarBooking || Boolean(dmnStatus);
 
   let knowledgeContext = '';
   try {
@@ -334,6 +340,8 @@ export async function handleInboundTwilioSms(
       chatbotRules,
       generalOperatingHours: tenant.general_operating_hours,
       is24_7: tenant.is_24_7 === true,
+      designMyNightEnabled: Boolean(dmnStatus),
+      defaultBookingType: dmnStatus?.defaultBookingType,
     },
     tenantId,
     history,

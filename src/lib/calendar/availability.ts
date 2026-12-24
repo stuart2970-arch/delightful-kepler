@@ -510,6 +510,8 @@ export function stripCalendarTags(text: string): string {
     'CHECK_AVAILABILITY',
     'BOOK_MEETING',
     'LOOKUP_APPOINTMENTS',
+    'CHECK_TABLE_AVAILABILITY',
+    'BOOK_TABLE',
   ];
 
   for (const tag of tagList) {

@@ -11,6 +11,8 @@ import { dispatchWhatsAppCustomerReply } from '@/lib/channels/whatsapp-dispatch'
 import { isWithinWhatsAppCustomerServiceWindow } from '@/lib/channels/whatsapp-session-window';
 import { markWhatsAppMessageAsRead } from '@/lib/meta';
 import { recordOutboundWhatsAppAiUsage } from '@/lib/whatsapp/whatsapp-allowance';
+import { loadEnabledDesignMyNightStatus } from '@/lib/booking/designmynight-flow';
+import { isDesignMyNightBookingMode } from '@/lib/booking/designmynight-tool-tags';
 
 const RESERVED_CHATBOT_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -207,11 +209,15 @@ export async function handleWhatsAppAssistantReply(
       (row.provider === 'google_calendar' || row.provider === 'microsoft_calendar') &&
       Boolean(row.refresh_token),
   );
-  const hasBookingCapabilities =
+  const dmnStatus = isDesignMyNightBookingMode(bookingMode)
+    ? await loadEnabledDesignMyNightStatus(tenantId)
+    : null;
+  const hasCalendarBooking =
     (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') &&
     configuredServices.length > 0 &&
     configuredStaff.length > 0 &&
     hasConnectedCalendar;
+  const hasBookingCapabilities = hasCalendarBooking || Boolean(dmnStatus);
 
   let replyText = `Hi ${senderName}! Thanks for reaching out to ${businessName}. How can I help you today?`;
   let booked = false;
@@ -281,6 +287,8 @@ export async function handleWhatsAppAssistantReply(
         chatbotRules: parseChatbotRules(configData.chatbot_rules),
         generalOperatingHours: tenant.general_operating_hours,
         is24_7: tenant.is_24_7 === true,
+        designMyNightEnabled: Boolean(dmnStatus),
+        defaultBookingType: dmnStatus?.defaultBookingType,
       },
       tenantId,
       history,

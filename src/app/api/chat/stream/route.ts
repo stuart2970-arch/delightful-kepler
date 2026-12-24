@@ -45,6 +45,10 @@ import { stripCustomerFacingTags } from '@/lib/chat/strip-customer-facing-tags';
 import { maybeSendBusinessLeadEmail } from '@/lib/lead-notification/send';
 import { markDashboardCalendarBooked } from '@/lib/lead-notification/conversation-state';
 import { businessLeadNotificationPromptRules } from '@/lib/lead-notification/prompt-rules';
+import { DESIGNMYNIGHT_BOOKING_MODE } from '@/lib/designmynight';
+import { designMyNightSchedulingPromptRules } from '@/lib/booking/designmynight-prompt';
+import { dispatchDesignMyNightTools, loadEnabledDesignMyNightStatus } from '@/lib/booking/designmynight-flow';
+import { hasDesignMyNightToolTag, isDesignMyNightBookingMode } from '@/lib/booking/designmynight-tool-tags';
 import { capturedVisitorEmail, dispatchBatch4ChatEmail } from '@/lib/email/system/triggers/batch4/chat';
 import { formatOpeningHoursForPrompt, normaliseOpeningHours } from '@/lib/opening-hours';
 import {
@@ -764,10 +768,15 @@ Help them specify:
     const hasConnectedCalendar = (integrationsRes.data || []).some(
       (i: any) => (i.provider === 'google_calendar' || i.provider === 'microsoft_calendar') && Boolean(i.refresh_token)
     );
-    const hasBookingCapabilities = (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') &&
+    const hasCalendarBooking = (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') &&
       configuredServices.length > 0 &&
       configuredStaff.length > 0 &&
       hasConnectedCalendar;
+    const dmnStatus = isDesignMyNightBookingMode(bookingMode)
+      ? await loadEnabledDesignMyNightStatus(tenantId)
+      : null;
+    const hasDesignMyNightBooking = Boolean(dmnStatus);
+    const hasBookingCapabilities = hasCalendarBooking || hasDesignMyNightBooking;
 
     const replyStarted = Date.now();
     const remainingReplyMs = () => Math.max(1, CHAT_REPLY_DEADLINE_MS - (Date.now() - replyStarted));
@@ -1185,12 +1194,18 @@ Guidelines:
 ${businessLeadNotificationPromptRules(bookingMode, bookingUrl)}
 ${bookingMode === 'walk_in_only' ? '- We DO NOT accept appointments. We are walk-ins only. If the user asks to book, politely inform them that they can just walk in at any time during our opening hours.' : ''}
 ${bookingMode === 'external_platform' ? `- We use an external booking platform. If the user asks to book, politely redirect them to our booking page: ${bookingUrl}` : ''}
-${(!hasBookingCapabilities && bookingMode !== 'walk_in_only' && bookingMode !== 'external_platform') ? `- ONLINE BOOKING NOT CONFIGURED: We do not currently have direct automated chat booking configured for this assistant. If the customer asks to book, schedule an appointment, or check availability:
+${(!hasBookingCapabilities && bookingMode !== 'walk_in_only' && bookingMode !== 'external_platform' && bookingMode !== DESIGNMYNIGHT_BOOKING_MODE) ? `- ONLINE BOOKING NOT CONFIGURED: We do not currently have direct automated chat booking configured for this assistant. If the customer asks to book, schedule an appointment, or check availability:
   * Clearly explain that self-booking is not currently configured for automated scheduling directly in this chat.
   * Ask the customer for a description of what they need, along with their name, email address, and mobile phone number.
   * Promise that our team will follow up promptly to arrange their booking.
   * DO NOT emit any booking tags ([CHECK_AVAILABILITY], [BOOK_MEETING], [TIME_SLOTS], [QUICK_DAYS], [QUICK_TIMES], [QUICK_SERVICES]).` : ''}
-${hasBookingCapabilities ? `- CRITICAL SCHEDULING RULE 1 (SERVICES CATALOGUE): When the customer asks what services we offer, asks to book, or asks about availability:
+${bookingMode === DESIGNMYNIGHT_BOOKING_MODE && !hasDesignMyNightBooking ? `- DesignMyNight table booking is selected but not connected yet. If the customer asks to book a table, collect name, email, mobile, party size, date and time, and promise the team will follow up. Do not emit calendar or table booking tags.` : ''}
+${hasDesignMyNightBooking ? designMyNightSchedulingPromptRules({
+  channel: 'chat',
+  timezone,
+  defaultBookingType: dmnStatus?.defaultBookingType,
+}) : ''}
+${hasCalendarBooking ? `- CRITICAL SCHEDULING RULE 1 (SERVICES CATALOGUE): When the customer asks what services we offer, asks to book, or asks about availability:
   * Present the available services from SERVICES CONFIGURATION with their name, duration, and price.
   * If only one service is configured, you can auto-select it.
   * Offer services using quick links tag: ${formatQuickServicesTag(configuredServices.map((s: any) => ({ id: s.id, name: s.name, duration_minutes: s.duration_minutes || 30, price: s.price })))}
@@ -1485,12 +1500,17 @@ ${staffContext}`;
 
           // --- AVAILABILITY TOOL PASS ---
           // A quoted [CHECK_AVAILABILITY...] inside echoed instructions is not a tool call.
-          const availMatch = rawText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
-          const truncatedAvail = availMatch || leakTripped ? null : parseTruncatedAvailabilityTag(rawText);
-          const bookMatch = rawText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+          const dmnToolPending = hasDesignMyNightBooking && hasDesignMyNightToolTag(rawText);
+          const availMatch = dmnToolPending
+            ? null
+            : rawText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+          const truncatedAvail = availMatch || leakTripped || dmnToolPending ? null : parseTruncatedAvailabilityTag(rawText);
+          const bookMatch = dmnToolPending
+            ? null
+            : rawText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
           const lookupMatch = rawText.match(/\[LOOKUP_APPOINTMENTS:\s*(.+?),\s*(.+?)\]/);
-          const toolWillRun = Boolean(availMatch || truncatedAvail || bookMatch || lookupMatch);
-          const announcedCheck = !toolWillRun && !leakTripped && hasBookingCapabilities
+          const toolWillRun = Boolean(dmnToolPending || availMatch || truncatedAvail || bookMatch || lookupMatch);
+          const announcedCheck = !toolWillRun && !leakTripped && hasCalendarBooking
             && announcesAvailabilityCheck(first.visibleText);
           const bookedClaim = !toolWillRun && !leakTripped && !announcedCheck
             && claimsBookingDone(first.visibleText);
@@ -1508,6 +1528,20 @@ ${staffContext}`;
             endingApplied = true;
           } else if (first.pending) {
             emit(first.pending);
+          }
+
+          if (dmnToolPending) {
+            const dmnResult = await dispatchDesignMyNightTools({
+              tenantId,
+              rawText,
+              bookingUrl,
+              timezone,
+            });
+            if (dmnResult.handled) {
+              emit(`\n\n${dmnResult.customerText}`);
+              await storeBotText(dmnResult.customerText);
+              transcriptSaved = true;
+            }
           }
 
           if (truncatedAvail) {
@@ -1673,7 +1707,7 @@ ${staffContext}`;
             transcriptSaved = true;
           }
 
-          if (hasToolTag && !availMatch && !truncatedAvail && !bookMatch && !lookupMatch && !announcedCheck && !endingApplied) {
+          if (hasToolTag && !dmnToolPending && !availMatch && !truncatedAvail && !bookMatch && !lookupMatch && !announcedCheck && !endingApplied) {
             emit(`\n\n${CUSTOMER_UNFINISHED_REPLY}`);
           }
           if (!emitted) {
