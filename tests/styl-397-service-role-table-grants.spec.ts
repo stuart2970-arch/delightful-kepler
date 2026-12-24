@@ -32,6 +32,7 @@ const REVOKED_TABLES: { schema: string; table: string }[] = [
   { schema: 'public', table: 'booking_audit_log' },
   { schema: 'public', table: 'stripe_webhook_processed_events' },
   { schema: 'public', table: 'account_closures' },
+  { schema: 'public', table: 'tenant_designmynight_connections' },
 ];
 
 test.describe('STYL-397 service-role table grants', () => {

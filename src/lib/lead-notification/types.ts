@@ -5,6 +5,7 @@ export type TenantBookingMode =
   | 'single_calendar'
   | 'multi_calendar'
   | 'external_platform'
+  | 'designmynight'
   | string
 
 export interface ConversationLeadState {
