@@ -20,6 +20,10 @@ import { verifyVapiWebhookSecret } from '@/lib/env/vapi-webhook-auth';
 import { ensureVoiceConversation } from '@/lib/voice/ensure-voice-conversation';
 import { enforceVoiceCompletionRateLimits } from '@/lib/voice/voice-completion-rate-limit';
 import { voiceBookingConfirmationSpeech } from '@/lib/voice/voice-booking-speech';
+import { DESIGNMYNIGHT_BOOKING_MODE } from '@/lib/designmynight';
+import { designMyNightSchedulingPromptRules } from '@/lib/booking/designmynight-prompt';
+import { dispatchDesignMyNightTools, loadEnabledDesignMyNightStatus } from '@/lib/booking/designmynight-flow';
+import { hasDesignMyNightToolTag, isDesignMyNightBookingMode } from '@/lib/booking/designmynight-tool-tags';
 
 export const maxDuration = 300;
 
@@ -171,6 +175,10 @@ export async function POST(
 
     const bookingMode = tenantRes?.booking_mode || 'single_calendar';
     const bookingUrl = tenantRes?.booking_url || '';
+    const dmnStatus = isDesignMyNightBookingMode(bookingMode)
+      ? await loadEnabledDesignMyNightStatus(tenantId)
+      : null;
+    const hasDesignMyNightBooking = Boolean(dmnStatus);
     const timezone = (configData.timezone as string) || 'Europe/London';
     const currency = (configData.currency as string) || '£';
     const tenantCompany = (tenantRes?.company_name || tenantRes?.rwg_business_name || '').trim();
@@ -277,7 +285,9 @@ export async function POST(
         trimmedQuery,
       )
       || /\[CHECK_AVAILABILITY:/i.test(fullTranscriptText)
-      || /\[BOOK_MEETING:/i.test(fullTranscriptText);
+      || /\[BOOK_MEETING:/i.test(fullTranscriptText)
+      || /\[CHECK_TABLE_AVAILABILITY:/i.test(fullTranscriptText)
+      || /\[BOOK_TABLE:/i.test(fullTranscriptText);
 
     if (queryText && apiKey && !isShortConversational && !schedulingTurn) {
       try {
@@ -324,7 +334,14 @@ export async function POST(
     }
 
     // 4. Construct System Persona Prompt
-    const schedulingRules = (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') ? `
+    const schedulingRules = hasDesignMyNightBooking
+      ? designMyNightSchedulingPromptRules({
+          channel: 'voice',
+          timezone,
+          defaultBookingType: dmnStatus?.defaultBookingType,
+          senderPhone: callerNumber || undefined,
+        })
+      : (bookingMode === 'single_calendar' || bookingMode === 'multi_calendar') ? `
 CRITICAL SCHEDULING & BOOKING RULES FOR VOICE CALLS:
 - RULE 1 (STAFF SELECTION): Identify the Service and any requested Staff member. If NO staff member is specified by the caller, pass 'ANY' as StaffID to check availability across ALL qualified staff members.
 - RULE 1b (ALTERNATIVE STAFF OFFER): If the requested staff member (e.g. Jane) is UNAVAILABLE at the requested time slot (e.g. 10:00 AM), but ANOTHER qualified staff member (e.g. Stuart) IS available at 10:00 AM, DO NOT say 10:00 AM is unavailable! Instead, politely offer the 10:00 AM slot with the available colleague (e.g., "Jane is booked at 10:00 AM, but Stuart is available at 10:00 AM! Would you like to book with Stuart, or choose a different time with Jane?").
@@ -405,6 +422,7 @@ Opening hours: ${formatOpeningHoursForPrompt(normaliseOpeningHours(tenantRes?.ge
 
 ${bookingMode === 'walk_in_only' ? 'We DO NOT accept appointments. We are walk-ins only. If the caller asks to book, politely inform them they can walk in at any time.' : ''}
 ${bookingMode === 'external_platform' ? `We use an external booking platform. If the caller asks to book, direct them to ${bookingUrl}` : ''}
+${bookingMode === DESIGNMYNIGHT_BOOKING_MODE && !hasDesignMyNightBooking ? 'Table booking is not connected yet. If the caller asks to book a table, collect their name, email, mobile, party size, date and time, and say the team will follow up. Do not emit booking tags.' : ''}
 ${businessLeadNotificationPromptRules(bookingMode, bookingUrl)}
 ${schedulingRules}
 
@@ -583,18 +601,23 @@ ${globalDisclaimer}`;
             }
           }
 
-          // Check if calendar tool interceptor was triggered
-          const availMatch = fullText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
-          const bookMatch = fullText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+          // Check if calendar or DesignMyNight tool interceptor was triggered
+          const dmnToolPending = hasDesignMyNightBooking && hasDesignMyNightToolTag(fullText);
+          const availMatch = dmnToolPending
+            ? null
+            : fullText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+          const bookMatch = dmnToolPending
+            ? null
+            : fullText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
 
-          if (availMatch || bookMatch) {
+          if (dmnToolPending || availMatch || bookMatch) {
             const preBracketText = sanitiseForTranscript(fullText.split('[')[0]).trim();
             if (normalSpokenText.trim().length > 0) {
               // Exactly one holding line: pre-bracket text was already streamed to the caller chunk-by-chunk
               holdingPhraseSpoken = normalSpokenText.trim();
             } else {
               // Nothing streamed yet: stream pre-bracket text or fallback holding phrase so caller hears exactly one phrase
-              const phrase = preBracketText || (availMatch 
+              const phrase = preBracketText || (availMatch || (dmnToolPending && /\[CHECK_TABLE_AVAILABILITY/i.test(fullText))
                 ? 'Let me just check that for you. '
                 : 'One moment while I book that for you. ');
               holdingPhraseSpoken = phrase.trim();
@@ -616,7 +639,23 @@ ${globalDisclaimer}`;
             let targetServiceId = '';
 
             try {
-              if (availMatch) {
+              if (dmnToolPending) {
+                const dmnResult = await dispatchDesignMyNightTools({
+                  tenantId,
+                  rawText: fullText,
+                  bookingUrl,
+                  timezone,
+                  defaultPhone: callerNumber || undefined,
+                });
+                toolResult = dmnResult.customerText;
+                availabilityOutcome = dmnResult.kind === 'available' ? 'ok' : dmnResult.kind;
+                if (dmnResult.booked && voiceConversation?.id) {
+                  await supabaseAdmin
+                    .from('conversations')
+                    .update({ resulted_in_booking: true })
+                    .eq('id', voiceConversation.id);
+                }
+              } else if (availMatch) {
                 requestedStaffId = availMatch[1].trim().replace(/['"]/g, '');
                 targetServiceId = availMatch[2].trim().replace(/['"]/g, '');
                 const startStr = availMatch[3].trim().replace(/['"]/g, '');
@@ -705,7 +744,9 @@ ${globalDisclaimer}`;
 
             const directSpeech = toolFailed
               ? calendarFallbackMessage('unreachable', bookingUrl)
-              : bookingConfirmation || directAvailabilitySpeech(availabilityOutcome, toolResult);
+              : dmnToolPending
+                ? toolResult
+                : bookingConfirmation || directAvailabilitySpeech(availabilityOutcome, toolResult);
 
             if (directSpeech) {
               const fallbackSpeech = directSpeech;
@@ -739,7 +780,7 @@ ${globalDisclaimer}`;
                 let pass2Leak = false;
                 for await (const textDelta of pass2Result.textStream) {
                   if (pass2Leak) continue;
-                  const cleanDelta = textDelta.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LEAD_INTENT|LEAD_HANDOFF|LEAD_CALLBACK|LOOKUP_APPOINTMENTS):?[^\]]*\]/gi, '');
+                  const cleanDelta = textDelta.replace(/\[(CHECK_AVAILABILITY|BOOK_MEETING|TIME_SLOTS|LEAD_CAPTURED|LEAD_INTENT|LEAD_HANDOFF|LEAD_CALLBACK|LOOKUP_APPOINTMENTS|CHECK_TABLE_AVAILABILITY|BOOK_TABLE):?[^\]]*\]/gi, '');
                   if (!cleanDelta) continue;
                   if (containsInternalText(pass2SpokenText + cleanDelta)) {
                     pass2Leak = true;

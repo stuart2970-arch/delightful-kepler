@@ -22,6 +22,8 @@ import {
 import { getActiveGeminiModel } from '@/lib/gemini-config';
 import type { SmsPromptContext } from '@/lib/twilio-sms/prompt';
 import { buildSmsSystemPrompt } from '@/lib/twilio-sms/prompt';
+import { dispatchDesignMyNightTools, type DesignMyNightFlowDeps } from '@/lib/booking/designmynight-flow';
+import { hasDesignMyNightToolTag, isDesignMyNightBookingMode } from '@/lib/booking/designmynight-tool-tags';
 
 export type SmsHistoryMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -38,6 +40,7 @@ export type RunSmsTurnParams = {
   staffNameForId: (staffId: string) => string;
   mockModelReply?: string | string[];
   mockPass2Reply?: string | string[];
+  designMyNightDeps?: DesignMyNightFlowDeps;
 };
 
 export type RunSmsTurnResult = {
@@ -118,8 +121,31 @@ export async function runSmsAssistantTurn(params: RunSmsTurnParams): Promise<Run
     }
   }
 
-  const availMatch = rawText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
-  const bookMatch = rawText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+  const dmnMode = isDesignMyNightBookingMode(params.promptContext.bookingMode);
+  if (dmnMode && hasDesignMyNightToolTag(rawText)) {
+    const { before: visibleBefore } = splitAtToolTag(rawText);
+    const preface = smsPlainText(visibleBefore);
+    const dmnResult = await dispatchDesignMyNightTools({
+      tenantId: params.tenantId,
+      rawText,
+      bookingUrl: params.bookingUrl,
+      timezone: params.timezone,
+      defaultPhone: params.senderE164,
+      deps: params.designMyNightDeps,
+    });
+    return {
+      customerText: smsPlainText([preface, dmnResult.customerText].filter(Boolean).join(' ')),
+      rawModelText: rawText,
+      booked: dmnResult.booked,
+    };
+  }
+
+  const availMatch = dmnMode
+    ? null
+    : rawText.match(/\[CHECK_AVAILABILITY:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
+  const bookMatch = dmnMode
+    ? null
+    : rawText.match(/\[BOOK_MEETING:\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?),\s*(.+?)\]/);
   const { before: visibleBefore } = splitAtToolTag(rawText);
 
   if (!availMatch && !bookMatch) {
