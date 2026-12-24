@@ -77,22 +77,27 @@ export default function RootLayout({
                   script.src = 'https://cdn-cookieyes.com/client_data/d5b119468f48c13f083b0c3f59232ce3/script.js';
                   document.head.appendChild(script);
 
-                  // Sync consent cookie with domain=.styleflo.ai for seamless sharing
-                  function syncConsentCookie() {
-                    var host = window.location.hostname;
-                    if (!host.endsWith('styleflo.ai')) return;
-                    var match = document.cookie.match(/(?:^|;\\s*)cookieyes-consent=([^;]+)/);
-                    if (match && match[1]) {
-                      var hostOnly = host === 'staging.styleflo.ai' || host.indexOf('staging.') === 0;
-                      var domainPart = hostOnly ? '' : '; domain=.styleflo.ai';
-                      document.cookie = 'cookieyes-consent=' + match[1] + domainPart + '; path=/; max-age=31536000; SameSite=Lax; Secure';
+                  // Production shares consent on domain=.styleflo.ai. Staging must not
+                  // sync: document.cookie.match() returns the first cookieyes-consent
+                  // value, which can be an unanswered .styleflo.ai cookie and would
+                  // overwrite staging's host-only accepted cookie. CookieYes owns the
+                  // host-only cookie on staging.*; do not read or rewrite .styleflo.ai.
+                  var host = window.location.hostname;
+                  var isStagingHost = host === 'staging.styleflo.ai' || host.indexOf('staging.') === 0;
+                  if (!isStagingHost) {
+                    function syncConsentCookie() {
+                      if (!host.endsWith('styleflo.ai')) return;
+                      var match = document.cookie.match(/(?:^|;\\s*)cookieyes-consent=([^;]+)/);
+                      if (match && match[1]) {
+                        document.cookie = 'cookieyes-consent=' + match[1] + '; domain=.styleflo.ai; path=/; max-age=31536000; SameSite=Lax; Secure';
+                      }
                     }
-                  }
-                  document.addEventListener('cookieyes_consent_update', syncConsentCookie);
-                  if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', syncConsentCookie);
-                  } else {
-                    syncConsentCookie();
+                    document.addEventListener('cookieyes_consent_update', syncConsentCookie);
+                    if (document.readyState === 'loading') {
+                      document.addEventListener('DOMContentLoaded', syncConsentCookie);
+                    } else {
+                      syncConsentCookie();
+                    }
                   }
                 }
               })();
