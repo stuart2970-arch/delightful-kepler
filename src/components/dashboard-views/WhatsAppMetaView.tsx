@@ -15,10 +15,14 @@ type MetaChannelComingSoonCardProps = {
   emoji: string
   title: string
   description: string
+  testId?: string
 }
 
-const MetaChannelComingSoonCard = ({ emoji, title, description }: MetaChannelComingSoonCardProps) => (
-  <div className="bg-[var(--awb-color2)] border border-[var(--awb-color3)] p-6 rounded-2xl shadow-sm space-y-3">
+const MetaChannelComingSoonCard = ({ emoji, title, description, testId }: MetaChannelComingSoonCardProps) => (
+  <div
+    data-testid={testId}
+    className="bg-[var(--awb-color2)] border border-[var(--awb-color3)] p-6 rounded-2xl shadow-sm space-y-3"
+  >
     <div className="flex items-center gap-2 flex-wrap">
       <span className="text-2xl" aria-hidden="true">{emoji}</span>
       <h3 className="text-lg font-bold text-[var(--awb-color8)]">{title}</h3>
@@ -56,7 +60,7 @@ function starterTemplateStatusClass(status: string): string {
 }
 
 export default function WhatsAppMetaView() {
-  const { tenantId, tenantName, twilioMobileNumber, chatbots } = useDashboardStore();
+  const { tenantId, tenantName, twilioMobileNumber, chatbots, billingData } = useDashboardStore();
 
   const [activeSubTab, setActiveSubTab] = useState<'whatsapp' | 'instagram' | 'messenger' | 'webhook' | 'simulator'>('whatsapp');
   const [isLoading, setIsLoading] = useState(true);
@@ -530,7 +534,12 @@ export default function WhatsAppMetaView() {
 
   const isConnected = whatsappAccount?.status === 'connected';
   const isVerifying = whatsappAccount?.status === 'verifying' || isOnboarding;
-  const whatsappConnectionState = resolveWhatsAppConnectionState({ isConnected, isVerifying });
+  const hasWhatsApp = billingData?.channelFlags?.has_whatsapp === true;
+  const whatsappConnectionState = resolveWhatsAppConnectionState({
+    isConnected,
+    isVerifying,
+    hasWhatsApp,
+  });
   const whatsappChannelBadge = metaMessagingChannelBadgeLabel('whatsapp', whatsappConnectionState);
   const instagramChannelBadge = metaMessagingChannelBadgeLabel('instagram');
   const messengerChannelBadge = metaMessagingChannelBadgeLabel('messenger');
@@ -772,8 +781,68 @@ export default function WhatsAppMetaView() {
       {activeSubTab === 'whatsapp' && (
         <div className="space-y-6">
           <WhatsAppUsageCard />
-          {!isConnected ? (
+          {!isConnected && hasWhatsApp ? (
+            <div
+              data-testid="whatsapp-connect-card"
+              className="bg-white border border-[#f2f3f5] p-8 rounded-2xl shadow-sm text-center space-y-6"
+            >
+              <div className="max-w-md mx-auto space-y-3">
+                <div className="w-16 h-16 bg-[#25D366]/10 text-[#25D366] rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
+                  💬
+                </div>
+                <h3 className="text-xl font-extrabold text-[#260475] tracking-tight">
+                  Connect WhatsApp Business via Meta
+                </h3>
+                <p className="text-xs text-[#434549] leading-relaxed">
+                  Use Meta&apos;s official <strong>Embedded Signup v4</strong> to link your WhatsApp Business Account in under 60 seconds.
+                  Connect your StyleFlo virtual mobile number or a new dedicated number.
+                </p>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  data-testid="connect-whatsapp-button"
+                  aria-label="Connect WhatsApp with Meta"
+                  onClick={launchEmbeddedSignup}
+                  disabled={isOnboarding}
+                  className="px-8 py-4 bg-[#25D366] hover:bg-emerald-600 text-white font-extrabold text-sm rounded-2xl transition shadow-lg hover:shadow-xl inline-flex items-center gap-3 disabled:opacity-50"
+                >
+                  {isOnboarding ? (
+                    <>
+                      <span className="animate-spin" aria-hidden="true">⏳</span>
+                      <span>Waiting for Meta Popup...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>💬 Connect WhatsApp with Meta</span>
+                      <span aria-hidden="true">→</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left max-w-2xl mx-auto pt-4 border-t border-[#f2f3f5]">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold text-[#198fd9] uppercase">Step 1</span>
+                  <h4 className="text-xs font-bold text-[#212326]">Meta Login Popup</h4>
+                  <p className="text-[11px] text-gray-500">Sign in with your Facebook account and select your business portfolio.</p>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold text-[#198fd9] uppercase">Step 2</span>
+                  <h4 className="text-xs font-bold text-[#212326]">Verify Phone Number</h4>
+                  <p className="text-[11px] text-gray-500">Enter your virtual mobile number. The 6-digit code auto-populates right here.</p>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold text-[#198fd9] uppercase">Step 3</span>
+                  <h4 className="text-xs font-bold text-[#212326]">Instant AI Activation</h4>
+                  <p className="text-[11px] text-gray-500">Your AI Receptionist begins answering incoming messages 24/7 immediately.</p>
+                </div>
+              </div>
+            </div>
+          ) : !isConnected ? (
             <MetaChannelComingSoonCard
+              testId="whatsapp-coming-soon-card"
               emoji="💬"
               title="WhatsApp AI Channel"
               description="Official Meta WhatsApp Business integration for two-way AI chat is coming soon. You will not need to purchase a bolt-on here when it launches."

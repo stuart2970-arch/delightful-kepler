@@ -146,7 +146,9 @@
       "src/lib/email/system/registry.ts",
       "src/lib/email/system/templates/whatsapp.ts",
       "src/components/**/WhatsApp*.tsx",
-      "src/components/**/Meta*.tsx"
+      "src/components/**/Meta*.tsx",
+      "tests/whatsapp-connect-signup.spec.ts",
+      "tests/unit/meta-messaging-status.spec.ts"
     ],
     "misc": [
       ".github/playwright-area-paths.json",
