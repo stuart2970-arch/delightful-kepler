@@ -152,6 +152,8 @@
       ".github/playwright-area-paths.json",
       "scripts/ci-playwright-groups.mjs",
       "scripts/ci-supabase-up.sh",
+      "src/app/layout.tsx",
+      "tests/styl-226-cookie-domain.spec.ts",
       "src/lib/ui/**",
       "tests/styl-341-352-343-app-security.spec.ts",
       "src/app/.well-known/**",
