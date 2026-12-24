@@ -16,6 +16,7 @@ const CUSTOMER_DATA_TABLES = [
   'booking_audit_log',
   'calendar_push_subscriptions',
   'tenant_integrations',
+  'tenant_designmynight_connections',
   'staff',
   'services',
   'chatbots',

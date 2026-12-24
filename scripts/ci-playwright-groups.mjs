@@ -90,6 +90,8 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/unit\/booking-confirmation-email\.spec\.ts$/,
       /tests\/unit\/manage-token-url\.spec\.ts$/,
       /tests\/unit\/styl-404-calendar-push-sync\.spec\.ts$/,
+      /tests\/unit\/designmynight-client\.spec\.ts$/,
+      /tests\/unit\/designmynight-config\.spec\.ts$/,
     ],
   },
   {

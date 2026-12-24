@@ -32,6 +32,7 @@
     "booking-calendar": [
       "src/lib/calendar/**",
       "src/lib/booking/**",
+      "src/lib/designmynight/**",
       "src/app/api/calendar/**",
       "src/app/api/appointments/**",
       "src/app/api/public/**",
