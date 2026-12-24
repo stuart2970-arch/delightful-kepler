@@ -2,7 +2,7 @@ export const META_MESSAGING_COMING_SOON_LABEL = 'Coming soon' as const
 
 export type MetaMessagingSurfaceChannel = 'whatsapp' | 'instagram' | 'messenger'
 
-export type WhatsAppConnectionState = 'connected' | 'verifying' | 'disabled'
+export type WhatsAppConnectionState = 'connected' | 'verifying' | 'ready' | 'disabled'
 
 /**
  * Customer-facing badge label for Meta messaging channels (WhatsApp, Instagram, Messenger).
@@ -15,6 +15,7 @@ export function metaMessagingChannelBadgeLabel(
   if (channel === 'whatsapp') {
     if (whatsappState === 'connected') return 'Connected'
     if (whatsappState === 'verifying') return 'Verifying'
+    if (whatsappState === 'ready') return 'Not connected'
     return META_MESSAGING_COMING_SOON_LABEL
   }
   return META_MESSAGING_COMING_SOON_LABEL
@@ -23,8 +24,10 @@ export function metaMessagingChannelBadgeLabel(
 export function resolveWhatsAppConnectionState(input: {
   isConnected?: boolean
   isVerifying?: boolean
+  hasWhatsApp?: boolean
 }): WhatsAppConnectionState {
   if (input.isConnected) return 'connected'
   if (input.isVerifying) return 'verifying'
+  if (input.hasWhatsApp) return 'ready'
   return 'disabled'
 }
