@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isRwgUiEnabled } from '../../../../../lib/rwg-ui';
+import { applyRwgFeedBookingModeFilter } from '../../../../../lib/rwg-feed-filters';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +21,12 @@ export async function GET() {
   try {
     const supabase = feedSupabase();
 
-    const { data: tenants, error } = await supabase
-      .from('tenants')
-      .select('id, company_name, is_rwg_enabled, rwg_business_name, rwg_street_address, rwg_city, rwg_postcode, rwg_phone')
-      .eq('is_rwg_enabled', true)
-      .neq('booking_mode', 'external_platform');
+    const { data: tenants, error } = await applyRwgFeedBookingModeFilter(
+      supabase
+        .from('tenants')
+        .select('id, company_name, is_rwg_enabled, rwg_business_name, rwg_street_address, rwg_city, rwg_postcode, rwg_phone')
+        .eq('is_rwg_enabled', true),
+    );
 
     if (error) {
       console.error('[RwG Merchants Feed] DB error:', error);

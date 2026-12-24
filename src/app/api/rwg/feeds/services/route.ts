@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isRwgUiEnabled } from '../../../../../lib/rwg-ui';
+import { applyRwgFeedBookingModeFilter } from '../../../../../lib/rwg-feed-filters';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,11 +22,12 @@ export async function GET() {
     const supabase = feedSupabase();
 
     // We only want services from tenants that have RwG enabled and are not using external booking
-    const { data: tenants, error: tenantError } = await supabase
-      .from('tenants')
-      .select('id')
-      .eq('is_rwg_enabled', true)
-      .neq('booking_mode', 'external_platform');
+    const { data: tenants, error: tenantError } = await applyRwgFeedBookingModeFilter(
+      supabase
+        .from('tenants')
+        .select('id')
+        .eq('is_rwg_enabled', true),
+    );
 
     if (tenantError) {
       console.error('[RwG Services Feed] DB error fetching tenants:', tenantError);

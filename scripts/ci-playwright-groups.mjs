@@ -92,6 +92,9 @@ export const CI_PLAYWRIGHT_GROUPS = [
       /tests\/unit\/styl-404-calendar-push-sync\.spec\.ts$/,
       /tests\/unit\/designmynight-client\.spec\.ts$/,
       /tests\/unit\/designmynight-config\.spec\.ts$/,
+      /tests\/unit\/designmynight-dashboard\.spec\.ts$/,
+      /tests\/designmynight-dashboard\.spec\.ts$/,
+      /tests\/designmynight-rwg-feeds\.spec\.ts$/,
     ],
   },
   {

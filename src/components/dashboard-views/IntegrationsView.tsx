@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import { dashboardFetch } from '../../lib/auth/dashboard-auth-headers';
 import { browserAuthHeaders } from '@/lib/auth/client-auth-headers';
+import DesignMyNightConnectionCard from './DesignMyNightConnectionCard';
 
 export default function IntegrationsView() {
   const { 
@@ -292,6 +293,7 @@ export default function IntegrationsView() {
                   </button>
                 )}
               </div>
+              <DesignMyNightConnectionCard />
               {/* Manual Business Page Setup & Publishing */}
               <div className="bg-white border border-[#f2f3f5] p-6 rounded-2xl shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
