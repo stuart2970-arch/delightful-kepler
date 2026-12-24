@@ -5426,8 +5426,18 @@ Highlighted adjustments in the modal:
 * **Changes**: Merged `origin/staging` into `cursor/wa8-template-status-0285`. The Meta webhook still handles `message_template_status_update` by WABA id, then continues with the staging inbound path. Dashboard keeps the usage card and starter-template statuses. Valid Meta template languages other than `en` / `en_GB` are stored as `name:language` so they do not overwrite the dashboard status.
 * **Verify**: `npm run typecheck`; `npm run test:e2e:agent` for WA-8, WA-1, WA-2, WA-3, WA-4, WA-10, WhatsApp UI, onboard webhook, signature, and starter-template specs (63 passed).
 
+### Session (Staging CookieYes banner reappears — 24 Dec 2026)
+* **User / Stuart**: Confirm the cookie fix will not affect the iframe, then skip `syncConsentCookie` on staging hosts only. PR into `staging`, not `main`. Refreshing `https://staging.styleflo.ai` showed the CookieYes banner again when the browser also held an unanswered `.styleflo.ai` `cookieyes-consent` cookie.
+* **Cause**: Staging wrote a host-only consent cookie (STYL-226) but `syncConsentCookie` still ran on load and `cookieyes_consent_update`. `document.cookie.match()` returned the first `cookieyes-consent` value, the unanswered parent-domain cookie, and overwrote staging's accepted host-only cookie.
+* **Changes**: On `staging.styleflo.ai` and `staging.*` hosts, CookieYes still loads in the top window only, but sync listeners are not attached. Production (`app.styleflo.ai`) still syncs onto `domain=.styleflo.ai`. The `window.self === window.top` iframe guard is unchanged; staging does not delete or rewrite the `.styleflo.ai` cookie. Playwright coverage in `tests/styl-226-cookie-domain.spec.ts`. `src/app/layout.tsx` is mapped to the misc Playwright area.
+* **Verify**: typecheck, lint on changed files, and Playwright including `tests/styl-226-cookie-domain.spec.ts`.
+
 ### Session (WhatsApp Connect button for entitled tenants — 24 Dec 2026)
 * **User / Stuart**: On staging, a tenant with `has_whatsapp = true` (and an active `whatsapp_addon` row) still saw the WhatsApp & Meta **Coming soon** card instead of **Connect WhatsApp**. Restore Embedded Signup for entitled, disconnected tenants. Keep the public catalogue closed (`disabled-addons.json` unchanged). Confirm this is not a cookie/iframe change.
 * **Cause**: STYL-401 replaced the disconnected WhatsApp setup UI with `MetaChannelComingSoonCard` for every `!isConnected` tenant. `WhatsAppMetaView` stopped reading `billingData.channelFlags.has_whatsapp` even though `dashboard/page.tsx` already loads that flag into the store.
 * **Changes**: Entitled and not connected → Connect WhatsApp (Meta Embedded Signup v4) card wired to `launchEmbeddedSignup`. Unentitled and not connected → existing Coming soon card. Connected, disconnect, Instagram, and Messenger Coming soon are unchanged. Playwright `tests/whatsapp-connect-signup.spec.ts` plus unit badge tests. No cookie Domain/SameSite changes, so the WordPress `/app/` iframe session is unaffected.
 * **Verify**: typecheck, lint of touched files, and Playwright for the new specs plus STYL-219 / STYL-401 WhatsApp Coming soon cases.
+
+### Session (PR #261 restack onto staging after PR #260 — 24 Dec 2026)
+* **User / Stuart**: PR #260 merged into `origin/staging` at `d447187` and conflicted with PR #261. Merge staging, keep both CookieYes and WhatsApp Connect session logs, then re-verify.
+* **Changes**: Merged `origin/staging` into `cursor/whatsapp-connect-signup-0274`. Conflict was only in `README.md`. `.github/playwright-area-paths.json` auto-merged both WhatsApp Connect specs and CookieYes layout mapping.
