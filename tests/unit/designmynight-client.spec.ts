@@ -10,7 +10,9 @@ import {
 
 const APP_ID = 'abc123';
 const API_KEY = 'xyz789-super-secret';
-const VENUE_ID = '552435790df6902b7256f237';
+const VENUE_ID = 'venue-test-1';
+const BOOKING_TYPE_ID = 'type-brunch-1';
+const BOOKING_ID = 'booking-test-1';
 
 type CapturedRequest = {
   url: string;
@@ -119,7 +121,7 @@ test.describe('DesignMyNight v4 client', () => {
     try {
       const client = clientWithFetch(fetchImpl);
       const rules = await client.getBookingRules(VENUE_ID, {
-        type: '58d122ba566b8a3c198b45aa',
+        type: BOOKING_TYPE_ID,
         date: '2018-03-08',
       });
       expect(rules.bookingsFrom).toBe('08:00');
@@ -132,7 +134,7 @@ test.describe('DesignMyNight v4 client', () => {
       expect(calls[0]?.headers.Authorization).toBe(`${APP_ID}:${API_KEY}`);
       expect(calls[0]?.method).toBe('POST');
       expect(calls[0]?.url).toBe(
-        `${DESIGNMYNIGHT_DEFAULT_BASE_URL}/venues/${VENUE_ID}/booking-rules?type=58d122ba566b8a3c198b45aa&date=2018-03-08`,
+        `${DESIGNMYNIGHT_DEFAULT_BASE_URL}/venues/${VENUE_ID}/booking-rules?type=${BOOKING_TYPE_ID}&date=2018-03-08`,
       );
       expect(logs.join('\n')).not.toContain(API_KEY);
       expect(logs.join('\n')).not.toContain(`${APP_ID}:${API_KEY}`);
@@ -238,7 +240,7 @@ test.describe('DesignMyNight v4 client', () => {
     const { fetchImpl, calls } = mockFetch(() =>
       jsonResponse({
         booking: {
-          _id: '5aaaf965addee7655b15ace4',
+          _id: BOOKING_ID,
           reference: 'DMN-9980140810',
           venue_id: VENUE_ID,
           date: '2018-04-19T00:00:00',
@@ -260,7 +262,7 @@ test.describe('DesignMyNight v4 client', () => {
       email: 'dan@example.com',
       phone: '+447700900000',
       numPeople: 8,
-      type: '5922c9ee93f8d541531a49b3',
+      type: BOOKING_TYPE_ID,
       date: '2018-04-19',
       time: '13:00',
       duration: 90,

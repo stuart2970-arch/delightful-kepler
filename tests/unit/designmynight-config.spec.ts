@@ -12,7 +12,7 @@ import {
 } from '../../src/lib/designmynight';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const VENUE = '552435790df6902b7256f237';
+const VENUE = 'venue-test-1';
 const APP_ID = 'dmn-app-id-wave1';
 const API_KEY = 'dmn-api-key-plaintext-never-store';
 
